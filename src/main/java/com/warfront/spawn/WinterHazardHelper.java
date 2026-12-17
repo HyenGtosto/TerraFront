@@ -12,9 +12,12 @@ import com.warfront.entity.PillagerRapidbowEntity;
 import com.warfront.entity.PillagerRiflemanEntity;
 import com.warfront.entity.PillagerScoutEntity;
 import com.warfront.entity.PillagerWarriorEntity;
+import com.warfront.map.BiomeMapColors;
+import com.warfront.region.terrain.TerrainType;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.Mob;
@@ -95,16 +98,20 @@ public final class WinterHazardHelper {
         }
         BlockPos pos = mob.blockPosition();
         Holder<Biome> biomeHolder = level.getNoiseBiome(pos.getX() >> 2, pos.getY() >> 2, pos.getZ() >> 2);
-        String path = biomeHolder.unwrapKey()
-                .map(k -> k.location().getPath().toLowerCase(Locale.ROOT))
-                .orElse("");
-        if (path.contains("snow")
-                || path.contains("frozen")
-                || path.contains("ice")
-                || path.contains("grove")
-                || path.contains("slopes")
-                || path.contains("jagged_peaks")) {
+        if (TerrainType.fromBiome(biomeHolder) == TerrainType.TUNDRA) {
             return true;
+        }
+        ResourceLocation id = biomeHolder.unwrapKey().map(k -> k.location()).orElse(null);
+        if (BiomeMapColors.terrainClassForId(id) == null) {
+            String path = id != null ? id.getPath().toLowerCase(Locale.ROOT) : "";
+            if (path.contains("snow")
+                    || path.contains("frozen")
+                    || path.contains("ice")
+                    || path.contains("grove")
+                    || path.contains("slopes")
+                    || path.contains("jagged_peaks")) {
+                return true;
+            }
         }
         return biomeHolder.value().coldEnoughToSnow(pos);
     }

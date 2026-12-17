@@ -14,6 +14,7 @@ import com.warfront.region.Faction;
 import com.warfront.region.RegionData;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -97,13 +98,16 @@ public final class ForestHuntingStashMissionHandler implements MissionObjectiveH
 
             BlockPos anchor = progress.missionSiteAnchor();
             if (progress.phaseIndex() == 0) {
-                long siteSeed = level.getSeed() ^ ((long) regionX * 187236128L) ^ ((long) regionZ * 492817231L) ^ ((long) subX * 8191L) ^ (subZ * 381721L);
-                List<BlockPos> shackSpots = MissionSiteAnchorResolver.resolveMultipleDryLandAnchors(
-                        level, regionX, regionZ, subX, subZ, siteSeed, 3, 8, 8, 14, 34,
-                        com.warfront.spawn.TerrainSpawnDoctrine.getPreferredTerrainsForMission(progress.missionType()));
+                List<BlockPos> shackSpots = loadShackSpots(progress);
                 if (shackSpots.isEmpty()) {
-                    if (anchor == null) return;
-                    shackSpots = List.of(anchor);
+                    long siteSeed = level.getSeed() ^ ((long) regionX * 187236128L) ^ ((long) regionZ * 492817231L) ^ ((long) subX * 8191L) ^ (subZ * 381721L);
+                    shackSpots = MissionSiteAnchorResolver.resolveMultipleDryLandAnchors(
+                            level, regionX, regionZ, subX, subZ, siteSeed, 3, 8, 8, 14, 34,
+                            com.warfront.spawn.TerrainSpawnDoctrine.getPreferredTerrainsForMission(progress.missionType()));
+                    if (shackSpots.isEmpty()) {
+                        if (anchor == null) return;
+                        shackSpots = List.of(anchor);
+                    }
                 }
                 buildAndPopulateHuntingStash(level, regionX, regionZ, subX, subZ, progress, shackSpots, true, player);
             } else {
@@ -152,9 +156,15 @@ public final class ForestHuntingStashMissionHandler implements MissionObjectiveH
             ServerPlayer player
     ) {
         UUID instanceId = progress.missionInstanceId();
-        MissionSiteSnapshot snapshot = MissionSiteSnapshotManager.getOrCreate(instanceId, regionX, regionZ, subX, subZ);
+        if (isRetryRepair) {
+            ActiveCampaignMissionManager.disperseTrackedEntitiesOnCleanup(level, progress);
+        }
+        saveShackSpots(progress, shackSpots);
+
+        MissionSiteSnapshot snapshot = MissionSiteSnapshotManager.getOrCreate(level, instanceId, regionX, regionZ, subX, subZ);
         ForestMissionStructures.ForestHuntingStashResult res =
                 ForestMissionStructures.buildForestHuntingStashDetailed(level, shackSpots, snapshot);
+        MissionSiteSnapshotManager.persist(level, snapshot);
         BlockPos centroid = res.anchor();
         progress.setMissionSiteAnchor(centroid);
 
@@ -224,8 +234,34 @@ public final class ForestHuntingStashMissionHandler implements MissionObjectiveH
             }
         }
 
-        int totalChests = Math.max(24, progress.targetProgress());
+        int totalChests = Math.max(1, progress.targetProgress() > 0 ? progress.targetProgress() : remainingChests.size());
         return new HuntingStashSiteData(anchor, remainingChests, totalChests, structureBlocks);
+    }
+
+    private static void saveShackSpots(ActiveSubRegionProgress progress, List<BlockPos> spots) {
+        CompoundTag tag = (progress.siteLayoutData() != null) ? progress.siteLayoutData().copy() : new CompoundTag();
+        tag.putInt("shackCount", spots.size());
+        for (int i = 0; i < spots.size(); i++) {
+            BlockPos p = spots.get(i);
+            tag.putInt("sx" + i, p.getX());
+            tag.putInt("sy" + i, p.getY());
+            tag.putInt("sz" + i, p.getZ());
+        }
+        progress.setSiteLayoutData(tag);
+    }
+
+    private static List<BlockPos> loadShackSpots(ActiveSubRegionProgress progress) {
+        List<BlockPos> list = new ArrayList<>();
+        CompoundTag tag = progress.siteLayoutData();
+        if (tag != null && tag.contains("shackCount")) {
+            int count = Math.max(0, Math.min(6, tag.getInt("shackCount")));
+            for (int i = 0; i < count; i++) {
+                if (tag.contains("sx" + i) && tag.contains("sy" + i) && tag.contains("sz" + i)) {
+                    list.add(new BlockPos(tag.getInt("sx" + i), tag.getInt("sy" + i), tag.getInt("sz" + i)));
+                }
+            }
+        }
+        return list;
     }
 
     private void spawnHuntingStashGarrison(
@@ -383,15 +419,21 @@ public final class ForestHuntingStashMissionHandler implements MissionObjectiveH
             ActiveSubRegionProgress progress
     ) {
         HuntingStashSiteData stashData = huntingStashSiteMap.remove(progress.missionInstanceId());
-        if (stashData != null && !stashData.victorious) {
-            for (BlockPos chestPos : stashData.remainingChests) {
-                if (level.hasChunkAt(chestPos) && level.getBlockEntity(chestPos) instanceof ChestBlockEntity chest) {
+        if (!progress.isCompleted()) {
+            List<BlockPos> chestsToClear = (stashData != null)
+                    ? stashData.remainingChests
+                    : progress.trackedBlockPositions();
+            for (BlockPos chestPos : chestsToClear) {
+                if (chestPos != null && level.hasChunkAt(chestPos)
+                        && level.getBlockEntity(chestPos) instanceof ChestBlockEntity chest) {
                     chest.setLootTable(null, 0L);
                     chest.clearContent();
                 }
             }
         }
         ActiveCampaignMissionManager.disperseTrackedEntitiesOnCleanup(level, progress);
-        progress.setPhaseIndex(0);
+        if (!progress.isCompleted()) {
+            progress.setPhaseIndex(0);
+        }
     }
 }

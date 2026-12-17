@@ -27,6 +27,7 @@ public class PillagerMarksmanModel extends DefaultedEntityGeoModel<PillagerMarks
         boolean trackPitch = state == PillagerMarksmanEntity.STATE_AIMING
                 || state == PillagerMarksmanEntity.STATE_SHOOTING;
         this.bodyPitch.apply(this, animatable, animationState, trackPitch);
+        RiderSittingPoseHelper.apply(this, animatable, animatable.isPassenger());
     }
 
     @Override

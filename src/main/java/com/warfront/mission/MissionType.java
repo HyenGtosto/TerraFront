@@ -57,10 +57,10 @@ public enum MissionType {
     /** Arctic Sniper Hunt: Four Arctic-camouflaged Riflemen stalking glacial cover. */
     TUNDRA_SNIPER_HUNT(ObjectiveType.ELIMINATE_TARGETS),
 
-    /** Fishing Vessel (River Easy): Compact Pillager fishing trawler with optional escort boats. */
-    RIVER_FISHING_VESSEL(ObjectiveType.MULTI_OBJECTIVE),
+    /** Fishing Vessel (River Easy): Pillager fishing trawler with escort fishing boats. */
+    RIVER_FISHING_VESSEL(ObjectiveType.ELIMINATE_TARGETS),
 
-    /** Cargo Barge (River Easy): Flat-bottomed military cargo sail barge transporting supplies. */
+    /** Cargo Ship (River Easy): Wooden caravel sailing ship transporting cargo chests. */
     RIVER_CARGO_BARGE(ObjectiveType.MULTI_OBJECTIVE),
 
     // ==========================================
@@ -120,8 +120,8 @@ public enum MissionType {
     /** Snow Minefield Outpost: Twin stone/ice blockhouses with central fireplace and script-placed minefield. */
     TUNDRA_SNOW_MINEFIELD(ObjectiveType.ELIMINATE_TARGETS),
 
-    /** Prison Barge (River Hard): Heavy prison transport barge with central cell block and command cabin. */
-    RIVER_PRISON_BARGE(ObjectiveType.MULTI_OBJECTIVE),
+    /** Dam Destruction (River Hard): Bank-to-bank fortified Pillager dam with watchtowers and control room. */
+    RIVER_DAM_DESTRUCTION(ObjectiveType.MULTI_OBJECTIVE),
 
     /** Shipyard (River Hard): Compact naval shipyard with unfinished patrol vessel, docks, and crane. */
     RIVER_SHIPYARD(ObjectiveType.MULTI_OBJECTIVE),
@@ -249,7 +249,7 @@ public enum MissionType {
                  ARID_BALLISTA_BATTERY, ARID_EXCAVATION_SITE,
                  PLAINS_TRENCH_REDOUBT, PLAINS_BALLISTA_LINE,
                  TUNDRA_HEATING_FURNACE, TUNDRA_SNOW_MINEFIELD,
-                 RIVER_PRISON_BARGE, RIVER_SHIPYARD -> true;
+                 RIVER_DAM_DESTRUCTION, RIVER_SHIPYARD -> true;
             default -> false;
         };
     }
@@ -267,6 +267,16 @@ public enum MissionType {
     public boolean isDefense() {
         return switch (this) {
             case DEFEAT_INVADING_FORCES, HOLD_THE_CHOKEPOINT -> true;
+            default -> false;
+        };
+    }
+
+    /**
+     * Checks if this mission type belongs to the River biome mission pool.
+     */
+    public boolean isRiver() {
+        return switch (this) {
+            case RIVER_FISHING_VESSEL, RIVER_CARGO_BARGE, RIVER_DAM_DESTRUCTION, RIVER_SHIPYARD -> true;
             default -> false;
         };
     }

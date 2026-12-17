@@ -1,6 +1,7 @@
 package com.warfront.entity;
 
 import net.minecraft.core.Holder;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
@@ -63,6 +64,7 @@ public class PillagerRapidbowEntity extends AbstractWarfrontPillager {
     public static final byte STATE_RELOAD = 5;
 
     public static final float MAX_TRAVERSE_OFFSET = 40.0F; // +-40 degrees each side
+    public static final float MAX_BOAT_TRAVERSE_OFFSET = 90.0F; // +-90 degrees when mounted on assault boat
     public static final float MAX_TURN_SPEED = 3.5F;       // 3.5 deg/tick capped turn rate (matching Ironclad)
 
     private static final EntityDataAccessor<Byte> COMBAT_STATE =
@@ -70,6 +72,9 @@ public class PillagerRapidbowEntity extends AbstractWarfrontPillager {
 
     private static final EntityDataAccessor<Float> DEPLOYED_YAW =
             SynchedEntityData.defineId(PillagerRapidbowEntity.class, EntityDataSerializers.FLOAT);
+
+    private static final EntityDataAccessor<Boolean> BOAT_MOUNTED_DEPLOYED =
+            SynchedEntityData.defineId(PillagerRapidbowEntity.class, EntityDataSerializers.BOOLEAN);
 
     private static final RawAnimation IDLE = RawAnimation.begin().thenLoop("idle");
     private static final RawAnimation WALK = RawAnimation.begin().thenLoop("walk");
@@ -81,6 +86,7 @@ public class PillagerRapidbowEntity extends AbstractWarfrontPillager {
     private static final RawAnimation PACK_UP = RawAnimation.begin().thenPlay("pack_up");
 
     private byte lastCombatState = STATE_MOBILE;
+    private RapidbowEmplacementGoal emplacementGoal;
 
     public PillagerRapidbowEntity(EntityType<? extends AbstractIllager> entityType, Level level) {
         super(entityType, level);
@@ -116,6 +122,33 @@ public class PillagerRapidbowEntity extends AbstractWarfrontPillager {
         super.defineSynchedData(builder);
         builder.define(COMBAT_STATE, STATE_MOBILE);
         builder.define(DEPLOYED_YAW, 0.0F);
+        builder.define(BOAT_MOUNTED_DEPLOYED, false);
+    }
+
+    public boolean isBoatMountedDeployed() {
+        return this.entityData.get(BOAT_MOUNTED_DEPLOYED);
+    }
+
+    public void setBoatMountedDeployed(boolean deployed) {
+        this.entityData.set(BOAT_MOUNTED_DEPLOYED, deployed);
+    }
+
+    @Override
+    public void addAdditionalSaveData(CompoundTag compound) {
+        super.addAdditionalSaveData(compound);
+        compound.putBoolean("BoatMountedDeployed", this.isBoatMountedDeployed());
+        compound.putFloat("DeployedYaw", this.getDeployedYaw());
+    }
+
+    @Override
+    public void readAdditionalSaveData(CompoundTag compound) {
+        super.readAdditionalSaveData(compound);
+        if (compound.contains("BoatMountedDeployed")) {
+            this.setBoatMountedDeployed(compound.getBoolean("BoatMountedDeployed"));
+        }
+        if (compound.contains("DeployedYaw")) {
+            this.setDeployedYaw(compound.getFloat("DeployedYaw"));
+        }
     }
 
     public byte getCombatState() {
@@ -136,18 +169,62 @@ public class PillagerRapidbowEntity extends AbstractWarfrontPillager {
 
     public boolean isDeployed() {
         byte s = getCombatState();
-        return s == STATE_DEPLOYING || s == STATE_AIMING || s == STATE_SHOOTING || s == STATE_RELOAD || s == STATE_UNDEPLOYING;
+        return (isBoatMountedDeployed() && isPassenger())
+                || s == STATE_DEPLOYING
+                || s == STATE_AIMING
+                || s == STATE_SHOOTING
+                || s == STATE_RELOAD
+                || s == STATE_UNDEPLOYING;
+    }
+
+    /**
+     * Atomically exits boat-mounted or tripod deployment back to mobile movement
+     * without clearing the active combat target.
+     */
+    public void resetToMobileState() {
+        setBoatMountedDeployed(false);
+        setCombatState(STATE_MOBILE);
+        setSprinting(false);
+        if (this.emplacementGoal != null) {
+            this.emplacementGoal.resetPhaseToMobile();
+        }
+    }
+
+    @Override
+    public void stopRiding() {
+        boolean wasBoatDeployed = this.isBoatMountedDeployed();
+        super.stopRiding();
+        if (!this.level().isClientSide && wasBoatDeployed) {
+            resetToMobileState();
+        }
+    }
+
+    @Override
+    protected void customServerAiStep() {
+        super.customServerAiStep();
+        if (this.tickCount > 5 && !this.isPassenger() && this.isBoatMountedDeployed()) {
+            resetToMobileState();
+        } else if (!this.isPassenger()
+                && this.isDeployed()
+                && (this.getTarget() == null || !this.getTarget().isAlive())
+                && (this.emplacementGoal == null || !this.emplacementGoal.isActivePhase())) {
+            resetToMobileState();
+        }
     }
 
     @Override
     protected void registerGoals() {
         super.registerGoals();
         this.goalSelector.addGoal(0, new FloatGoal(this));
-        this.goalSelector.addGoal(1, new RapidbowEmplacementGoal(this, 30.0F));
+        this.emplacementGoal = new RapidbowEmplacementGoal(this, 30.0F);
+        this.goalSelector.addGoal(1, this.emplacementGoal);
         this.goalSelector.addGoal(8, new WaterAvoidingRandomStrollGoal(this, 0.8D) {
             @Override
             public boolean canUse() {
-                return !PillagerRapidbowEntity.this.isDeployed() && PillagerRapidbowEntity.this.getTarget() == null && super.canUse();
+                return !PillagerRapidbowEntity.this.isPassenger()
+                        && !PillagerRapidbowEntity.this.isDeployed()
+                        && PillagerRapidbowEntity.this.getTarget() == null
+                        && super.canUse();
             }
         });
         this.goalSelector.addGoal(9, new LookAtPlayerGoal(this, Player.class, 10.0F) {
@@ -180,6 +257,9 @@ public class PillagerRapidbowEntity extends AbstractWarfrontPillager {
     private PlayState movementPredicate(AnimationState<PillagerRapidbowEntity> state) {
         if (isDeployed()) {
             return PlayState.STOP;
+        }
+        if (this.isPassenger()) {
+            return state.setAndContinue(IDLE);
         }
 
         boolean isMoving = state.isMoving()
@@ -325,16 +405,35 @@ public class PillagerRapidbowEntity extends AbstractWarfrontPillager {
             return true;
         }
 
+        void resetPhaseToMobile() {
+            this.currentPhase = STATE_MOBILE;
+            this.phaseTicks = 0;
+            this.boltsFiredInVolley = 0;
+            this.noTargetTicks = 0;
+            this.defensiveHoldTicks = 0;
+        }
+
+        boolean isActivePhase() {
+            return this.currentPhase != STATE_MOBILE;
+        }
+
+        private boolean isBoatMounted() {
+            return this.rapidbow.isBoatMountedDeployed() && this.rapidbow.isPassenger();
+        }
+
         @Override
         public boolean canUse() {
+            if (isBoatMounted()) {
+                return true;
+            }
             LivingEntity target = this.rapidbow.getTarget();
             return target != null && target.isAlive();
         }
 
         @Override
         public boolean canContinueToUse() {
-            if (this.rapidbow.isDeployed()) {
-                return true; // Deployed state machine must finish clean pack_up!
+            if (isBoatMounted() || this.rapidbow.isDeployed()) {
+                return true; // Deployed state machine must finish clean pack_up or remain deployed on boat
             }
             LivingEntity target = this.rapidbow.getTarget();
             return target != null && target.isAlive();
@@ -343,31 +442,70 @@ public class PillagerRapidbowEntity extends AbstractWarfrontPillager {
         @Override
         public void start() {
             super.start();
-            this.currentPhase = STATE_MOBILE;
             this.phaseTicks = 0;
             this.boltsFiredInVolley = 0;
             this.noTargetTicks = 0;
             this.defensiveHoldTicks = 0;
+            if (isBoatMounted()) {
+                Entity vehicle = this.rapidbow.getVehicle();
+                if (vehicle != null) {
+                    this.rapidbow.setDeployedYaw(vehicle.getYRot());
+                }
+                this.currentPhase = STATE_AIMING;
+                this.rapidbow.setCombatState(STATE_AIMING);
+            } else {
+                this.currentPhase = STATE_MOBILE;
+            }
         }
 
         @Override
         public void stop() {
             super.stop();
-            this.currentPhase = STATE_MOBILE;
-            this.rapidbow.setCombatState(STATE_MOBILE);
-            this.rapidbow.setSprinting(false);
             this.phaseTicks = 0;
             this.boltsFiredInVolley = 0;
             this.noTargetTicks = 0;
             this.defensiveHoldTicks = 0;
+            this.rapidbow.setSprinting(false);
+            if (isBoatMounted()) {
+                this.currentPhase = STATE_AIMING;
+                this.rapidbow.setCombatState(STATE_AIMING);
+            } else {
+                this.currentPhase = STATE_MOBILE;
+                this.rapidbow.setCombatState(STATE_MOBILE);
+            }
         }
 
         @Override
         public void tick() {
             LivingEntity target = this.rapidbow.getTarget();
+            boolean boatMounted = isBoatMounted();
+
+            if (boatMounted) {
+                Entity vehicle = this.rapidbow.getVehicle();
+                if (vehicle != null) {
+                    this.rapidbow.setDeployedYaw(vehicle.getYRot());
+                }
+                this.rapidbow.setSprinting(false);
+                this.rapidbow.getNavigation().stop();
+                if (this.currentPhase == STATE_MOBILE || this.currentPhase == STATE_UNDEPLOYING) {
+                    this.currentPhase = STATE_AIMING;
+                    this.phaseTicks = 0;
+                    this.boltsFiredInVolley = 0;
+                    this.noTargetTicks = 0;
+                    this.rapidbow.setCombatState(STATE_AIMING);
+                }
+            } else if (this.currentPhase != STATE_MOBILE && this.rapidbow.isInWater()) {
+                this.rapidbow.resetToMobileState();
+                return;
+            }
 
             // 1. Mobile navigation & corridor spacing
             if (this.currentPhase == STATE_MOBILE) {
+                if (this.rapidbow.isPassenger()) {
+                    this.rapidbow.setSprinting(false);
+                    this.rapidbow.getNavigation().stop();
+                    return;
+                }
                 if (target == null || !target.isAlive()) {
                     stop();
                     return;
@@ -390,8 +528,12 @@ public class PillagerRapidbowEntity extends AbstractWarfrontPillager {
                     return;
                 }
 
-                // If in good corridor engagement range (8.0m - 30m) with line of sight: deploy!
-                if (distSq >= 8.0D * 8.0D && distSq <= this.maxAttackDist * this.maxAttackDist && canSee) {
+                // If in good corridor engagement range (8.0m - 30m) on dry solid ground with line of sight: deploy!
+                if (distSq >= 8.0D * 8.0D
+                        && distSq <= this.maxAttackDist * this.maxAttackDist
+                        && canSee
+                        && !this.rapidbow.isInWater()
+                        && this.rapidbow.onGround()) {
                     this.rapidbow.setSprinting(false);
                     this.rapidbow.getNavigation().stop();
 
@@ -463,9 +605,10 @@ public class PillagerRapidbowEntity extends AbstractWarfrontPillager {
             phaseTicks++;
             this.rapidbow.getNavigation().stop();
 
-            // Evaluate if current target is valid inside active +-40 degree traverse arc
+            // Evaluate if current target is valid inside active traverse arc (+-40 deg ground, +-90 deg boat)
             boolean targetValidInArc = false;
             float deployedYaw = this.rapidbow.getDeployedYaw();
+            float traverseLimit = boatMounted ? MAX_BOAT_TRAVERSE_OFFSET : MAX_TRAVERSE_OFFSET;
             float targetOffset = 0.0F;
 
             if (target != null && target.isAlive() && this.rapidbow.getSensing().hasLineOfSight(target)) {
@@ -475,16 +618,26 @@ public class PillagerRapidbowEntity extends AbstractWarfrontPillager {
                     double dZ = target.getZ() - this.rapidbow.getZ();
                     float targetFacingYaw = (float) (Mth.atan2(dZ, dX) * (180.0D / Math.PI)) - 90.0F;
                     targetOffset = Mth.wrapDegrees(targetFacingYaw - deployedYaw);
-                    if (Math.abs(targetOffset) <= MAX_TRAVERSE_OFFSET) {
+                    if (Math.abs(targetOffset) <= traverseLimit) {
                         targetValidInArc = true;
                     }
                 }
             }
 
-            // Target switching: if current target is lost, dead, rushed, or flanked, search in arc (throttled to every 5 ticks if current target is alive)
+            // Target switching: while idle on a boat, let targetSelector own initial target acquisition;
+            // only use arc fallback when switching mid-combat (flanked/blocked) or already deployed on foot.
             if (!targetValidInArc) {
-                LivingEntity alternate = (target == null || !target.isAlive() || noTargetTicks % 5 == 0)
-                        ? findBestTargetInArc()
+                if (boatMounted && (target == null || !target.isAlive())) {
+                    if (target != null) {
+                        this.rapidbow.setTarget(null);
+                        target = null;
+                    }
+                }
+                boolean allowArcFallbackSearch = !boatMounted
+                        ? (target == null || !target.isAlive() || noTargetTicks % 5 == 0)
+                        : (target != null && target.isAlive() && noTargetTicks % 5 == 0);
+                LivingEntity alternate = allowArcFallbackSearch
+                        ? findBestTargetInArc(traverseLimit)
                         : null;
                 if (alternate != null) {
                     this.rapidbow.setTarget(alternate);
@@ -495,6 +648,22 @@ public class PillagerRapidbowEntity extends AbstractWarfrontPillager {
                     targetOffset = Mth.wrapDegrees(targetFacingYaw - deployedYaw);
                     targetValidInArc = true;
                     noTargetTicks = 0;
+                } else if (boatMounted) {
+                    // Stay deployed while mounted on an Assault Boat; return traverse to bow center
+                    noTargetTicks++;
+                    if (this.currentPhase == STATE_SHOOTING) {
+                        this.currentPhase = (this.boltsFiredInVolley >= 10) ? STATE_RELOAD : STATE_AIMING;
+                        this.phaseTicks = 0;
+                        this.boltsFiredInVolley = 0;
+                        this.rapidbow.setCombatState((byte) this.currentPhase);
+                    }
+                    float currentYaw = this.rapidbow.getYRot();
+                    float yawDiff = Mth.wrapDegrees(deployedYaw - currentYaw);
+                    float turn = Mth.clamp(yawDiff, -MAX_TURN_SPEED, MAX_TURN_SPEED);
+                    float newYaw = currentYaw + turn;
+                    this.rapidbow.setYRot(newYaw);
+                    this.rapidbow.yBodyRot = newYaw;
+                    this.rapidbow.yHeadRot = newYaw;
                 } else {
                     // If target is dead or null (and no alternate in arc), immediately pack up
                     if (target == null || !target.isAlive()) {
@@ -523,7 +692,7 @@ public class PillagerRapidbowEntity extends AbstractWarfrontPillager {
 
             // Smooth 3.5 deg/tick tracking toward the active target in arc
             if (targetValidInArc) {
-                float clampedTargetYaw = deployedYaw + Mth.clamp(targetOffset, -MAX_TRAVERSE_OFFSET, MAX_TRAVERSE_OFFSET);
+                float clampedTargetYaw = deployedYaw + Mth.clamp(targetOffset, -traverseLimit, traverseLimit);
                 float currentYaw = this.rapidbow.getYRot();
                 float yawDiff = Mth.wrapDegrees(clampedTargetYaw - currentYaw);
                 float turn = Mth.clamp(yawDiff, -MAX_TURN_SPEED, MAX_TURN_SPEED);
@@ -539,7 +708,7 @@ public class PillagerRapidbowEntity extends AbstractWarfrontPillager {
                     // When target is in FOV and aligned (within 6 degrees) or after 15 ticks of aiming: shoot!
                     if (targetValidInArc) {
                         float currentYaw = this.rapidbow.getYRot();
-                        float clampedTargetYaw = deployedYaw + Mth.clamp(targetOffset, -MAX_TRAVERSE_OFFSET, MAX_TRAVERSE_OFFSET);
+                        float clampedTargetYaw = deployedYaw + Mth.clamp(targetOffset, -traverseLimit, traverseLimit);
                         float yawDiff = Mth.wrapDegrees(clampedTargetYaw - currentYaw);
 
                         if (Math.abs(yawDiff) <= 6.0F || phaseTicks >= 15) {
@@ -606,7 +775,7 @@ public class PillagerRapidbowEntity extends AbstractWarfrontPillager {
                     // After 60 ticks (all 10 bolts fired): evaluate tactical retreat vs reload
                     if (phaseTicks >= 60 && boltsFiredInVolley >= 10) {
                         double distSq = (target != null && target.isAlive()) ? this.rapidbow.distanceToSqr(target) : Double.MAX_VALUE;
-                        if (distSq < 3.0D * 3.0D) {
+                        if (distSq < 3.0D * 3.0D && !boatMounted) {
                             // Target is closer than 3 blocks: retreat instead of reload!
                             this.currentPhase = STATE_UNDEPLOYING;
                             this.phaseTicks = 0;
@@ -639,14 +808,26 @@ public class PillagerRapidbowEntity extends AbstractWarfrontPillager {
         }
 
         /**
-         * Scans for the nearest living hostile within the deployed +-40 degree traverse arc.
+         * Matches the same hostile target categories registered in {@code targetSelector}
+         * so combat arc switching never locks onto fish, livestock, or ambient mobs.
          */
-        private LivingEntity findBestTargetInArc() {
+        private static boolean matchesTargetSelectorClasses(LivingEntity e) {
+            return e instanceof Player
+                    || e instanceof AbstractVillager
+                    || e instanceof IronGolem
+                    || e instanceof Monster;
+        }
+
+        /**
+         * Scans for the nearest living hostile within the deployed traverse arc.
+         */
+        private LivingEntity findBestTargetInArc(float traverseLimit) {
             float deployedYaw = this.rapidbow.getDeployedYaw();
             AABB searchBox = this.rapidbow.getBoundingBox().inflate(30.0D);
             List<LivingEntity> candidates = this.rapidbow.level().getEntitiesOfClass(
                     LivingEntity.class, searchBox,
                     e -> e.isAlive()
+                            && matchesTargetSelectorClasses(e)
                             && !AlliedFactionHelper.isAllied(this.rapidbow, e)
                             && this.rapidbow.canAttack(e)
                             && this.rapidbow.getSensing().hasLineOfSight(e)
@@ -663,7 +844,7 @@ public class PillagerRapidbowEntity extends AbstractWarfrontPillager {
 
                 float facingYaw = (float) (Mth.atan2(dZ, dX) * (180.0D / Math.PI)) - 90.0F;
                 float offset = Mth.wrapDegrees(facingYaw - deployedYaw);
-                if (Math.abs(offset) <= MAX_TRAVERSE_OFFSET) {
+                if (Math.abs(offset) <= traverseLimit) {
                     if (dSq < bestDistSq) {
                         bestDistSq = dSq;
                         best = c;

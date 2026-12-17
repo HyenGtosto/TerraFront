@@ -48,7 +48,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class TundraHeatingFurnaceMissionHandler implements MissionObjectiveHandler {
 
     private static final TundraHeatingFurnaceMissionHandler INSTANCE = new TundraHeatingFurnaceMissionHandler();
-    private static final double FURNACE_DESTRUCTION_RATIO = 0.35D;
+    private static final double FURNACE_DESTRUCTION_RATIO = 0.25D;
     private static final long PATROL_REFRESH_TICKS = 40L;
 
     private final ConcurrentHashMap<UUID, FurnaceSiteData> siteMap = new ConcurrentHashMap<>();

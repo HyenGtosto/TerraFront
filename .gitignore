@@ -48,6 +48,10 @@ concept/
 .scratch/
 .tools/
 tools/
+.art/
+art/
+.logs/
+logs/
 
 ### Agent ###
 AGENTS.md

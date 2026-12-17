@@ -4,6 +4,7 @@ import com.mojang.logging.LogUtils;
 import com.warfront.block.WarfrontBlocks;
 import com.warfront.claim.ClaimCoreEvents;
 import com.warfront.event.RegionTriggerEvents;
+import com.warfront.item.WarfrontItems;
 import com.warfront.map.BiomeMapColorReloadListener;
 import com.warfront.network.WarfrontPayloads;
 import net.neoforged.bus.api.IEventBus;
@@ -19,7 +20,7 @@ public final class Warfront {
     public Warfront(IEventBus modEventBus, net.neoforged.fml.ModContainer modContainer) {
         modEventBus.addListener(WarfrontPayloads::register);
         WarfrontBlocks.BLOCKS.register(modEventBus);
-        WarfrontBlocks.ITEMS.register(modEventBus);
+        WarfrontItems.ITEMS.register(modEventBus);
         WarfrontBlocks.CREATIVE_MODE_TABS.register(modEventBus);
         com.warfront.block.entity.WarfrontBlockEntities.BLOCK_ENTITIES.register(modEventBus);
         com.warfront.menu.WarfrontMenus.MENUS.register(modEventBus);
@@ -72,6 +73,7 @@ public final class Warfront {
         NeoForge.EVENT_BUS.addListener(com.warfront.event.MissionBlockEventHandler::onPistonPre);
         NeoForge.EVENT_BUS.addListener(com.warfront.mission.site.PendingSalvageManager::onContainerClose);
         NeoForge.EVENT_BUS.addListener(com.warfront.ai.AIAttackManager::onServerTick);
+        NeoForge.EVENT_BUS.addListener(com.warfront.ai.GarrisonAlertManager::onServerTick);
         NeoForge.EVENT_BUS.addListener(com.warfront.ai.WallBreakerDistressManager::onServerTick);
         NeoForge.EVENT_BUS.addListener(com.warfront.mission.FieldBattleManager::onServerTick);
         NeoForge.EVENT_BUS.addListener(com.warfront.mission.ActiveCampaignMissionManager::onServerTick);

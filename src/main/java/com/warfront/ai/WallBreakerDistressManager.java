@@ -2,6 +2,14 @@ package com.warfront.ai;
 
 import com.warfront.Warfront;
 import com.warfront.ai.goal.AdvanceToLocationGoal;
+import com.warfront.ai.goal.AlchemistCompoundSupportGoal;
+import com.warfront.ai.goal.ArcticSniperHuntGoal;
+import com.warfront.ai.goal.CircularCourtyardLeashGoal;
+import com.warfront.ai.goal.MissionPostGuardGoal;
+import com.warfront.ai.goal.ScoutAmbushGoal;
+import com.warfront.ai.goal.StationaryAmbushScoutGoal;
+import com.warfront.ai.goal.TowerCornerPatrolScoutGoal;
+import com.warfront.ai.goal.TrenchGarrisonLeashGoal;
 import com.warfront.entity.AbstractWarfrontPillager;
 import com.warfront.entity.CannonBombEntity;
 import com.warfront.entity.ModEntities;
@@ -40,8 +48,10 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -156,14 +166,32 @@ public final class WallBreakerDistressManager {
         }
 
         for (ActiveSubRegionProgress progress : activeMissions) {
-            if (progress.targetFaction() != Faction.PILLAGER_CONQUERORS
-                    || progress.missionType() == MissionType.TUNDRA_SNIPER_HUNT
-                    || progress.subX() < 0
-                    || progress.subZ() < 0) {
+            if (!isEligibleMissionType(progress)) {
                 continue;
             }
             evaluateMissionDistress(level, progress, now);
         }
+    }
+
+    private static boolean isEligibleMissionType(ActiveSubRegionProgress progress) {
+        if (progress == null
+                || progress.targetFaction() != Faction.PILLAGER_CONQUERORS
+                || progress.subX() < 0
+                || progress.subZ() < 0) {
+            return false;
+        }
+        return switch (progress.missionType()) {
+            case TUNDRA_SNIPER_HUNT,
+                 WETLAND_SCOUT_AMBUSH,
+                 FOREST_UNDERGROUND_BUNKER,
+                 FOREST_CANOPY_BLINDS,
+                 STILT_REDOUBT,
+                 RIVER_FISHING_VESSEL,
+                 RIVER_CARGO_BARGE,
+                 RIVER_DAM_DESTRUCTION,
+                 RIVER_SHIPYARD -> false;
+            default -> true;
+        };
     }
 
     private static void evaluateMissionDistress(
@@ -194,6 +222,7 @@ public final class WallBreakerDistressManager {
 
         int eligibleCallerCount = 0;
         List<DistressedCaller> distressed = new ArrayList<>();
+        Set<BlockPos> structureSet = new HashSet<>(progress.effectiveStructureBlocks());
 
         for (AbstractWarfrontPillager mob : candidates) {
             if (findActiveBlastZoneContaining(level, mob.position()) != null) {
@@ -208,9 +237,17 @@ public final class WallBreakerDistressManager {
                 continue;
             }
 
+            // Never release a Wall-Breaker from inside a roofed room/bunker or across steep elevation diffs
+            if (!level.canSeeSky(mob.blockPosition().above(2))
+                    || Math.abs(mob.getY() - dest.chestVec().y) > 4.5D) {
+                BLOCKED_SECONDS_BY_MOB.remove(mob.getUUID());
+                LAST_DIST_BY_MOB.remove(mob.getUUID());
+                continue;
+            }
+
             eligibleCallerCount++;
 
-            BlockPos blockingWallPos = findBlockingWallBlock(level, mob, dest.chestVec(), dest.eyeVec());
+            BlockPos blockingWallPos = findBlockingWallBlock(level, structureSet, mob, dest.chestVec(), dest.eyeVec());
             if (blockingWallPos == null) {
                 BLOCKED_SECONDS_BY_MOB.remove(mob.getUUID());
                 LAST_DIST_BY_MOB.remove(mob.getUUID());
@@ -314,7 +351,35 @@ public final class WallBreakerDistressManager {
         if (data.getBoolean("warfront_garrison") || mob.getTags().contains("warfront_garrison")
                 || data.getBoolean("isAttackRoamer") || mob.getTags().contains("warfront_attack_roamer")
                 || data.getBoolean("isHQSquadMob") || mob.getTags().contains("warfront_hq_patrol")
-                || data.getBoolean("warfront_arctic_sniper") || mob.getTags().contains("warfront_arctic_sniper")) {
+                || data.getBoolean("warfront_arctic_sniper") || mob.getTags().contains("warfront_arctic_sniper")
+                || data.getBoolean("warfront_no_wall_breaker") || mob.getTags().contains("warfront_no_wall_breaker")
+                || mob.getTags().contains("warfront_ambush_scout")
+                || data.getBoolean("warfront_deck_contained")
+                || data.getBoolean("warfront_tower_sniper") || mob.getTags().contains("warfront_tower_sniper")
+                || data.getBoolean("warfront_stationary_sniper") || mob.getTags().contains("warfront_stationary_sniper")) {
+            return false;
+        }
+        boolean hasAdvanceGoal = false;
+        boolean hasPostGuardGoal = false;
+        for (WrappedGoal wg : mob.goalSelector.getAvailableGoals()) {
+            var g = wg.getGoal();
+            if (g instanceof TrenchGarrisonLeashGoal
+                    || g instanceof CircularCourtyardLeashGoal
+                    || g instanceof StationaryAmbushScoutGoal
+                    || g instanceof TowerCornerPatrolScoutGoal
+                    || g instanceof AlchemistCompoundSupportGoal
+                    || g instanceof ScoutAmbushGoal
+                    || g instanceof ArcticSniperHuntGoal) {
+                return false;
+            }
+            if (g instanceof AdvanceToLocationGoal) {
+                hasAdvanceGoal = true;
+            } else if (g instanceof MissionPostGuardGoal) {
+                hasPostGuardGoal = true;
+            }
+        }
+        boolean isAssaultWave = data.getBoolean("warfront_assault_wave") || mob.getTags().contains("warfront_assault_wave");
+        if (hasPostGuardGoal && !hasAdvanceGoal && !isAssaultWave) {
             return false;
         }
         if ((data.getBoolean("isScoutMob") || mob instanceof PillagerScoutEntity) && !data.getBoolean("isMissionMob")) {
@@ -343,12 +408,14 @@ public final class WallBreakerDistressManager {
         boolean isPlayerHomingMission = progress.missionType() == MissionType.DEFEAT_INVADING_FORCES
                 || SubregionPatrolManager.isActiveHuntSquadMob(mob.getUUID());
 
-        ServerPlayer recentAggro = mob.getRecentAggroedPlayer(level, RECENT_AGGRO_MEMORY_TICKS);
-        if (recentAggro != null) {
-            return new DistressDestination(
-                    recentAggro.blockPosition(),
-                    recentAggro.position().add(0.0D, 1.0D, 0.0D),
-                    recentAggro.getEyePosition());
+        if (mob.hasRecentDirectPlayerContact(level, RECENT_AGGRO_MEMORY_TICKS)) {
+            ServerPlayer recentAggro = mob.getRecentAggroedPlayer(level, RECENT_AGGRO_MEMORY_TICKS);
+            if (recentAggro != null) {
+                return new DistressDestination(
+                        recentAggro.blockPosition(),
+                        recentAggro.position().add(0.0D, 1.0D, 0.0D),
+                        recentAggro.getEyePosition());
+            }
         }
 
         if (isPlayerHomingMission) {
@@ -447,6 +514,7 @@ public final class WallBreakerDistressManager {
     @Nullable
     private static BlockPos findBlockingWallBlock(
             ServerLevel level,
+            Set<BlockPos> structureBlocks,
             AbstractWarfrontPillager mob,
             Vec3 destChestVec,
             Vec3 destEyeVec) {
@@ -455,9 +523,10 @@ public final class WallBreakerDistressManager {
         BlockHitResult chestHit = level.clip(new ClipContext(
                 chestStart, destChestVec, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, mob));
         if (chestHit.getType() == HitResult.Type.BLOCK) {
-            BlockPos pos = chestHit.getBlockPos();
-            if (!CannonBombEntity.isProtectedWallBreakerBlock(level, pos, level.getBlockState(pos), null)) {
-                return pos.immutable();
+            BlockPos pos = chestHit.getBlockPos().immutable();
+            if (!structureBlocks.contains(pos)
+                    && !CannonBombEntity.isProtectedWallBreakerBlock(level, pos, level.getBlockState(pos), null)) {
+                return pos;
             }
         }
 
@@ -465,9 +534,10 @@ public final class WallBreakerDistressManager {
                 mob.getEyePosition(), destEyeVec,
                 ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, mob));
         if (eyeHit.getType() == HitResult.Type.BLOCK) {
-            BlockPos pos = eyeHit.getBlockPos();
-            if (!CannonBombEntity.isProtectedWallBreakerBlock(level, pos, level.getBlockState(pos), null)) {
-                return pos.immutable();
+            BlockPos pos = eyeHit.getBlockPos().immutable();
+            if (!structureBlocks.contains(pos)
+                    && !CannonBombEntity.isProtectedWallBreakerBlock(level, pos, level.getBlockState(pos), null)) {
+                return pos;
             }
         }
 

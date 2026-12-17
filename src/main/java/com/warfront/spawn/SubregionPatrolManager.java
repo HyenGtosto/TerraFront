@@ -3,6 +3,7 @@ package com.warfront.spawn;
 import com.warfront.Warfront;
 import com.warfront.ai.goal.PatrolNavigationHelper;
 import com.warfront.ai.goal.SubregionPatrolGoal;
+import com.warfront.entity.PillagerRapidbowEntity;
 import com.warfront.mission.ActiveCampaignMissionManager;
 import com.warfront.mission.ActiveSubRegionProgress;
 import com.warfront.mission.CampaignPresenceTracker;
@@ -144,6 +145,7 @@ public final class SubregionPatrolManager {
         LAST_SPAWN_TIME.clear();
         OCCUPATION_HUBS.clear();
         RegionScoutManager.resetSessionState();
+        RiverBoatPatrolManager.resetSessionState();
         TERMINAL_PATROL_MOBS.clear();
         lastTerminalDespawnTick = 0L;
         SESSION_ID = UUID.randomUUID();
@@ -166,6 +168,7 @@ public final class SubregionPatrolManager {
         LAST_SPAWN_TIME.remove(subKey);
         OCCUPATION_HUBS.remove(subKey);
         RegionScoutManager.onSubregionCaptured(level, rx, rz, sx, sz);
+        RiverBoatPatrolManager.onSubregionCaptured(level, rx, rz, sx, sz);
         if (squads != null) {
             for (PatrolSquad squad : squads) {
                 squad.markRetired();
@@ -240,6 +243,7 @@ public final class SubregionPatrolManager {
                 && !data.getBoolean("isHQSquadMob")
                 && !mob.getTags().contains("warfront_hq_patrol")
                 && (data.getBoolean("isPatrolMob")
+                    || data.getBoolean("isBoatPatrol")
                     || data.getBoolean("isScoutMob")
                     || (data.getBoolean("warfront_roaming")
                         && !data.getBoolean("warfront_garrison")
@@ -263,6 +267,7 @@ public final class SubregionPatrolManager {
 
         UUID mobId = mob.getUUID();
         RoamingEntityTracker.unregister(mobId);
+        RiverBoatPatrolManager.onEntityRemoved(level, mobId);
 
         boolean killed = (mob.getRemovalReason() == Entity.RemovalReason.KILLED) || !mob.isAlive();
         PatrolSquad squad = MOB_TO_SQUAD.remove(mobId);
@@ -327,6 +332,10 @@ public final class SubregionPatrolManager {
                 || data.getBoolean("isHQSquadMob")
                 || mob.getTags().contains("warfront_hq_patrol")) {
             return false;
+        }
+
+        if (data.getBoolean("isBoatPatrol") || mob.getTags().contains("warfront_boat_patrol")) {
+            return RiverBoatPatrolManager.onBoatPatrolMobJoin(mob, level);
         }
 
         boolean isPatrol = data.getBoolean("isPatrolMob") || mob.getTags().contains("warfront_patrol");
@@ -394,6 +403,7 @@ public final class SubregionPatrolManager {
             if (!SQUAD_BY_ID.isEmpty()) SQUAD_BY_ID.clear();
             if (!MOB_TO_SQUAD.isEmpty()) MOB_TO_SQUAD.clear();
             RegionScoutManager.clearOnPeaceful();
+            RiverBoatPatrolManager.clearOnPeaceful(level);
             if (!TERMINAL_PATROL_MOBS.isEmpty()) TERMINAL_PATROL_MOBS.clear();
             return;
         }
@@ -450,6 +460,8 @@ public final class SubregionPatrolManager {
         if (gameTime % EVAL_INTERVAL_TICKS != 0) return;
 
         RegionData regions = RegionData.get(level);
+
+        RiverBoatPatrolManager.tickActiveBoats(level, gameTime);
 
         for (Map.Entry<Long, List<PatrolSquad>> entry : ACTIVE_PATROLS.entrySet()) {
             long subKey = entry.getKey();
@@ -571,6 +583,12 @@ public final class SubregionPatrolManager {
             }
 
             cooldownTicks = com.warfront.region.WarfrontDifficultyHelper.scalePatrolCooldownTicks(level, cooldownTicks);
+
+            boolean allowLandPatrol = RiverBoatPatrolManager.tickSubregionAndEvaluateLandPatrol(
+                    level, regions, rx, rz, sx, sz, targetFaction, gameTime, progress);
+            if (!allowLandPatrol) {
+                continue;
+            }
 
             List<PatrolSquad> squads = ACTIVE_PATROLS.computeIfAbsent(subKey, k -> new CopyOnWriteArrayList<>());
 
@@ -795,6 +813,101 @@ public final class SubregionPatrolManager {
             return null;
         }
         updateEliminateHostilesHuntTarget(level, squad, spawnBorder.getX() + 0.5D, spawnBorder.getZ() + 0.5D);
+        return squad;
+    }
+
+    /**
+     * Converts surviving crew ejected from a destroyed Pillager boat into a standard land patrol squad
+     * targeting a dry-land subregion waypoint, without overriding any active combat engagement.
+     */
+    public static PatrolSquad adoptDisembarkedCrewAsLandPatrol(
+            ServerLevel level,
+            List<Mob> survivors,
+            int rx, int rz,
+            int sx, int sz,
+            Faction faction,
+            BlockPos originPos) {
+
+        if (level == null || survivors == null || survivors.isEmpty() || level.getDifficulty() == Difficulty.PEACEFUL) {
+            return null;
+        }
+
+        List<Mob> livingSurvivors = new ArrayList<>();
+        for (Mob mob : survivors) {
+            if (mob != null && mob.isAlive() && !mob.isRemoved()) {
+                livingSurvivors.add(mob);
+            }
+        }
+        if (livingSurvivors.isEmpty()) {
+            return null;
+        }
+
+        long subKey = makeSubKey(rx, rz, sx, sz);
+        BlockPos occupationHub = OCCUPATION_HUBS.get(subKey);
+        BlockPos landWaypoint = occupationHub;
+        if (landWaypoint == null) {
+            landWaypoint = PatrolNavigationHelper.pickNextBorderWaypoint(level, rx, rz, sx, sz, originPos);
+        }
+        if (landWaypoint == null) {
+            landWaypoint = PatrolNavigationHelper.pickRandomBorderPoint(level, rx, rz, sx, sz);
+        }
+        if (landWaypoint == null) {
+            landWaypoint = originPos;
+        }
+
+        UUID squadId = UUID.randomUUID();
+        PatrolSquad squad = new PatrolSquad(squadId, rx, rz, sx, sz, landWaypoint);
+        if (occupationHub != null) {
+            squad.setOccupationHub(level, occupationHub);
+        }
+        squad.resetWaypointReachTimer(originPos);
+        ACTIVE_PATROLS.computeIfAbsent(subKey, k -> new CopyOnWriteArrayList<>()).add(squad);
+        SQUAD_BY_ID.put(squadId, squad);
+
+        boolean anyEngaged = false;
+        for (int i = 0; i < livingSurvivors.size(); i++) {
+            Mob mob = livingSurvivors.get(i);
+            int[] offset = SQUAD_SPREAD_OFFSETS[i % SQUAD_SPREAD_OFFSETS.length];
+
+            mob.removeTag("warfront_boat_patrol");
+            CompoundTag data = mob.getPersistentData();
+            data.remove("isBoatPatrol");
+            data.remove("boatPatrolId");
+
+            if (mob instanceof PillagerRapidbowEntity rapidbow) {
+                rapidbow.resetToMobileState();
+            }
+
+            mob.addTag("warfront_patrol");
+            mob.addTag("warfront_squad_" + squadId);
+            data.putBoolean("warfront_roaming", true);
+            data.putBoolean("isMissionMob", false);
+            data.putBoolean("isPatrolMob", true);
+            data.putUUID("squadId", squadId);
+            data.putUUID("warfrontSession", SESSION_ID);
+            data.putInt("patrolOffsetX", offset[0]);
+            data.putInt("patrolOffsetZ", offset[1]);
+            data.putInt("faction", faction.id());
+            data.putInt("originRegionX", rx);
+            data.putInt("originRegionZ", rz);
+            data.putInt("originSubX", sx);
+            data.putInt("originSubZ", sz);
+
+            squad.addMember(mob.getUUID());
+            MOB_TO_SQUAD.put(mob.getUUID(), squad);
+            RoamingEntityTracker.registerWandering(mob, rx, rz, sx, sz, faction);
+
+            // Attach land patrol goal without clearing active combat targets or navigation
+            attachOrRehydratePatrolGoals(mob, squad, offset[0], offset[1]);
+            if (mob.getTarget() != null && mob.getTarget().isAlive()) {
+                anyEngaged = true;
+            }
+        }
+        if (anyEngaged) {
+            squad.markEngaged();
+        }
+
+        updateEliminateHostilesHuntTarget(level, squad, originPos.getX() + 0.5D, originPos.getZ() + 0.5D);
         return squad;
     }
 

@@ -1,0 +1,127 @@
+{
+  "classes": {
+    "RIVER": {
+      "terralith:warm_river": "#44A8D8"
+    },
+    "OCEAN": {
+      "terralith:deep_warm_ocean": "#2472A8",
+      "terralith:gravel_beach": "#A8A49B"
+    },
+    "PLAINS": {
+      "terralith:steppe": "#98A856",
+      "terralith:brushland": "#93A94E",
+      "terralith:shrubland": "#8FA05A",
+      "terralith:valley_clearing": "#7BA654",
+      "terralith:shield_clearing": "#6C8E58",
+      "terralith:alpha_islands": "#6EC942",
+      "terralith:mirage_isles": "#3DA89B"
+    },
+    "SAVANNA": {
+      "terralith:ashen_savanna": "#9E9A8E",
+      "terralith:fractured_savanna": "#A89756",
+      "terralith:savanna_slopes": "#B5A055",
+      "terralith:hot_shrubland": "#B8A25A",
+      "terralith:arid_highlands": "#B7A054"
+    },
+    "DESERT": {
+      "terralith:ancient_sands": "#D89A58",
+      "terralith:desert_canyon": "#D9BD6E",
+      "terralith:desert_oasis": "#C2C462",
+      "terralith:desert_spires": "#D6C274",
+      "terralith:lush_desert": "#D4BC64",
+      "terralith:sandstone_valley": "#DFC978",
+      "terralith:gravel_desert": "#8E8A82"
+    },
+    "BADLANDS": {
+      "terralith:bryce_canyon": "#D46D38",
+      "terralith:red_oasis": "#C86A42",
+      "terralith:white_mesa": "#D8D1C2",
+      "terralith:savanna_badlands": "#C68846",
+      "terralith:warped_mesa": "#7C6D9E",
+      "terralith:snowy_badlands": "#CFA89A"
+    },
+    "FOREST": {
+      "terralith:cloud_forest": "#588E68",
+      "terralith:lavender_forest": "#9B82C4",
+      "terralith:lavender_valley": "#AE96D2",
+      "terralith:moonlight_grove": "#7594C8",
+      "terralith:moonlight_valley": "#88A6D4",
+      "terralith:sakura_grove": "#E89BC4",
+      "terralith:sakura_valley": "#F0AECB",
+      "terralith:yosemite_lowlands": "#4E7B3E",
+      "terralith:blooming_valley": "#6EAE48",
+      "terralith:lush_valley": "#6C9862",
+      "terralith:temperate_highlands": "#8A9B4C"
+    },
+    "TAIGA": {
+      "terralith:birch_taiga": "#98A252",
+      "terralith:shield": "#5C8264",
+      "terralith:forested_highlands": "#9E5C3E",
+      "terralith:siberian_taiga": "#7E8E64",
+      "terralith:yellowstone": "#9AA86C"
+    },
+    "TUNDRA": {
+      "terralith:wintry_lowlands": "#CEDCE0",
+      "terralith:glacial_chasm": "#82BBD8",
+      "terralith:wintry_forest": "#9EB5B8",
+      "terralith:alpine_grove": "#BCCFD4",
+      "terralith:siberian_grove": "#B8A89A",
+      "terralith:snowy_shield": "#B2C4BC",
+      "terralith:snowy_maple_forest": "#C8A09E",
+      "terralith:snowy_cherry_grove": "#EAD0DF",
+      "terralith:frozen_cliffs": "#98C8E0",
+      "terralith:alpha_islands_winter": "#CDE4DC",
+      "terralith:cold_shrubland": "#9A9684",
+      "terralith:skylands_winter": "#B6CCD8"
+    },
+    "HILLS": {
+      "terralith:blooming_plateau": "#7EB856",
+      "terralith:stony_spires": "#7D857B",
+      "terralith:windswept_spires": "#707A74",
+      "terralith:highlands": "#7E9A5C",
+      "terralith:alpine_highlands": "#84947A",
+      "terralith:rocky_shrubland": "#898A7A",
+      "terralith:basalt_cliffs": "#4F5359",
+      "terralith:granite_cliffs": "#9C6F63",
+      "terralith:white_cliffs": "#D4D8DC",
+      "terralith:skylands_spring": "#A2D6B4",
+      "terralith:skylands_summer": "#84C44A",
+      "terralith:skylands_autumn": "#D6A238"
+    },
+    "MOUNTAIN": {
+      "terralith:emerald_peaks": "#6C8A8E",
+      "terralith:rocky_mountains": "#7A7E82",
+      "terralith:scarlet_mountains": "#963438",
+      "terralith:volcanic_peaks": "#3E3A40",
+      "terralith:volcanic_crater": "#5C342B",
+      "terralith:caldera": "#8E9B78",
+      "terralith:haze_mountain": "#8A9678",
+      "terralith:yosemite_cliffs": "#8A8E8A",
+      "terralith:painted_mountains": "#C47B5E"
+    },
+    "JUNGLE": {
+      "terralith:tropical_jungle": "#349228",
+      "terralith:rocky_jungle": "#4A7E32",
+      "terralith:amethyst_rainforest": "#6C9E76",
+      "terralith:amethyst_canyon": "#7E869E",
+      "terralith:jungle_mountains": "#3E762A"
+    },
+    "SWAMP": {
+      "terralith:orchid_swamp": "#4B7A5D",
+      "terralith:ice_marsh": "#749B98"
+    }
+  },
+  "colors": {
+    "terralith:cave/andesite_caves": "#868A8B",
+    "terralith:cave/deep_caves": "#3A3D44",
+    "terralith:cave/diorite_caves": "#B8B8BC",
+    "terralith:cave/frostfire_caves": "#2D5878",
+    "terralith:cave/fungal_caves": "#7E6854",
+    "terralith:cave/granite_caves": "#986B5E",
+    "terralith:cave/infested_caves": "#6F7570",
+    "terralith:cave/mantle_caves": "#6B2C1E",
+    "terralith:cave/thermal_caves": "#3A8C84",
+    "terralith:cave/tuff_caves": "#5D6059",
+    "terralith:cave/underground_jungle": "#3D8042"
+  }
+}

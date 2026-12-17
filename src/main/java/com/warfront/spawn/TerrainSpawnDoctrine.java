@@ -304,7 +304,7 @@ public final class TerrainSpawnDoctrine {
             case TUNDRA_SUPPLY_CACHE, TUNDRA_SNIPER_HUNT, TUNDRA_HEATING_FURNACE, TUNDRA_SNOW_MINEFIELD -> {
                 terrainMult = (terrain == TerrainType.TUNDRA) ? 2.5 : 0.0;
             }
-            case RIVER_FISHING_VESSEL, RIVER_CARGO_BARGE, RIVER_PRISON_BARGE, RIVER_SHIPYARD -> {
+            case RIVER_FISHING_VESSEL, RIVER_CARGO_BARGE, RIVER_DAM_DESTRUCTION, RIVER_SHIPYARD -> {
                 terrainMult = (terrain == TerrainType.RIVER) ? 2.5 : 0.0;
             }
             default -> {
@@ -351,7 +351,7 @@ public final class TerrainSpawnDoctrine {
                     EnumSet.of(TerrainType.PLAINS, TerrainType.SAVANNA);
             case TUNDRA_SUPPLY_CACHE, TUNDRA_SNIPER_HUNT, TUNDRA_HEATING_FURNACE, TUNDRA_SNOW_MINEFIELD ->
                     EnumSet.of(TerrainType.TUNDRA);
-            case RIVER_FISHING_VESSEL, RIVER_CARGO_BARGE, RIVER_PRISON_BARGE, RIVER_SHIPYARD ->
+            case RIVER_FISHING_VESSEL, RIVER_CARGO_BARGE, RIVER_DAM_DESTRUCTION, RIVER_SHIPYARD ->
                     EnumSet.of(TerrainType.RIVER);
             default -> Set.of();
         };

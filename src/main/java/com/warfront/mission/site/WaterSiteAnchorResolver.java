@@ -7,8 +7,12 @@ import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Random;
 
 /**
  * Pure deterministic hydrographic & mixed land-water anchor solver for River missions.
@@ -28,42 +32,25 @@ public final class WaterSiteAnchorResolver {
             boolean[][] hullMask
     ) {
         public static HullFootprintSpec compactSkiff() {
-            int len = 5, wid = 3;
-            boolean[][] mask = new boolean[len][wid];
-            for (int x = 0; x < len; x++) {
-                for (int z = 0; z < wid; z++) {
-                    mask[x][z] = true;
-                }
-            }
-            return new HullFootprintSpec(len, wid, 4, 2, mask);
+            int len = 8, wid = 5;
+            int[] hw = { 0, 1, 2, 2, 2, 2, 2, 1 };
+            return new HullFootprintSpec(len, wid, 3, 1, buildTaperedMask(len, wid, 2, hw));
         }
 
         public static HullFootprintSpec fishingVessel() {
-            int len = 15, wid = 7;
-            int[] hw = { 0, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 1 };
-            return new HullFootprintSpec(len, wid, 11, 2, buildTaperedMask(len, wid, 3, hw));
+            int len = 17, wid = 7;
+            int[] hw = { 0, 1, 2, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 2 };
+            return new HullFootprintSpec(len, wid, 10, 2, buildTaperedMask(len, wid, 3, hw));
         }
 
         public static HullFootprintSpec cargoBarge() {
             int len = 25, wid = 11;
-            int[] hw = new int[len];
-            int[] bowHw = { 0, 0, 0, 1, 2, 3, 3, 4, 4 };
-            int[] sternHw = { 4, 4, 4, 4, 4, 3, 3, 2, 0 };
-            for (int x = 0; x < 9; x++) hw[x] = bowHw[x];
-            for (int x = 9; x < 16; x++) hw[x] = 4;
-            for (int x = 0; x < 9; x++) hw[16 + x] = sternHw[x];
-            return new HullFootprintSpec(len, wid, 13, 2, buildTaperedMask(len, wid, 5, hw));
-        }
-
-        public static HullFootprintSpec prisonBarge() {
-            int len = 32, wid = 11;
-            int[] hw = new int[len];
-            int[] bowHw = { 0, 0, 0, 1, 2, 3, 3, 4, 4 };
-            int[] sternHw = { 4, 4, 4, 4, 4, 3, 3, 2, 0 };
-            for (int x = 0; x < 9; x++) hw[x] = bowHw[x];
-            for (int x = 9; x < 23; x++) hw[x] = 4;
-            for (int x = 0; x < 9; x++) hw[23 + x] = sternHw[x];
-            return new HullFootprintSpec(len, wid, 15, 2, buildTaperedMask(len, wid, 5, hw));
+            int[] hw = {
+                    0, 0, 0, 0, 1, 2, 3, 4,
+                    5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5,
+                    4, 4, 3, 3, 0
+            };
+            return new HullFootprintSpec(len, wid, 18, 2, buildTaperedMask(len, wid, 5, hw));
         }
 
         private static boolean[][] buildTaperedMask(int len, int wid, int centerZ, int[] hw) {
@@ -85,16 +72,28 @@ public final class WaterSiteAnchorResolver {
             int waterY,
             int tier,
             int score,
-            boolean portAuxFree,
-            boolean starboardAuxFree
-    ) {}
+            List<int[]> auxOffsets
+    ) {
+        public BargePlacement {
+            auxOffsets = (auxOffsets == null) ? List.of() : List.copyOf(auxOffsets);
+        }
+    }
 
     public record ShipyardPlacement(
             BlockPos minCorner,
             Rotation rotation,
             int waterY,
             boolean shoreMode,
-            int bargeSlot, // 0=south flank, 1=east bow, 2=west port flank
+            boolean supplyBoatFree,
+            BoundingBox dryLandBox,
+            int score
+    ) {}
+
+    public record DamPlacement(
+            BlockPos minCorner,
+            Rotation rotation,
+            int waterY,
+            int middleCount,
             BoundingBox dryLandBox,
             int score
     ) {}
@@ -118,13 +117,36 @@ public final class WaterSiteAnchorResolver {
             int auxWid,
             int auxGap
     ) {
+        int defaultMaxAux = (auxLen > 0 && auxWid > 0) ? 2 : 0;
+        return resolveBargePlacement(map, siteSeed, spec, auxLen, auxWid, auxGap, defaultMaxAux, 10);
+    }
+
+    /**
+     * Resolves an optimal river-aligned floating placement plus up to {@code maxAuxCount}
+     * randomly positioned, non-overlapping escort boats within {@code maxAuxDist} blocks.
+     */
+    public static Optional<BargePlacement> resolveBargePlacement(
+            SubregionWaterMap map,
+            long siteSeed,
+            HullFootprintSpec spec,
+            int auxLen,
+            int auxWid,
+            int auxGap,
+            int maxAuxCount,
+            int maxAuxDist
+    ) {
         if (map == null || spec == null) return Optional.empty();
+
+        Map<Integer, Integer> compPreferAxis = computeComponentPreferAxis(map);
 
         Rotation[] rotations = Rotation.values();
         int bestTier = Integer.MAX_VALUE;
         int bestScore = Integer.MIN_VALUE;
         long bestTieHash = Long.MIN_VALUE;
-        BargePlacement best = null;
+        EvalResult bestEval = null;
+        Rotation bestRot = null;
+        int bestMinLX = 0;
+        int bestMinLZ = 0;
 
         for (Rotation rot : rotations) {
             int rotW = (rot == Rotation.CLOCKWISE_90 || rot == Rotation.COUNTERCLOCKWISE_90) ? spec.width() : spec.length();
@@ -136,6 +158,7 @@ public final class WaterSiteAnchorResolver {
                 continue;
             }
 
+            boolean rotAlongX = (rot == Rotation.NONE || rot == Rotation.CLOCKWISE_180);
             List<RotatedOffset> hullOffsets = buildRotatedHullOffsets(spec, rot);
             List<RotatedOffset> perimOffsets = buildRotatedPerimeterOffsets(spec, rot);
             List<int[]> refinedSeeds = new ArrayList<>();
@@ -143,7 +166,8 @@ public final class WaterSiteAnchorResolver {
             // Coarse pass (step 2)
             for (int minLX = 1; minLX <= maxMinX; minLX += 2) {
                 for (int minLZ = 1; minLZ <= maxMinZ; minLZ += 2) {
-                    EvalResult eval = evaluateHullCandidate(map, spec, minLX, minLZ, rotW, rotD, hullOffsets, perimOffsets);
+                    EvalResult eval = evaluateHullCandidate(
+                            map, spec, minLX, minLZ, rotW, rotD, rotAlongX, compPreferAxis, hullOffsets, perimOffsets);
                     if (eval == null) continue;
                     if (eval.tier < bestTier || (eval.tier == bestTier && eval.score >= bestScore - 150)) {
                         refinedSeeds.add(new int[] { minLX, minLZ });
@@ -153,7 +177,10 @@ public final class WaterSiteAnchorResolver {
                         bestTier = eval.tier;
                         bestScore = eval.score;
                         bestTieHash = tie;
-                        best = buildBargeResult(map, spec, rot, eval, minLX, minLZ, auxLen, auxWid, auxGap);
+                        bestEval = eval;
+                        bestRot = rot;
+                        bestMinLX = minLX;
+                        bestMinLZ = minLZ;
                     }
                 }
             }
@@ -165,21 +192,223 @@ public final class WaterSiteAnchorResolver {
                         int minLX = seedPos[0] + dx;
                         int minLZ = seedPos[1] + dz;
                         if (minLX < 1 || minLX > maxMinX || minLZ < 1 || minLZ > maxMinZ) continue;
-                        EvalResult eval = evaluateHullCandidate(map, spec, minLX, minLZ, rotW, rotD, hullOffsets, perimOffsets);
+                        EvalResult eval = evaluateHullCandidate(
+                                map, spec, minLX, minLZ, rotW, rotD, rotAlongX, compPreferAxis, hullOffsets, perimOffsets);
                         if (eval == null) continue;
                         long tie = WeightedMissionSelector.mix64(siteSeed ^ (minLX * 7919L) ^ (minLZ * 104729L) ^ (rot.ordinal() * 31L));
                         if (isBetter(eval.tier, eval.score, tie, bestTier, bestScore, bestTieHash)) {
                             bestTier = eval.tier;
                             bestScore = eval.score;
                             bestTieHash = tie;
-                            best = buildBargeResult(map, spec, rot, eval, minLX, minLZ, auxLen, auxWid, auxGap);
+                            bestEval = eval;
+                            bestRot = rot;
+                            bestMinLX = minLX;
+                            bestMinLZ = minLZ;
                         }
                     }
                 }
             }
         }
 
-        return Optional.ofNullable(best);
+        if (bestEval == null || bestRot == null) {
+            return resolveForcedBargePlacement(
+                    map, siteSeed, spec, compPreferAxis,
+                    auxLen, auxWid, auxGap, maxAuxCount, maxAuxDist);
+        }
+        return Optional.of(buildBargeResult(
+                map, spec, bestRot, bestEval, bestMinLX, bestMinLZ,
+                auxLen, auxWid, auxGap, maxAuxCount, maxAuxDist, siteSeed));
+    }
+
+    private static Optional<BargePlacement> resolveForcedBargePlacement(
+            SubregionWaterMap map,
+            long siteSeed,
+            HullFootprintSpec spec,
+            Map<Integer, Integer> compPreferAxis,
+            int auxLen,
+            int auxWid,
+            int auxGap,
+            int maxAuxCount,
+            int maxAuxDist
+    ) {
+        int domComp = map.dominantCompId();
+        int domWaterY = (domComp >= 0) ? map.compWaterY(domComp) : map.canonicalWaterY();
+
+        for (boolean allowBlocked : new boolean[] { false, true }) {
+            int bestScore = Integer.MIN_VALUE;
+            long bestTie = Long.MIN_VALUE;
+            EvalResult bestEval = null;
+            Rotation bestRot = null;
+            int bestMinLX = 0;
+            int bestMinLZ = 0;
+
+            for (Rotation rot : Rotation.values()) {
+                int rotW = (rot == Rotation.CLOCKWISE_90 || rot == Rotation.COUNTERCLOCKWISE_90) ? spec.width() : spec.length();
+                int rotD = (rot == Rotation.CLOCKWISE_90 || rot == Rotation.COUNTERCLOCKWISE_90) ? spec.length() : spec.width();
+                int maxMinX = (SUB - 1) - rotW;
+                int maxMinZ = (SUB - 1) - rotD;
+                if (maxMinX < 1 || maxMinZ < 1) continue;
+
+                boolean rotAlongX = (rot == Rotation.NONE || rot == Rotation.CLOCKWISE_180);
+                List<RotatedOffset> hullOffsets = buildRotatedHullOffsets(spec, rot);
+                List<RotatedOffset> perimOffsets = buildRotatedPerimeterOffsets(spec, rot);
+                int seedX = 0, seedZ = 0, seedScore = Integer.MIN_VALUE;
+                long seedTie = Long.MIN_VALUE;
+
+                for (int minLX = 1; minLX <= maxMinX; minLX += 2) {
+                    for (int minLZ = 1; minLZ <= maxMinZ; minLZ += 2) {
+                        EvalResult eval = evaluateForcedHullCandidate(
+                                map, domComp, domWaterY, rotW, rotD, minLX, minLZ, rotAlongX,
+                                compPreferAxis, hullOffsets, perimOffsets, allowBlocked);
+                        if (eval == null) continue;
+                        long tie = WeightedMissionSelector.mix64(
+                                siteSeed ^ (minLX * 7919L) ^ (minLZ * 104729L) ^ (rot.ordinal() * 31L));
+                        if (eval.score > seedScore || (eval.score == seedScore && tie > seedTie)) {
+                            seedScore = eval.score;
+                            seedTie = tie;
+                            seedX = minLX;
+                            seedZ = minLZ;
+                        }
+                    }
+                }
+                if (seedScore == Integer.MIN_VALUE) continue;
+
+                for (int dx = -2; dx <= 2; dx++) {
+                    int minLX = seedX + dx;
+                    if (minLX < 1 || minLX > maxMinX) continue;
+                    for (int dz = -2; dz <= 2; dz++) {
+                        int minLZ = seedZ + dz;
+                        if (minLZ < 1 || minLZ > maxMinZ) continue;
+                        EvalResult eval = evaluateForcedHullCandidate(
+                                map, domComp, domWaterY, rotW, rotD, minLX, minLZ, rotAlongX,
+                                compPreferAxis, hullOffsets, perimOffsets, allowBlocked);
+                        if (eval == null) continue;
+                        long tie = WeightedMissionSelector.mix64(
+                                siteSeed ^ (minLX * 7919L) ^ (minLZ * 104729L) ^ (rot.ordinal() * 31L));
+                        if (eval.score > bestScore || (eval.score == bestScore && tie > bestTie)) {
+                            bestScore = eval.score;
+                            bestTie = tie;
+                            bestEval = eval;
+                            bestRot = rot;
+                            bestMinLX = minLX;
+                            bestMinLZ = minLZ;
+                        }
+                    }
+                }
+            }
+
+            if (bestEval != null && bestRot != null) {
+                return Optional.of(buildBargeResult(
+                        map, spec, bestRot, bestEval, bestMinLX, bestMinLZ,
+                        auxLen, auxWid, auxGap, maxAuxCount, maxAuxDist, siteSeed));
+            }
+        }
+        return Optional.empty();
+    }
+
+    private static EvalResult evaluateForcedHullCandidate(
+            SubregionWaterMap map,
+            int domComp,
+            int domWaterY,
+            int rotW,
+            int rotD,
+            int minLX,
+            int minLZ,
+            boolean rotAlongX,
+            Map<Integer, Integer> compPreferAxis,
+            List<RotatedOffset> hullOffsets,
+            List<RotatedOffset> perimOffsets,
+            boolean allowBlocked
+    ) {
+        int waterCells = 0;
+        int otherCompWater = 0;
+        int blockedCount = 0;
+        int dryOverHeight = 0;
+
+        for (RotatedOffset off : hullOffsets) {
+            int lx = minLX + off.lx;
+            int lz = minLZ + off.lz;
+            if (!map.inCore(lx, lz)) return null;
+            SubregionWaterMap.CellType ct = map.cellType(lx, lz);
+            if (ct == SubregionWaterMap.CellType.UNKNOWN) return null;
+            if (ct == SubregionWaterMap.CellType.BLOCKED) {
+                if (!allowBlocked) return null;
+                blockedCount++;
+                continue;
+            }
+            if (ct == SubregionWaterMap.CellType.WATER) {
+                int cid = map.compId(lx, lz);
+                if (domComp < 0 || cid == domComp) {
+                    waterCells++;
+                } else {
+                    otherCompWater++;
+                }
+            } else {
+                dryOverHeight += Math.max(1, map.surfaceY(lx, lz) - domWaterY);
+            }
+        }
+
+        int perimWater = 0;
+        for (RotatedOffset pOff : perimOffsets) {
+            int px = minLX + pOff.lx;
+            int pz = minLZ + pOff.lz;
+            if (map.cellType(px, pz) == SubregionWaterMap.CellType.WATER
+                    && (domComp < 0 || map.compId(px, pz) == domComp)) {
+                perimWater++;
+            }
+        }
+
+        int preferAxis = (domComp >= 0) ? compPreferAxis.getOrDefault(domComp, 0) : 0;
+        int alignBonus = ((preferAxis == 1 && rotAlongX) || (preferAxis == 2 && !rotAlongX)) ? 250 : 0;
+        int distCenter = Math.abs((minLX + rotW / 2) - 32) + Math.abs((minLZ + rotD / 2) - 32);
+        int centerNorm = Math.clamp(100 - (distCenter * 100) / 48, 0, 100);
+
+        int score = waterCells * 100 + perimWater * 10 + alignBonus + centerNorm
+                - dryOverHeight * 25 - otherCompWater * 15 - blockedCount * 100_000;
+        return new EvalResult(4, score, Math.max(0, domComp), domWaterY);
+    }
+
+    /**
+     * Computes each shore-bounded water component's dominant longitudinal axis:
+     * 1 = East-West (X), 2 = North-South (Z), 0 = isotropic / open lake.
+     */
+    private static Map<Integer, Integer> computeComponentPreferAxis(SubregionWaterMap map) {
+        Map<Integer, long[]> stats = new HashMap<>(); // [count, sumX, sumZ, sumXX, sumZZ]
+        for (int lx = 0; lx < SUB; lx++) {
+            for (int lz = 0; lz < SUB; lz++) {
+                if (map.cellType(lx, lz) != SubregionWaterMap.CellType.WATER) continue;
+                int cid = map.compId(lx, lz);
+                if (cid < 0) continue;
+                long[] s = stats.computeIfAbsent(cid, k -> new long[5]);
+                s[0]++;
+                s[1] += lx;
+                s[2] += lz;
+                s[3] += (long) lx * lx;
+                s[4] += (long) lz * lz;
+            }
+        }
+        Map<Integer, Integer> pref = new HashMap<>();
+        for (Map.Entry<Integer, long[]> e : stats.entrySet()) {
+            int cid = e.getKey();
+            long[] s = e.getValue();
+            if (s[0] < 16 || !map.compHasShore(cid)) {
+                pref.put(cid, 0);
+                continue;
+            }
+            double n = s[0];
+            double meanX = s[1] / n;
+            double meanZ = s[2] / n;
+            double varX = (s[3] / n) - meanX * meanX;
+            double varZ = (s[4] / n) - meanZ * meanZ;
+            if (varX > varZ * 1.25D) {
+                pref.put(cid, 1);
+            } else if (varZ > varX * 1.25D) {
+                pref.put(cid, 2);
+            } else {
+                pref.put(cid, 0);
+            }
+        }
+        return pref;
     }
 
     private static boolean isBetter(int tier, int score, long tie, int bestTier, int bestScore, long bestTie) {
@@ -195,6 +424,8 @@ public final class WaterSiteAnchorResolver {
             int minLZ,
             int rotW,
             int rotD,
+            boolean rotAlongX,
+            Map<Integer, Integer> compPreferAxis,
             List<RotatedOffset> hullOffsets,
             List<RotatedOffset> perimOffsets
     ) {
@@ -279,7 +510,7 @@ public final class WaterSiteAnchorResolver {
         int hullWaterPct = (waterCells * 100) / totalHull;
 
         int tier;
-        if (dryClipCount == 0 && shallowCells == 0 && perimPct >= 85) {
+        if (dryClipCount == 0 && perimPct >= 85) {
             tier = 1;
         } else if (dryClipCount == 0 && perimPct >= 65) {
             tier = 2;
@@ -296,6 +527,12 @@ public final class WaterSiteAnchorResolver {
         int centerNorm = Math.clamp(100 - (distCenter * 100) / 48, 0, 100);
         int skyNorm = Math.clamp(((minSkyClear - spec.height()) * 100) / 8, 0, 100);
 
+        int alignBonus = 0;
+        int preferAxis = compPreferAxis.getOrDefault(targetCompId, 0);
+        if ((preferAxis == 1 && rotAlongX) || (preferAxis == 2 && !rotAlongX)) {
+            alignBonus = 250;
+        }
+
         int score;
         if (!map.compHasShore(targetCompId)) {
             score = (45 * depthNorm + 25 * perimPct + 20 * centerNorm + 10 * skyNorm) / 10
@@ -308,6 +545,7 @@ public final class WaterSiteAnchorResolver {
             int bowBiasNorm = Math.clamp(50 + bowBias * 6, 0, 100);
             score = (35 * minShoreNorm + 20 * meanShoreNorm + 20 * perimPct
                     + 10 * depthNorm + 10 * centerNorm + 5 * bowBiasNorm) / 10
+                    + alignBonus
                     - dryClipCount * 200;
         }
 
@@ -323,17 +561,85 @@ public final class WaterSiteAnchorResolver {
             int minLZ,
             int auxLen,
             int auxWid,
-            int auxGap
+            int auxGap,
+            int maxAuxCount,
+            int maxAuxDist,
+            long siteSeed
     ) {
-        boolean portOk = false;
-        boolean starOk = false;
-        if (auxLen > 0 && auxWid > 0) {
-            int xStart = (spec.length() - auxLen) / 2;
-            portOk = isAuxRegionWaterFree(map, minLX, minLZ, spec, rot, xStart, -(auxGap + auxWid), auxLen, auxWid, eval.compId);
-            starOk = isAuxRegionWaterFree(map, minLX, minLZ, spec, rot, xStart, spec.width() + auxGap, auxLen, auxWid, eval.compId);
+        List<int[]> auxOffsets = List.of();
+        if (auxLen > 0 && auxWid > 0 && maxAuxCount > 0) {
+            auxOffsets = findRandomAuxOffsets(
+                    map, minLX, minLZ, spec, rot, eval.compId,
+                    auxLen, auxWid, Math.max(2, auxGap), Math.max(2, maxAuxDist), maxAuxCount, siteSeed);
         }
         BlockPos corner = new BlockPos(map.subMinX() + minLX, eval.waterY - (spec.draftDepth() - 1), map.subMinZ() + minLZ);
-        return new BargePlacement(corner, rot, eval.waterY, eval.tier, eval.score, portOk, starOk);
+        return new BargePlacement(corner, rot, eval.waterY, eval.tier, eval.score, auxOffsets);
+    }
+
+    private static List<int[]> findRandomAuxOffsets(
+            SubregionWaterMap map,
+            int minLX,
+            int minLZ,
+            HullFootprintSpec spec,
+            Rotation rot,
+            int targetCompId,
+            int auxLen,
+            int auxWid,
+            int minGap,
+            int maxDist,
+            int maxCount,
+            long siteSeed
+    ) {
+        List<int[]> candidates = new ArrayList<>();
+        int dxMin = -maxDist - auxLen;
+        int dxMax = spec.length() + maxDist;
+        int dzMin = -maxDist - auxWid;
+        int dzMax = spec.width() + maxDist;
+
+        for (int dx = dxMin; dx <= dxMax; dx++) {
+            for (int dz = dzMin; dz <= dzMax; dz++) {
+                int gap = boxChebyshevGap(
+                        dx, dz, dx + auxLen - 1, dz + auxWid - 1,
+                        0, 0, spec.length() - 1, spec.width() - 1);
+                if (gap < minGap || gap > maxDist) continue;
+                if (isAuxRegionWaterFree(map, minLX, minLZ, spec, rot, dx, dz, auxLen, auxWid, targetCompId)) {
+                    candidates.add(new int[] { dx, dz });
+                }
+            }
+        }
+        if (candidates.isEmpty()) return List.of();
+
+        long shuffleSeed = WeightedMissionSelector.mix64(
+                siteSeed ^ (minLX * 31337L) ^ (minLZ * 99991L) ^ (rot.ordinal() * 131L));
+        Collections.shuffle(candidates, new Random(shuffleSeed));
+
+        List<int[]> chosen = new ArrayList<>(maxCount);
+        for (int[] cand : candidates) {
+            boolean separated = true;
+            for (int[] prev : chosen) {
+                int pairGap = boxChebyshevGap(
+                        cand[0], cand[1], cand[0] + auxLen - 1, cand[1] + auxWid - 1,
+                        prev[0], prev[1], prev[0] + auxLen - 1, prev[1] + auxWid - 1);
+                if (pairGap < minGap) {
+                    separated = false;
+                    break;
+                }
+            }
+            if (separated) {
+                chosen.add(cand);
+                if (chosen.size() >= maxCount) break;
+            }
+        }
+        return chosen;
+    }
+
+    private static int boxChebyshevGap(
+            int aMinX, int aMinZ, int aMaxX, int aMaxZ,
+            int bMinX, int bMinZ, int bMaxX, int bMaxZ
+    ) {
+        int gapX = Math.max(0, Math.max(aMinX - bMaxX - 1, bMinX - aMaxX - 1));
+        int gapZ = Math.max(0, Math.max(aMinZ - bMaxZ - 1, bMinZ - aMaxZ - 1));
+        return Math.max(gapX, gapZ);
     }
 
     private static boolean isAuxRegionWaterFree(
@@ -363,273 +669,442 @@ public final class WaterSiteAnchorResolver {
     }
 
     /**
-     * Resolves composite Shipyard placement on a single uniform-elevation water component:
-     * - Mode A (Preferred): Workshop + Watchtower on low natural shore facing seaward into Slipway + Crane + Storage Barge.
-     * - Mode B (Open-Lake Fallback): Full floating pontoon Shipyard in open water when no dry bank qualifies.
+     * Resolves composite 26x35 U-shaped Shipyard placement by force-fitting on the current dominant water body:
+     * - No hard cutoffs on water depth, water %, quay dry %, bank height, sky clearance, or apron %.
+     * - Any water depth >= 1 counts equally; continuous shore-crossing score ranks real shore anchors highest.
+     * - Two passes (Pass 1 avoids BLOCKED player structures/bridges; Pass 2 minimizes BLOCKED overlap if needed).
      */
     public static Optional<ShipyardPlacement> resolveShipyardPlacement(SubregionWaterMap map, long siteSeed) {
         if (map == null) return Optional.empty();
 
-        // Composite canonical spans (Rotation.NONE, 29x23 core):
-        //   Workshop (0..10, z=6..14)       Crane (12..20, z=0..8)
-        //   Slipway  (12..28, z=10..22)     Walkways: (10..12, 10..12) & (13..15, 8..10)
-        //   Storage Barge slots: 0=(15..25, 24..30), 1=(30..40, 13..19), 2=(1..11, 16..22)
-        final int coreLen = 29;
-        final int coreWid = 23;
+        // Composite canonical spans (Rotation.NONE, 26x35 core):
+        //   Quay (0..5, z=0..34)             Crane Pier (6..25, z=0..12)
+        //   Hull Bay (6..23, z=13..21)       Storage Pier (6..25, z=22..34)
+        //   Optional Supply Boat dock: (17..24, z=-6..-2)
+        final int coreLen = 26;
+        final int coreWid = 35;
+        int domComp = map.dominantCompId();
+        int waterY = (domComp >= 0) ? map.compWaterY(domComp) : map.canonicalWaterY();
 
-        ShipyardPlacement bestShore = null;
-        int bestShoreScore = Integer.MIN_VALUE;
-        long bestShoreTie = Long.MIN_VALUE;
+        for (boolean allowBlocked : new boolean[] { false, true }) {
+            ShipyardPlacement[] rotBest = new ShipyardPlacement[Rotation.values().length];
+            int[] rotBestMinX = new int[Rotation.values().length];
+            int[] rotBestMinZ = new int[Rotation.values().length];
+            long[] rotBestTie = new long[Rotation.values().length];
 
-        // Mode A: Shore Workshop + Seaward Slipway
-        for (Rotation rot : Rotation.values()) {
-            int rotW = (rot == Rotation.CLOCKWISE_90 || rot == Rotation.COUNTERCLOCKWISE_90) ? coreWid : coreLen;
-            int rotD = (rot == Rotation.CLOCKWISE_90 || rot == Rotation.COUNTERCLOCKWISE_90) ? coreLen : coreWid;
-            int maxMinX = (SUB - 1) - rotW;
-            int maxMinZ = (SUB - 1) - rotD;
-            if (maxMinX < 1 || maxMinZ < 1) continue;
+            // Coarse scan (step 2) across all 4 rotations
+            for (Rotation rot : Rotation.values()) {
+                int rIdx = rot.ordinal();
+                int rotW = (rot == Rotation.CLOCKWISE_90 || rot == Rotation.COUNTERCLOCKWISE_90) ? coreWid : coreLen;
+                int rotD = (rot == Rotation.CLOCKWISE_90 || rot == Rotation.COUNTERCLOCKWISE_90) ? coreLen : coreWid;
+                int maxMinX = (SUB - 1) - rotW;
+                int maxMinZ = (SUB - 1) - rotD;
+                if (maxMinX < 1 || maxMinZ < 1) continue;
 
-            for (int minLX = 1; minLX <= maxMinX; minLX += 2) {
-                for (int minLZ = 1; minLZ <= maxMinZ; minLZ += 2) {
-                    WaterCheck slipCheck = checkWaterBox(map, -1, coreLen, coreWid, minLX, minLZ, rot, 12, 28, 10, 22, 14);
-                    if (slipCheck == null || slipCheck.waterPct < 94 || slipCheck.compId < 0) continue;
-                    int compId = slipCheck.compId;
-                    int waterY = map.compWaterY(compId);
+                for (int minLX = 1; minLX <= maxMinX; minLX += 2) {
+                    for (int minLZ = 1; minLZ <= maxMinZ; minLZ += 2) {
+                        ShipyardPlacement cand = evaluateShipyardForceFit(
+                                map, domComp, waterY, coreLen, coreWid, minLX, minLZ, rot, allowBlocked);
+                        if (cand == null) continue;
 
-                    WaterCheck craneCheck = checkWaterBox(map, compId, coreLen, coreWid, minLX, minLZ, rot, 12, 20, 0, 8, 15);
-                    if (craneCheck == null || craneCheck.waterPct < 50) continue;
-
-                    // Step-1 verification of Workshop (0..10, z=6..14): >=60% dry natural bank (<= waterY+2, var<=3, sky>=12)
-                    int landCount = 0;
-                    int minLandY = Integer.MAX_VALUE;
-                    int maxLandY = Integer.MIN_VALUE;
-                    boolean wsInvalid = false;
-
-                    for (int lx = 0; lx <= 10 && !wsInvalid; lx++) {
-                        for (int lz = 6; lz <= 14; lz++) {
-                            int[] rc = rotateLocal(coreLen, coreWid, lx, lz, rot);
-                            int cx = minLX + rc[0];
-                            int cz = minLZ + rc[1];
-                            if (cx < 1 || cx > SUB - 2 || cz < 1 || cz > SUB - 2) { wsInvalid = true; break; }
-                            SubregionWaterMap.CellType ct = map.cellType(cx, cz);
-                            if (ct == SubregionWaterMap.CellType.BLOCKED || ct == SubregionWaterMap.CellType.UNKNOWN) {
-                                wsInvalid = true;
-                                break;
-                            }
-                            if (map.skyClearHeight(cx, cz) < 12) { wsInvalid = true; break; }
-                            if (ct == SubregionWaterMap.CellType.DRY_LAND) {
-                                int sy = map.surfaceY(cx, cz);
-                                if (sy > waterY + 2) { wsInvalid = true; break; }
-                                landCount++;
-                                if (sy < minLandY) minLandY = sy;
-                                if (sy > maxLandY) maxLandY = sy;
-                            } else if (map.compId(cx, cz) != compId) {
-                                wsInvalid = true;
-                                break;
-                            }
+                        long tie = WeightedMissionSelector.mix64(
+                                siteSeed ^ (minLX * 7919L) ^ (minLZ * 104729L) ^ (rIdx * 97L));
+                        if (rotBest[rIdx] == null
+                                || cand.score() > rotBest[rIdx].score()
+                                || (cand.score() == rotBest[rIdx].score() && tie > rotBestTie[rIdx])) {
+                            rotBest[rIdx] = cand;
+                            rotBestMinX[rIdx] = minLX;
+                            rotBestMinZ[rIdx] = minLZ;
+                            rotBestTie[rIdx] = tie;
                         }
                     }
-                    if (wsInvalid || landCount < 60 || (maxLandY - minLandY) > 3) {
-                        continue;
-                    }
+                }
+            }
 
-                    // Validate both internal walkways
-                    if (!checkWalkwayBox(map, compId, waterY + 2, coreLen, coreWid, minLX, minLZ, rot, 10, 12, 10, 12)
-                            || !checkWalkwayBox(map, compId, waterY + 2, coreLen, coreWid, minLX, minLZ, rot, 13, 15, 8, 10)) {
-                        continue;
-                    }
+            // Step-1 local refinement around each rotation's best seed
+            ShipyardPlacement overallBest = null;
+            long overallTie = Long.MIN_VALUE;
+            for (Rotation rot : Rotation.values()) {
+                int rIdx = rot.ordinal();
+                if (rotBest[rIdx] == null) continue;
 
-                    int bestSlot = findBestStorageBargeSlot(map, compId, waterY + 2, coreLen, coreWid, minLX, minLZ, rot);
-                    if (bestSlot < 0) continue;
+                int rotW = (rot == Rotation.CLOCKWISE_90 || rot == Rotation.COUNTERCLOCKWISE_90) ? coreWid : coreLen;
+                int rotD = (rot == Rotation.CLOCKWISE_90 || rot == Rotation.COUNTERCLOCKWISE_90) ? coreLen : coreWid;
+                int maxMinX = (SUB - 1) - rotW;
+                int maxMinZ = (SUB - 1) - rotD;
+                int baseX = rotBestMinX[rIdx];
+                int baseZ = rotBestMinZ[rIdx];
 
-                    int variance = Math.max(0, maxLandY - minLandY);
-                    int meanSdNorm = Math.clamp((slipCheck.meanShoreDist * 100) / 16, 0, 100);
-                    int landNorm = Math.clamp((landCount * 100) / 99, 0, 100);
-                    int distC = Math.abs((minLX + rotW / 2) - 32) + Math.abs((minLZ + rotD / 2) - 32);
-                    int centerNorm = Math.clamp(100 - (distC * 100) / 48, 0, 100);
-                    int score = (40 * meanSdNorm + 35 * landNorm + 25 * centerNorm) / 10 - variance * 40;
-                    long tie = WeightedMissionSelector.mix64(siteSeed ^ (minLX * 7919L) ^ (minLZ * 104729L) ^ (rot.ordinal() * 97L));
+                for (int dx = -2; dx <= 2; dx++) {
+                    int minLX = baseX + dx;
+                    if (minLX < 1 || minLX > maxMinX) continue;
+                    for (int dz = -2; dz <= 2; dz++) {
+                        int minLZ = baseZ + dz;
+                        if (minLZ < 1 || minLZ > maxMinZ) continue;
+                        ShipyardPlacement cand = evaluateShipyardForceFit(
+                                map, domComp, waterY, coreLen, coreWid, minLX, minLZ, rot, allowBlocked);
+                        if (cand == null) continue;
 
-                    if (score > bestShoreScore || (score == bestShoreScore && tie > bestShoreTie)) {
-                        bestShoreScore = score;
-                        bestShoreTie = tie;
-                        BoundingBox dryBox = computeWorldDryBox(map, coreLen, coreWid, minLX, minLZ, rot, 0, 10, 6, 14, waterY);
-                        bestShore = new ShipyardPlacement(
-                                new BlockPos(map.subMinX() + minLX, waterY - 1, map.subMinZ() + minLZ),
-                                rot, waterY, true, bestSlot, dryBox, score);
+                        long tie = WeightedMissionSelector.mix64(
+                                siteSeed ^ (minLX * 7919L) ^ (minLZ * 104729L) ^ (rIdx * 97L));
+                        if (overallBest == null
+                                || cand.score() > overallBest.score()
+                                || (cand.score() == overallBest.score() && tie > overallTie)) {
+                            overallBest = cand;
+                            overallTie = tie;
+                        }
                     }
                 }
             }
-        }
 
-        if (bestShore != null) {
-            return Optional.of(bestShore);
-        }
-
-        // Mode B Fallback: Floating Pontoon Shipyard in Open Water / Steep Gorge
-        ShipyardPlacement bestFloat = null;
-        int bestFloatScore = Integer.MIN_VALUE;
-        long bestFloatTie = Long.MIN_VALUE;
-
-        for (Rotation rot : Rotation.values()) {
-            int rotW = (rot == Rotation.CLOCKWISE_90 || rot == Rotation.COUNTERCLOCKWISE_90) ? coreWid : coreLen;
-            int rotD = (rot == Rotation.CLOCKWISE_90 || rot == Rotation.COUNTERCLOCKWISE_90) ? coreLen : coreWid;
-            int maxMinX = (SUB - 1) - rotW;
-            int maxMinZ = (SUB - 1) - rotD;
-            if (maxMinX < 1 || maxMinZ < 1) continue;
-
-            for (int minLX = 1; minLX <= maxMinX; minLX += 2) {
-                for (int minLZ = 1; minLZ <= maxMinZ; minLZ += 2) {
-                    WaterCheck slip = checkWaterBox(map, -1, coreLen, coreWid, minLX, minLZ, rot, 12, 28, 10, 22, 13);
-                    if (slip == null || slip.waterPct < 95 || slip.compId < 0) continue;
-                    int compId = slip.compId;
-                    int waterY = map.compWaterY(compId);
-
-                    WaterCheck ws = checkWaterBox(map, compId, coreLen, coreWid, minLX, minLZ, rot, 0, 10, 6, 14, 13);
-                    WaterCheck crn = checkWaterBox(map, compId, coreLen, coreWid, minLX, minLZ, rot, 12, 20, 0, 8, 15);
-                    if (ws == null || crn == null || ws.waterPct < 92 || crn.waterPct < 92) continue;
-
-                    if (!checkWalkwayBox(map, compId, waterY + 1, coreLen, coreWid, minLX, minLZ, rot, 10, 12, 10, 12)
-                            || !checkWalkwayBox(map, compId, waterY + 1, coreLen, coreWid, minLX, minLZ, rot, 13, 15, 8, 10)) {
-                        continue;
-                    }
-
-                    int bestSlot = findBestStorageBargeSlot(map, compId, waterY + 1, coreLen, coreWid, minLX, minLZ, rot);
-                    if (bestSlot < 0) continue;
-
-                    int distC = Math.abs((minLX + rotW / 2) - 32) + Math.abs((minLZ + rotD / 2) - 32);
-                    int centerNorm = Math.clamp(100 - (distC * 100) / 48, 0, 100);
-                    int depthNorm = Math.clamp((slip.meanDepth * 100) / 4, 0, 100);
-                    int score;
-                    if (!map.compHasShore(compId)) {
-                        score = (55 * depthNorm + 45 * centerNorm) / 10;
-                    } else {
-                        int minSd = Math.min(ws.minShoreDist, Math.min(slip.minShoreDist, crn.minShoreDist));
-                        int meanSd = (ws.meanShoreDist + slip.meanShoreDist + crn.meanShoreDist) / 3;
-                        int minNorm = Math.clamp((minSd * 100) / 16, 0, 100);
-                        int meanNorm = Math.clamp((meanSd * 100) / 16, 0, 100);
-                        score = (45 * minNorm + 25 * meanNorm + 15 * depthNorm + 15 * centerNorm) / 10;
-                    }
-
-                    long tie = WeightedMissionSelector.mix64(siteSeed ^ (minLX * 7919L) ^ (minLZ * 104729L) ^ (rot.ordinal() * 131L));
-                    if (score > bestFloatScore || (score == bestFloatScore && tie > bestFloatTie)) {
-                        bestFloatScore = score;
-                        bestFloatTie = tie;
-                        bestFloat = new ShipyardPlacement(
-                                new BlockPos(map.subMinX() + minLX, waterY - 1, map.subMinZ() + minLZ),
-                                rot, waterY, false, bestSlot, null, score);
-                    }
-                }
+            if (overallBest != null) {
+                return Optional.of(overallBest);
             }
         }
-
-        return Optional.ofNullable(bestFloat);
+        return Optional.empty();
     }
 
-    private record WaterCheck(int waterPct, int minShoreDist, int meanShoreDist, int meanDepth, int compId) {}
-
-    private static WaterCheck checkWaterBox(
+    private static ShipyardPlacement evaluateShipyardForceFit(
             SubregionWaterMap map,
-            int expectedCompId,
+            int domComp,
+            int waterY,
             int coreLen,
             int coreWid,
             int minLX,
             int minLZ,
             Rotation rot,
-            int x0, int x1, int z0, int z1,
-            int reqHeight
+            boolean allowBlocked
     ) {
-        int total = 0, water = 0, minSd = Integer.MAX_VALUE, sumSd = 0, sumDepth = 0;
-        int lockedCompId = expectedCompId;
-        int lockedWaterY = (lockedCompId >= 0) ? map.compWaterY(lockedCompId) : 0;
+        int blockedCount = 0;
+        int otherCompWater = 0;
+        int quayDry = 0;
+        int backEdgeDry = 0;
+        int quayOverHeight = 0;
+        int bayWater = 0;
+        int craneWater = 0;
+        int storageWater = 0;
+        int seaDryPenalty = 0;
 
-        for (int lx = x0; lx <= x1; lx++) {
-            for (int lz = z0; lz <= z1; lz++) {
+        for (int lx = 0; lx <= 25; lx++) {
+            for (int lz = 0; lz <= 34; lz++) {
                 int[] rc = rotateLocal(coreLen, coreWid, lx, lz, rot);
                 int cx = minLX + rc[0];
                 int cz = minLZ + rc[1];
                 if (cx < 1 || cx > SUB - 2 || cz < 1 || cz > SUB - 2) return null;
-                total++;
+
                 SubregionWaterMap.CellType ct = map.cellType(cx, cz);
-                if (ct == SubregionWaterMap.CellType.BLOCKED || ct == SubregionWaterMap.CellType.UNKNOWN) return null;
-                if (map.skyClearHeight(cx, cz) < reqHeight) return null;
-                if (ct == SubregionWaterMap.CellType.WATER) {
-                    int cid = map.compId(cx, cz);
-                    if (cid < 0) return null;
-                    if (lockedCompId == -1) {
-                        lockedCompId = cid;
-                        lockedWaterY = map.compWaterY(cid);
-                    } else if (cid != lockedCompId) {
-                        return null;
+                if (ct == SubregionWaterMap.CellType.UNKNOWN) return null;
+                if (ct == SubregionWaterMap.CellType.BLOCKED) {
+                    if (!allowBlocked) return null;
+                    blockedCount++;
+                    continue;
+                }
+
+                boolean isDomWater = (ct == SubregionWaterMap.CellType.WATER)
+                        && (domComp < 0 || map.compId(cx, cz) == domComp);
+                if (ct == SubregionWaterMap.CellType.WATER && !isDomWater) {
+                    otherCompWater++;
+                }
+                boolean isDry = (ct == SubregionWaterMap.CellType.DRY_LAND);
+                int sy = isDry ? map.surfaceY(cx, cz) : waterY;
+
+                if (lx <= 5) {
+                    if (isDry) {
+                        quayDry++;
+                        if (lx <= 1) backEdgeDry++;
+                        quayOverHeight += Math.max(0, sy - (waterY + 2));
                     }
-                    water++;
-                    sumDepth += map.waterDepth(cx, cz);
-                    int sd = map.shoreDist(cx, cz);
-                    if (sd < minSd) minSd = sd;
-                    sumSd += sd;
-                } else if (lockedCompId >= 0 && map.surfaceY(cx, cz) > lockedWaterY + 1) {
-                    return null;
+                } else if (lx <= 23 && lz >= 13 && lz <= 21) {
+                    if (isDomWater) bayWater++;
+                    else if (isDry) seaDryPenalty += Math.max(1, sy - waterY);
+                } else if (lz <= 12) {
+                    if (isDomWater) craneWater++;
+                    else if (isDry) seaDryPenalty += Math.max(0, sy - (waterY + 2));
+                } else if (lz >= 22) {
+                    if (isDomWater) storageWater++;
+                    else if (isDry) seaDryPenalty += Math.max(0, sy - (waterY + 2));
                 }
             }
         }
-        int pct = total == 0 ? 0 : (water * 100) / total;
-        int meanSd = water == 0 ? 0 : sumSd / water;
-        int meanD = water == 0 ? 0 : sumDepth / water;
-        return new WaterCheck(pct, minSd == Integer.MAX_VALUE ? 0 : minSd, meanSd, meanD, lockedCompId);
+
+        int apronKnown = 0;
+        int apronDry = 0;
+        int apronBlocked = 0;
+        for (int lx = -3; lx <= -1; lx++) {
+            for (int lz = 4; lz <= 30; lz++) {
+                int[] rc = rotateLocal(coreLen, coreWid, lx, lz, rot);
+                int cx = minLX + rc[0];
+                int cz = minLZ + rc[1];
+                SubregionWaterMap.CellType ct = map.cellType(cx, cz);
+                if (ct == SubregionWaterMap.CellType.UNKNOWN) continue;
+                if (ct == SubregionWaterMap.CellType.BLOCKED) {
+                    apronBlocked++;
+                    continue;
+                }
+                apronKnown++;
+                if (ct == SubregionWaterMap.CellType.DRY_LAND
+                        && map.surfaceY(cx, cz) <= waterY + 5
+                        && map.skyClearHeight(cx, cz) >= 3) {
+                    apronDry++;
+                }
+            }
+        }
+
+        int quayDryPct = (quayDry * 100) / 210;
+        int backDryPct = (backEdgeDry * 100) / 70;
+        int bayWaterPct = (bayWater * 100) / 162;
+        int craneWaterPct = (craneWater * 100) / 260;
+        int storageWaterPct = (storageWater * 100) / 260;
+        int seaWaterPct = (bayWaterPct * 2 + craneWaterPct + storageWaterPct) / 4;
+        int apronDryPct = (apronKnown > 0) ? (apronDry * 100) / apronKnown : 0;
+
+        int shoreCross = Math.min(quayDryPct, bayWaterPct);
+        int backCross = Math.min(backDryPct, seaWaterPct);
+        int avgOverHeight = (quayDry > 0) ? (quayOverHeight * 10) / quayDry : 0;
+        boolean boatFree = (domComp >= 0) && isCompositeSupplyBoatFree(map, domComp, coreLen, coreWid, minLX, minLZ, rot);
+
+        int rotW = (rot == Rotation.CLOCKWISE_90 || rot == Rotation.COUNTERCLOCKWISE_90) ? coreWid : coreLen;
+        int rotD = (rot == Rotation.CLOCKWISE_90 || rot == Rotation.COUNTERCLOCKWISE_90) ? coreLen : coreWid;
+        int distC = Math.abs((minLX + rotW / 2) - 32) + Math.abs((minLZ + rotD / 2) - 32);
+        int centerNorm = Math.clamp(100 - (distC * 100) / 48, 0, 100);
+
+        int score = shoreCross * 45
+                + backCross * 35
+                + bayWaterPct * 20
+                + seaWaterPct * 12
+                + backDryPct * 10
+                + apronDryPct * 8
+                + centerNorm * 2
+                + (boatFree ? 50 : 0)
+                - avgOverHeight * 15
+                - (seaDryPenalty / 3)
+                - apronBlocked * 30
+                - otherCompWater * 15
+                - blockedCount * 100_000;
+
+        BoundingBox dryBox = computeWorldDryBox(map, coreLen, coreWid, minLX, minLZ, rot, 0, 5, 0, 34, waterY);
+        return new ShipyardPlacement(
+                new BlockPos(map.subMinX() + minLX, waterY - 1, map.subMinZ() + minLZ),
+                rot, waterY, quayDry > 0, boatFree, dryBox, score);
     }
 
-    private static boolean checkWalkwayBox(
-            SubregionWaterMap map,
-            int compId,
-            int maxDryY,
-            int coreLen,
-            int coreWid,
-            int minLX,
-            int minLZ,
-            Rotation rot,
-            int x0, int x1, int z0, int z1
+    private static boolean isCompositeSupplyBoatFree(
+            SubregionWaterMap map, int compId, int coreLen, int coreWid, int minLX, int minLZ, Rotation rot
     ) {
-        for (int lx = x0; lx <= x1; lx++) {
-            for (int lz = z0; lz <= z1; lz++) {
+        for (int lx = 17; lx <= 24; lx++) {
+            for (int lz = -6; lz <= -2; lz++) {
                 int[] rc = rotateLocal(coreLen, coreWid, lx, lz, rot);
                 int cx = minLX + rc[0];
                 int cz = minLZ + rc[1];
                 if (cx < 1 || cx > SUB - 2 || cz < 1 || cz > SUB - 2) return false;
-                SubregionWaterMap.CellType ct = map.cellType(cx, cz);
-                if (ct == SubregionWaterMap.CellType.BLOCKED || ct == SubregionWaterMap.CellType.UNKNOWN) return false;
-                if (map.skyClearHeight(cx, cz) < 5) return false;
-                if (ct == SubregionWaterMap.CellType.WATER && map.compId(cx, cz) != compId) return false;
-                if (ct == SubregionWaterMap.CellType.DRY_LAND && map.surfaceY(cx, cz) > maxDryY) return false;
+                if (map.cellType(cx, cz) != SubregionWaterMap.CellType.WATER) return false;
+                if (map.compId(cx, cz) != compId) return false;
+                if (map.skyClearHeight(cx, cz) < 4) return false;
             }
         }
         return true;
     }
 
-    private static int findBestStorageBargeSlot(
-            SubregionWaterMap map, int compId, int maxGangplankDryY,
-            int coreLen, int coreWid, int minLX, int minLZ, Rotation rot
-    ) {
-        int[][] slots = {
-                { 15, 25, 24, 30, 18, 20, 22, 24 },
-                { 30, 40, 13, 19, 28, 30, 15, 17 },
-                {  1, 11, 16, 22,  4,  6, 14, 16 }
-        };
-        int bestSlot = -1;
-        int bestPct = -1;
-        for (int i = 0; i < slots.length; i++) {
-            WaterCheck wc = checkWaterBox(map, compId, coreLen, coreWid, minLX, minLZ, rot,
-                    slots[i][0], slots[i][1], slots[i][2], slots[i][3], 7);
-            if (wc == null || wc.waterPct < 95) continue;
-            if (!checkWalkwayBox(map, compId, maxGangplankDryY, coreLen, coreWid, minLX, minLZ, rot,
-                    slots[i][4], slots[i][5], slots[i][6], slots[i][7])) {
-                continue;
+    /**
+     * Resolves a bank-to-bank River Dam placement on the dominant water body:
+     * - Tests odd middle segment counts (1, 3, 5, 7, 9; total length = 14 + 5 * middleCount, width = 13).
+     * - Scores candidates so both 7x7 end bridgeheads sit on dry land while the middle span and cantilevered
+     *   control room cross water, picking the tightest odd span that bridges the river cleanly.
+     * - Force-fits via Pass 1 (avoid BLOCKED) and Pass 2 (minimize BLOCKED overlap) with zero fallback rejection.
+     */
+    public static Optional<DamPlacement> resolveDamPlacement(SubregionWaterMap map, long siteSeed) {
+        if (map == null) return Optional.empty();
+
+        int domComp = map.dominantCompId();
+        int waterY = (domComp >= 0) ? map.compWaterY(domComp) : map.canonicalWaterY();
+        int[] oddCounts = { 1, 3, 5, 7, 9 };
+        final int totalWid = 13;
+
+        for (boolean allowBlocked : new boolean[] { false, true }) {
+            DamPlacement overallBest = null;
+            long overallTie = Long.MIN_VALUE;
+
+            for (int middleCount : oddCounts) {
+                int totalLen = 14 + 5 * middleCount;
+
+                for (Rotation rot : Rotation.values()) {
+                    int rotW = (rot == Rotation.CLOCKWISE_90 || rot == Rotation.COUNTERCLOCKWISE_90) ? totalWid : totalLen;
+                    int rotD = (rot == Rotation.CLOCKWISE_90 || rot == Rotation.COUNTERCLOCKWISE_90) ? totalLen : totalWid;
+                    int maxMinX = (SUB - 1) - rotW;
+                    int maxMinZ = (SUB - 1) - rotD;
+                    if (maxMinX < 1 || maxMinZ < 1) continue;
+
+                    int seedX = -1, seedZ = -1, seedScore = Integer.MIN_VALUE;
+                    long seedTie = Long.MIN_VALUE;
+                    for (int minLX = 1; minLX <= maxMinX; minLX += 2) {
+                        for (int minLZ = 1; minLZ <= maxMinZ; minLZ += 2) {
+                            DamPlacement cand = evaluateDamCandidate(
+                                    map, domComp, waterY, totalLen, totalWid, middleCount,
+                                    minLX, minLZ, rot, allowBlocked);
+                            if (cand == null) continue;
+                            long tie = WeightedMissionSelector.mix64(
+                                    siteSeed ^ (minLX * 7919L) ^ (minLZ * 104729L) ^ (rot.ordinal() * 97L) ^ (middleCount * 17L));
+                            if (seedX < 0 || cand.score() > seedScore || (cand.score() == seedScore && tie > seedTie)) {
+                                seedScore = cand.score();
+                                seedTie = tie;
+                                seedX = minLX;
+                                seedZ = minLZ;
+                            }
+                        }
+                    }
+                    if (seedX < 0) continue;
+
+                    for (int dx = -2; dx <= 2; dx++) {
+                        int minLX = seedX + dx;
+                        if (minLX < 1 || minLX > maxMinX) continue;
+                        for (int dz = -2; dz <= 2; dz++) {
+                            int minLZ = seedZ + dz;
+                            if (minLZ < 1 || minLZ > maxMinZ) continue;
+                            DamPlacement cand = evaluateDamCandidate(
+                                    map, domComp, waterY, totalLen, totalWid, middleCount,
+                                    minLX, minLZ, rot, allowBlocked);
+                            if (cand == null) continue;
+                            long tie = WeightedMissionSelector.mix64(
+                                    siteSeed ^ (minLX * 7919L) ^ (minLZ * 104729L) ^ (rot.ordinal() * 97L) ^ (middleCount * 17L));
+                            if (overallBest == null
+                                    || cand.score() > overallBest.score()
+                                    || (cand.score() == overallBest.score() && tie > overallTie)) {
+                                overallBest = cand;
+                                overallTie = tie;
+                            }
+                        }
+                    }
+                }
             }
-            if (wc.waterPct > bestPct) {
-                bestPct = wc.waterPct;
-                bestSlot = i;
+
+            if (overallBest != null) {
+                return Optional.of(overallBest);
             }
         }
-        return bestSlot;
+        return Optional.empty();
+    }
+
+    private static DamPlacement evaluateDamCandidate(
+            SubregionWaterMap map,
+            int domComp,
+            int waterY,
+            int totalLen,
+            int totalWid,
+            int middleCount,
+            int minLX,
+            int minLZ,
+            Rotation rot,
+            boolean allowBlocked
+    ) {
+        int ctrlX = 7 + (middleCount / 2) * 5;
+        int endBX = 7 + middleCount * 5;
+        int blockedCount = 0;
+        int otherCompWater = 0;
+        int endADry = 0;
+        int endBDry = 0;
+        int endOverHeight = 0;
+        int spanWater = 0;
+        int ctrlWater = 0;
+
+        // Main dam corridor (0..totalLen-1, z=0..6)
+        for (int lx = 0; lx < totalLen; lx++) {
+            for (int lz = 0; lz <= 6; lz++) {
+                int[] rc = rotateLocal(totalLen, totalWid, lx, lz, rot);
+                int cx = minLX + rc[0];
+                int cz = minLZ + rc[1];
+                if (cx < 1 || cx > SUB - 2 || cz < 1 || cz > SUB - 2) return null;
+
+                SubregionWaterMap.CellType ct = map.cellType(cx, cz);
+                if (ct == SubregionWaterMap.CellType.UNKNOWN) return null;
+                if (ct == SubregionWaterMap.CellType.BLOCKED) {
+                    if (!allowBlocked) return null;
+                    blockedCount++;
+                    continue;
+                }
+
+                boolean isDomWater = (ct == SubregionWaterMap.CellType.WATER)
+                        && (domComp < 0 || map.compId(cx, cz) == domComp);
+                if (ct == SubregionWaterMap.CellType.WATER && !isDomWater) {
+                    otherCompWater++;
+                }
+
+                if (lx < 7) {
+                    if (ct == SubregionWaterMap.CellType.DRY_LAND) {
+                        endADry++;
+                        endOverHeight += Math.abs(map.surfaceY(cx, cz) - (waterY + 2));
+                    }
+                } else if (lx >= endBX) {
+                    if (ct == SubregionWaterMap.CellType.DRY_LAND) {
+                        endBDry++;
+                        endOverHeight += Math.abs(map.surfaceY(cx, cz) - (waterY + 2));
+                    }
+                } else if (isDomWater) {
+                    spanWater++;
+                }
+            }
+        }
+
+        // Cantilevered Control Room (ctrlX..ctrlX+4, z=7..12)
+        for (int lx = ctrlX; lx <= ctrlX + 4; lx++) {
+            for (int lz = 7; lz <= 12; lz++) {
+                int[] rc = rotateLocal(totalLen, totalWid, lx, lz, rot);
+                int cx = minLX + rc[0];
+                int cz = minLZ + rc[1];
+                if (cx < 1 || cx > SUB - 2 || cz < 1 || cz > SUB - 2) return null;
+
+                SubregionWaterMap.CellType ct = map.cellType(cx, cz);
+                if (ct == SubregionWaterMap.CellType.UNKNOWN) return null;
+                if (ct == SubregionWaterMap.CellType.BLOCKED) {
+                    if (!allowBlocked) return null;
+                    blockedCount++;
+                    continue;
+                }
+
+                boolean isDomWater = (ct == SubregionWaterMap.CellType.WATER)
+                        && (domComp < 0 || map.compId(cx, cz) == domComp);
+                if (ct == SubregionWaterMap.CellType.WATER && !isDomWater) {
+                    otherCompWater++;
+                } else if (isDomWater) {
+                    ctrlWater++;
+                }
+            }
+        }
+
+        int endAPct = (endADry * 100) / 49;
+        int endBPct = (endBDry * 100) / 49;
+        int spanWaterPct = (spanWater * 100) / Math.max(1, 35 * middleCount);
+        int ctrlWaterPct = (ctrlWater * 100) / 30;
+        int bothEndsDry = Math.min(endAPct, endBPct);
+        int fullCross = Math.min(bothEndsDry, spanWaterPct);
+        int avgEndErr = (endADry + endBDry > 0) ? (endOverHeight * 10) / (endADry + endBDry) : 0;
+
+        int rotW = (rot == Rotation.CLOCKWISE_90 || rot == Rotation.COUNTERCLOCKWISE_90) ? totalWid : totalLen;
+        int rotD = (rot == Rotation.CLOCKWISE_90 || rot == Rotation.COUNTERCLOCKWISE_90) ? totalLen : totalWid;
+        int distC = Math.abs((minLX + rotW / 2) - 32) + Math.abs((minLZ + rotD / 2) - 32);
+        int centerNorm = Math.clamp(100 - (distC * 100) / 48, 0, 100);
+
+        int lengthBonus = 0;
+        if (middleCount >= 5 && spanWaterPct >= 60) {
+            lengthBonus = 750;
+        } else if (middleCount >= 3) {
+            lengthBonus = 600;
+        }
+
+        int score = fullCross * 55
+                + bothEndsDry * 35
+                + spanWaterPct * 20
+                + ctrlWaterPct * 18
+                + centerNorm * 2
+                + lengthBonus
+                - middleCount * 15
+                - avgEndErr * 12
+                - otherCompWater * 15
+                - blockedCount * 100_000;
+
+        BoundingBox dryBox = computeWorldDryBox(map, totalLen, totalWid, minLX, minLZ, rot, 0, 6, 0, 6, waterY);
+        return new DamPlacement(
+                new BlockPos(map.subMinX() + minLX, waterY - 1, map.subMinZ() + minLZ),
+                rot, waterY, middleCount, dryBox, score);
     }
 
     private static BoundingBox computeWorldDryBox(

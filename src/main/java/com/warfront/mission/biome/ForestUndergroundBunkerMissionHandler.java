@@ -10,10 +10,13 @@ import com.warfront.mission.site.ForestMissionStructures;
 import com.warfront.mission.site.MissionSiteAnchorResolver;
 import com.warfront.mission.site.MissionSiteSnapshot;
 import com.warfront.mission.site.MissionSiteSnapshotManager;
+import com.warfront.mission.site.MissionTemplatePlacer;
 import com.warfront.region.Faction;
 import com.warfront.region.RegionData;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Vec3i;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -21,7 +24,10 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.Rotation;
+import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
 
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -47,17 +53,20 @@ public final class ForestUndergroundBunkerMissionHandler implements MissionObjec
     private static final class BunkerSiteData {
         final BlockPos anchor;
         final List<BlockPos> remainingStorageTargets;
+        final List<BlockPos> chestPositions;
         final int totalStorageTargets;
         final List<BlockPos> allStructureBlocks;
 
         BunkerSiteData(
                 BlockPos anchor,
                 List<BlockPos> remainingStorageTargets,
+                List<BlockPos> chestPositions,
                 int totalStorageTargets,
                 List<BlockPos> allStructureBlocks
         ) {
             this.anchor = anchor;
             this.remainingStorageTargets = new ArrayList<>(remainingStorageTargets);
+            this.chestPositions = new ArrayList<>(chestPositions);
             this.totalStorageTargets = Math.max(1, totalStorageTargets);
             this.allStructureBlocks = new ArrayList<>(allStructureBlocks);
         }
@@ -88,39 +97,41 @@ public final class ForestUndergroundBunkerMissionHandler implements MissionObjec
         BunkerSiteData data = bunkerSiteMap.get(instanceId);
 
         if (data == null) {
+            long siteSeed = level.getSeed()
+                    ^ ((long) regionX * 187236128L)
+                    ^ ((long) regionZ * 492817231L)
+                    ^ ((long) subX * 8191L)
+                    ^ (subZ * 381721L);
             if (!progress.temporaryStructuresBuilt()) {
-                long siteSeed = level.getSeed()
-                        ^ ((long) regionX * 187236128L)
-                        ^ ((long) regionZ * 492817231L)
-                        ^ ((long) subX * 8191L)
-                        ^ (subZ * 381721L);
-                BlockPos anchor = MissionSiteAnchorResolver.resolveDryLandAnchor(
-                        level, regionX, regionZ, subX, subZ, siteSeed, 37, 40,
-                        com.warfront.spawn.TerrainSpawnDoctrine.getPreferredTerrainsForMission(progress.missionType()));
-                if (anchor == null) return;
-                buildAndPopulateBunker(level, regionX, regionZ, subX, subZ, progress, anchor, false);
+                MissionSiteAnchorResolver.RotatedBunkerPlacement placement =
+                        MissionSiteAnchorResolver.resolveUndergroundBunkerPlacement(
+                                level, regionX, regionZ, subX, subZ, siteSeed,
+                                com.warfront.spawn.TerrainSpawnDoctrine.getPreferredTerrainsForMission(progress.missionType()));
+                if (placement == null) return;
+                buildAndPopulateBunker(level, regionX, regionZ, subX, subZ, progress,
+                        placement.anchor(), placement.rotation(), false);
                 return;
             }
 
             BlockPos anchor = progress.missionSiteAnchor();
+            Rotation rot = readRotation(progress.siteLayoutData());
             if (anchor == null) {
-                long siteSeed = level.getSeed()
-                        ^ ((long) regionX * 187236128L)
-                        ^ ((long) regionZ * 492817231L)
-                        ^ ((long) subX * 8191L)
-                        ^ (subZ * 381721L);
-                anchor = MissionSiteAnchorResolver.resolveDryLandAnchor(
-                        level, regionX, regionZ, subX, subZ, siteSeed, 37, 40,
-                        com.warfront.spawn.TerrainSpawnDoctrine.getPreferredTerrainsForMission(progress.missionType()));
-                if (anchor == null) return;
+                MissionSiteAnchorResolver.RotatedBunkerPlacement placement =
+                        MissionSiteAnchorResolver.resolveUndergroundBunkerPlacement(
+                                level, regionX, regionZ, subX, subZ, siteSeed,
+                                com.warfront.spawn.TerrainSpawnDoctrine.getPreferredTerrainsForMission(progress.missionType()));
+                if (placement == null) return;
+                anchor = placement.anchor();
+                rot = placement.rotation();
                 progress.setMissionSiteAnchor(anchor);
+                saveRotation(progress, rot);
             }
 
             if (progress.phaseIndex() == 0) {
                 ActiveCampaignMissionManager.disperseTrackedEntitiesOnCleanup(level, progress);
-                buildAndPopulateBunker(level, regionX, regionZ, subX, subZ, progress, anchor, true);
+                buildAndPopulateBunker(level, regionX, regionZ, subX, subZ, progress, anchor, rot, true);
             } else {
-                data = rehydrateBunkerSiteData(level, anchor, progress);
+                data = rehydrateBunkerSiteData(level, anchor, rot, progress);
                 bunkerSiteMap.put(instanceId, data);
             }
             return;
@@ -150,22 +161,37 @@ public final class ForestUndergroundBunkerMissionHandler implements MissionObjec
         }
     }
 
+    private static void saveRotation(ActiveSubRegionProgress progress, Rotation rot) {
+        CompoundTag tag = (progress.siteLayoutData() != null) ? progress.siteLayoutData().copy() : new CompoundTag();
+        tag.putInt("rot", rot.ordinal());
+        progress.setSiteLayoutData(tag);
+    }
+
+    private static Rotation readRotation(CompoundTag layout) {
+        if (layout != null && layout.contains("rot")) {
+            Rotation[] rots = Rotation.values();
+            return rots[Math.floorMod(layout.getInt("rot"), rots.length)];
+        }
+        return Rotation.NONE;
+    }
+
     private void buildAndPopulateBunker(
             ServerLevel level,
             int regionX, int regionZ,
             int subX, int subZ,
             ActiveSubRegionProgress progress,
             BlockPos anchor,
+            Rotation rotation,
             boolean isRetryRebuild
     ) {
         UUID instanceId = progress.missionInstanceId();
         progress.setMissionSiteAnchor(anchor);
+        saveRotation(progress, rotation);
 
-        MissionSiteSnapshot snapshot = isRetryRebuild
-                ? MissionSiteSnapshotManager.get(instanceId)
-                : MissionSiteSnapshotManager.getOrCreate(instanceId, regionX, regionZ, subX, subZ);
+        MissionSiteSnapshot snapshot = MissionSiteSnapshotManager.getOrCreate(level, instanceId, regionX, regionZ, subX, subZ);
         ForestMissionStructures.ForestUndergroundBunkerResult res =
-                ForestMissionStructures.buildForestUndergroundBunkerDetailed(level, anchor, snapshot);
+                ForestMissionStructures.buildForestUndergroundBunkerDetailed(level, anchor, rotation, snapshot);
+        MissionSiteSnapshotManager.persist(level, snapshot);
 
         int storageCount = Math.max(1, res.storageTargetPositions().size());
         progress.trackedBlockPositions().clear();
@@ -189,6 +215,7 @@ public final class ForestUndergroundBunkerMissionHandler implements MissionObjec
         bunkerSiteMap.put(instanceId, new BunkerSiteData(
                 anchor,
                 res.storageTargetPositions(),
+                res.chestPositions(),
                 storageCount,
                 res.allStructureBlocks()
         ));
@@ -248,21 +275,25 @@ public final class ForestUndergroundBunkerMissionHandler implements MissionObjec
     private BunkerSiteData rehydrateBunkerSiteData(
             ServerLevel level,
             BlockPos anchor,
+            Rotation rotation,
             ActiveSubRegionProgress progress
     ) {
-        int bx = anchor.getX();
-        int surfaceY = anchor.getY();
-        int bz = anchor.getZ();
-        BlockPos origin = new BlockPos(bx - 18, surfaceY - 11, bz - 20);
+        Vec3i size = new Vec3i(37, 17, 40);
+        Vec3i rotSize = MissionTemplatePlacer.rotatedSize(size, rotation);
+        BlockPos minCorner = new BlockPos(anchor.getX() - (rotSize.getX() / 2), anchor.getY() - 11, anchor.getZ() - (rotSize.getZ() / 2));
+        BlockPos placeOrigin = MissionTemplatePlacer.computeOriginForMinCorner(minCorner, size, rotation);
+        BlockPos[] storageBounds = MissionTemplatePlacer.transformLocalBounds(
+                placeOrigin, new BlockPos(14, 1, 1), new BlockPos(22, 5, 8), rotation);
+        BoundingBox storageBox = BoundingBox.fromCorners(storageBounds[0], storageBounds[1]);
 
         List<BlockPos> remainingTargets = new ArrayList<>();
         Set<BlockPos> mergedBlocks = new LinkedHashSet<>(progress.structureBlockPositions());
 
-        // Rescan Forward Storage Room interior (dx=14..22, dz=1..8, dy=1..5) for surviving TNT/Ammo Racks
-        for (int dx = 14; dx <= 22; dx++) {
-            for (int dz = 1; dz <= 8; dz++) {
-                for (int dy = 1; dy <= 5; dy++) {
-                    BlockPos p = origin.offset(dx, dy, dz);
+        // Rescan rotated Forward Storage Room interior for surviving TNT/Ammo Racks
+        for (int x = storageBox.minX(); x <= storageBox.maxX(); x++) {
+            for (int z = storageBox.minZ(); z <= storageBox.maxZ(); z++) {
+                for (int y = storageBox.minY(); y <= storageBox.maxY(); y++) {
+                    BlockPos p = new BlockPos(x, y, z);
                     if (level.hasChunkAt(p)) {
                         BlockState bs = level.getBlockState(p);
                         if (isStorageTargetBlock(bs)) {
@@ -296,12 +327,19 @@ public final class ForestUndergroundBunkerMissionHandler implements MissionObjec
             }
         }
 
+        List<BlockPos> chestPositions = List.of(
+                MissionTemplatePlacer.transformLocalPos(placeOrigin, 1, 1, 17, rotation),
+                MissionTemplatePlacer.transformLocalPos(placeOrigin, 1, 1, 18, rotation),
+                MissionTemplatePlacer.transformLocalPos(placeOrigin, 35, 1, 17, rotation),
+                MissionTemplatePlacer.transformLocalPos(placeOrigin, 35, 1, 18, rotation)
+        );
         int totalStorage = Math.max(1, progress.secondaryTargetProgress() > 0
                 ? progress.secondaryTargetProgress()
                 : remainingTargets.size());
         return new BunkerSiteData(
                 anchor,
                 remainingTargets,
+                chestPositions,
                 totalStorage,
                 new ArrayList<>(mergedBlocks)
         );
@@ -415,8 +453,21 @@ public final class ForestUndergroundBunkerMissionHandler implements MissionObjec
             int subX, int subZ,
             ActiveSubRegionProgress progress
     ) {
-        bunkerSiteMap.remove(progress.missionInstanceId());
+        BunkerSiteData data = bunkerSiteMap.remove(progress.missionInstanceId());
+        if (!progress.isCompleted()) {
+            Iterable<BlockPos> chestCandidates = (data != null && !data.chestPositions.isEmpty())
+                    ? data.chestPositions
+                    : progress.structureBlockPositions();
+            for (BlockPos pos : chestCandidates) {
+                if (level.hasChunkAt(pos) && level.getBlockEntity(pos) instanceof ChestBlockEntity chest) {
+                    chest.setLootTable(null, 0L);
+                    chest.clearContent();
+                }
+            }
+        }
         ActiveCampaignMissionManager.disperseTrackedEntitiesOnCleanup(level, progress);
-        progress.setPhaseIndex(0);
+        if (!progress.isCompleted()) {
+            progress.setPhaseIndex(0);
+        }
     }
 }

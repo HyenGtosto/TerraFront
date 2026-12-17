@@ -186,19 +186,25 @@ public final class PlainsBallistaLineBuilder {
         int subMinX = regionX * com.warfront.region.RegionData.REGION_SIZE_BLOCKS + subX * 64;
         int subMinZ = regionZ * com.warfront.region.RegionData.REGION_SIZE_BLOCKS + subZ * 64;
 
+        Rotation[] rots = Rotation.values();
         int bestCx = subMinX + 32;
         int bestCz = subMinZ + 32;
-        Rotation bestRot = Rotation.NONE;
+        Rotation bestRot = MissionTemplatePlacer.pickSeededRotation(siteSeed);
         int[] bestBys = new int[] { level.getMinBuildHeight() + 63, level.getMinBuildHeight() + 63, level.getMinBuildHeight() + 63 };
         int bestScore = Integer.MAX_VALUE;
+        long bestTieHash = Long.MIN_VALUE;
 
         // Coarse scan across safe subregion interior bounds where 17-block radius sits inside 64x64
         for (int cx = subMinX + 19; cx <= subMinX + 45; cx += 4) {
             for (int cz = subMinZ + 19; cz <= subMinZ + 45; cz += 4) {
-                for (Rotation rot : Rotation.values()) {
+                for (Rotation rot : rots) {
                     CandidateEval eval = evaluateCircleCandidate(level, cx, cz, rot);
-                    if (eval != null && eval.score < bestScore) {
+                    if (eval == null) continue;
+                    long tie = com.warfront.mission.WeightedMissionSelector.mix64(
+                            siteSeed ^ (cx * 7919L) ^ (cz * 104729L) ^ (rot.ordinal() * 31L));
+                    if (eval.score < bestScore || (eval.score == bestScore && tie > bestTieHash)) {
                         bestScore = eval.score;
+                        bestTieHash = tie;
                         bestCx = cx;
                         bestCz = cz;
                         bestRot = rot;
@@ -214,10 +220,14 @@ public final class PlainsBallistaLineBuilder {
             int baseCz = bestCz;
             for (int cx = Math.max(subMinX + 18, baseCx - 3); cx <= Math.min(subMinX + 46, baseCx + 3); cx++) {
                 for (int cz = Math.max(subMinZ + 18, baseCz - 3); cz <= Math.min(subMinZ + 46, baseCz + 3); cz++) {
-                    for (Rotation rot : Rotation.values()) {
+                    for (Rotation rot : rots) {
                         CandidateEval eval = evaluateCircleCandidate(level, cx, cz, rot);
-                        if (eval != null && eval.score < bestScore) {
+                        if (eval == null) continue;
+                        long tie = com.warfront.mission.WeightedMissionSelector.mix64(
+                                siteSeed ^ (cx * 7919L) ^ (cz * 104729L) ^ (rot.ordinal() * 31L));
+                        if (eval.score < bestScore || (eval.score == bestScore && tie > bestTieHash)) {
                             bestScore = eval.score;
+                            bestTieHash = tie;
                             bestCx = cx;
                             bestCz = cz;
                             bestRot = rot;

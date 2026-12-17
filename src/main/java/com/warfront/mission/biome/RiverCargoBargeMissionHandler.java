@@ -1,6 +1,6 @@
 package com.warfront.mission.biome;
 
-import com.warfront.block.WarfrontBlocks;
+import com.warfront.Warfront;
 import com.warfront.mission.ActiveCampaignMissionManager;
 import com.warfront.mission.ActiveSubRegionProgress;
 import com.warfront.mission.site.MissionSiteSnapshot;
@@ -22,6 +22,7 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 
@@ -36,10 +37,10 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Objective handler for RIVER_CARGO_BARGE (River Easy #1).
+ * Objective handler for RIVER_CARGO_BARGE (Cargo Ship — River Easy #1).
  * Dual concurrent objectives:
- * 1) Eliminate all 9 crew and guards across main deck, armory, and raised wheelhouse.
- * 2) Destroy all 6 designated cargo containers (AMMO_RACK).
+ * 1) Eliminate all 13 crew and guards across main deck, sterncastle, captain's lodge, crow's nest, and lower cargo hold.
+ * 2) Destroy all 5 cargo chests.
  */
 public final class RiverCargoBargeMissionHandler extends AbstractRiverMissionHandler {
 
@@ -81,9 +82,9 @@ public final class RiverCargoBargeMissionHandler extends AbstractRiverMissionHan
             if (!SubregionWaterMap.areAllSubregionChunksLoaded(level, rx, rz, sx, sz)) return;
             SubregionWaterMap map = SubregionWaterMap.capture(level, rx, rz, sx, sz);
             Optional<BargePlacement> opt = WaterSiteAnchorResolver.resolveBargePlacement(
-                    map, seed, HullFootprintSpec.cargoBarge(), 7, 3, 1);
+                    map, seed, HullFootprintSpec.cargoBarge(), 0, 0, 0);
             if (opt.isEmpty()) {
-                handlePlacementFailureFallback(level, map, rx, rz, sx, sz, progress, player, seed);
+                Warfront.LOGGER.warn("[Warfront] River cargo ship could not fit at ({},{}) Sub ({},{}).", rx, rz, sx, sz);
                 return;
             }
             buildWithPlacement(level, rx, rz, sx, sz, progress, opt.get(), false, player);
@@ -114,7 +115,7 @@ public final class RiverCargoBargeMissionHandler extends AbstractRiverMissionHan
 
         List<BlockPos> broken = new ArrayList<>();
         for (BlockPos pos : progress.trackedBlockPositions()) {
-            if (level.hasChunkAt(pos) && !level.getBlockState(pos).is(WarfrontBlocks.AMMO_RACK.get())) {
+            if (level.hasChunkAt(pos) && !level.getBlockState(pos).is(Blocks.CHEST)) {
                 broken.add(pos);
             }
         }
@@ -168,8 +169,6 @@ public final class RiverCargoBargeMissionHandler extends AbstractRiverMissionHan
         layoutTag.putInt("barge_min_x", placement.minCorner().getX());
         layoutTag.putInt("barge_min_y", placement.minCorner().getY());
         layoutTag.putInt("barge_min_z", placement.minCorner().getZ());
-        layoutTag.putBoolean("aux_port", placement.portAuxFree());
-        layoutTag.putBoolean("aux_star", placement.starboardAuxFree());
         progress.setSiteLayoutData(layoutTag);
 
         progress.trackedEntityUuids().clear();

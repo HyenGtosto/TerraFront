@@ -437,6 +437,7 @@ public final class PlainsScoutPaddockMissionHandler implements MissionObjectiveH
             float hideYaw
     ) {
         scout.addTag(TAG_ATTIC_AMBUSH_SCOUT);
+        scout.addTag("warfront_no_garrison_alert");
         scout.setYRot(hideYaw);
         scout.setYHeadRot(hideYaw);
         scout.yBodyRot = hideYaw;

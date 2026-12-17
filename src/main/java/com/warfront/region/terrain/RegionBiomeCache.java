@@ -178,13 +178,13 @@ public final class RegionBiomeCache {
             if (PALETTE.size() >= 256) {
                 return 0;
             }
-            String path = id != null ? id.getPath().toLowerCase() : "";
+            String path = id != null ? id.getPath().toLowerCase(java.util.Locale.ROOT) : "";
             boolean isDeepOcean = biome.is(BiomeTags.IS_DEEP_OCEAN)
                     || (path.contains("deep") && path.contains("ocean"));
             boolean isOcean = isDeepOcean || biome.is(BiomeTags.IS_OCEAN) || path.contains("ocean");
             boolean isRiver = biome.is(BiomeTags.IS_RIVER) || path.contains("river");
             boolean isBeach = biome.is(BiomeTags.IS_BEACH) || path.contains("beach") || path.contains("shore");
-            TerrainType terrainType = TerrainType.fromPath(path);
+            TerrainType terrainType = TerrainType.fromId(id);
             int calibratedElev = BiomeElevation.getCalibratedElevation(biome);
 
             int newIdx = PALETTE.size();

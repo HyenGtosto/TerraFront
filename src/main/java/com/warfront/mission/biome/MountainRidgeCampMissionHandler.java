@@ -11,6 +11,7 @@ import com.warfront.mission.MissionObjectiveHandler;
 import com.warfront.mission.site.MissionSiteAnchorResolver;
 import com.warfront.mission.site.MissionSiteSnapshot;
 import com.warfront.mission.site.MissionSiteSnapshotManager;
+import com.warfront.mission.site.MissionTemplatePlacer;
 import com.warfront.mission.site.MountainMissionStructures;
 import com.warfront.region.Faction;
 import com.warfront.region.RegionData;
@@ -19,6 +20,7 @@ import com.warfront.spawn.EnemyEntityResolver;
 import com.warfront.spawn.PillagerEnemyRole;
 import com.warfront.spawn.SquadUpgradeTracker;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Vec3i;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
@@ -26,6 +28,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 
@@ -87,7 +90,15 @@ public final class MountainRidgeCampMissionHandler implements MissionObjectiveHa
                 com.warfront.spawn.TerrainSpawnDoctrine.getPreferredTerrainsForMission(progress.missionType()));
     }
 
-    private static void saveCampAnchors(ActiveSubRegionProgress progress, List<BlockPos> anchors) {
+    private static List<Rotation> resolveCampRotations(long siteSeed, int count) {
+        List<Rotation> rotations = new ArrayList<>(count);
+        for (int i = 0; i < count; i++) {
+            rotations.add(MissionTemplatePlacer.pickSeededRotation(siteSeed ^ ((long) (i + 1) * 0x9E3779B97F4A7C15L)));
+        }
+        return rotations;
+    }
+
+    private static void saveCampLayout(ActiveSubRegionProgress progress, List<BlockPos> anchors, List<Rotation> rotations) {
         CompoundTag tag = (progress.siteLayoutData() != null) ? progress.siteLayoutData().copy() : new CompoundTag();
         tag.putInt("campCount", anchors.size());
         for (int i = 0; i < anchors.size(); i++) {
@@ -95,8 +106,28 @@ public final class MountainRidgeCampMissionHandler implements MissionObjectiveHa
             tag.putInt("cx" + i, a.getX());
             tag.putInt("cy" + i, a.getY());
             tag.putInt("cz" + i, a.getZ());
+            Rotation rot = (rotations != null && i < rotations.size()) ? rotations.get(i) : Rotation.NONE;
+            tag.putInt("rot" + i, rot.ordinal());
         }
         progress.setSiteLayoutData(tag);
+    }
+
+    private static List<Rotation> loadCampRotations(ActiveSubRegionProgress progress, long fallbackSeed, int count) {
+        List<Rotation> fallback = resolveCampRotations(fallbackSeed, count);
+        CompoundTag tag = progress.siteLayoutData();
+        if (tag == null) {
+            return fallback;
+        }
+        Rotation[] values = Rotation.values();
+        List<Rotation> rotations = new ArrayList<>(count);
+        for (int i = 0; i < count; i++) {
+            if (tag.contains("rot" + i)) {
+                rotations.add(values[Math.floorMod(tag.getInt("rot" + i), values.length)]);
+            } else {
+                rotations.add(fallback.get(i));
+            }
+        }
+        return rotations;
     }
 
     private static List<BlockPos> loadCampAnchors(ActiveSubRegionProgress progress) {
@@ -133,7 +164,9 @@ public final class MountainRidgeCampMissionHandler implements MissionObjectiveHa
             List<BlockPos> anchors = resolveTwinCampAnchors(level, regionX, regionZ, subX, subZ, progress);
             if (anchors.isEmpty()) return;
 
-            buildAndPopulateRidgeCamps(level, regionX, regionZ, subX, subZ, progress, anchors, false, player);
+            long siteSeed = computeSiteSeed(level, regionX, regionZ, subX, subZ);
+            List<Rotation> rotations = resolveCampRotations(siteSeed, anchors.size());
+            buildAndPopulateRidgeCamps(level, regionX, regionZ, subX, subZ, progress, anchors, rotations, false, player);
             return;
         }
 
@@ -146,12 +179,14 @@ public final class MountainRidgeCampMissionHandler implements MissionObjectiveHa
             if (progress.missionSiteAnchor() == null) {
                 progress.setMissionSiteAnchor(anchors.get(0));
             }
-            saveCampAnchors(progress, anchors);
+            long siteSeed = computeSiteSeed(level, regionX, regionZ, subX, subZ);
+            List<Rotation> rotations = loadCampRotations(progress, siteSeed, anchors.size());
+            saveCampLayout(progress, anchors, rotations);
 
             if (progress.phaseIndex() == 0) {
-                buildAndPopulateRidgeCamps(level, regionX, regionZ, subX, subZ, progress, anchors, true, player);
+                buildAndPopulateRidgeCamps(level, regionX, regionZ, subX, subZ, progress, anchors, rotations, true, player);
             } else {
-                ridgeCampSiteMap.put(instanceId, rehydrateRidgeCampSiteData(level, anchors, progress));
+                ridgeCampSiteMap.put(instanceId, rehydrateRidgeCampSiteData(level, anchors, rotations, progress));
             }
             return;
         }
@@ -191,6 +226,7 @@ public final class MountainRidgeCampMissionHandler implements MissionObjectiveHa
             int subX, int subZ,
             ActiveSubRegionProgress progress,
             List<BlockPos> anchors,
+            List<Rotation> rotations,
             boolean isRetryRepair,
             ServerPlayer player
     ) {
@@ -200,7 +236,7 @@ public final class MountainRidgeCampMissionHandler implements MissionObjectiveHa
         }
 
         progress.setMissionSiteAnchor(anchors.get(0));
-        saveCampAnchors(progress, anchors);
+        saveCampLayout(progress, anchors, rotations);
 
         MissionSiteSnapshot snapshot = MissionSiteSnapshotManager.getOrCreate(
                 level, instanceId, regionX, regionZ, subX, subZ);
@@ -209,9 +245,11 @@ public final class MountainRidgeCampMissionHandler implements MissionObjectiveHa
         List<BlockPos> allChests = new ArrayList<>();
         List<MountainMissionStructures.MountainRidgeCampResult> campResults = new ArrayList<>(anchors.size());
 
-        for (BlockPos anchor : anchors) {
+        for (int i = 0; i < anchors.size(); i++) {
+            BlockPos anchor = anchors.get(i);
+            Rotation rot = (rotations != null && i < rotations.size()) ? rotations.get(i) : Rotation.NONE;
             MountainMissionStructures.MountainRidgeCampResult res =
-                    MountainMissionStructures.buildMountainRidgeCampDetailed(level, anchor, snapshot);
+                    MountainMissionStructures.buildMountainRidgeCampDetailed(level, anchor, rot, snapshot);
             campResults.add(res);
             allBlocks.addAll(res.allStructureBlocks());
             allChests.addAll(res.chestPositions());
@@ -253,15 +291,21 @@ public final class MountainRidgeCampMissionHandler implements MissionObjectiveHa
     private RidgeCampSiteData rehydrateRidgeCampSiteData(
             ServerLevel level,
             List<BlockPos> anchors,
+            List<Rotation> rotations,
             ActiveSubRegionProgress progress
     ) {
         List<BlockPos> chestPositions = new ArrayList<>();
         Set<BlockPos> mergedBlocks = new LinkedHashSet<>(progress.structureBlockPositions());
+        Vec3i campSize = new Vec3i(17, 9, 17);
 
-        for (BlockPos anchor : anchors) {
+        for (int campIdx = 0; campIdx < anchors.size(); campIdx++) {
+            BlockPos anchor = anchors.get(campIdx);
+            Rotation rot = (rotations != null && campIdx < rotations.size()) ? rotations.get(campIdx) : Rotation.NONE;
             int bx = anchor.getX();
             int by = anchor.getY();
             int bz = anchor.getZ();
+            BlockPos minCorner = new BlockPos(bx - 8, by - 1, bz - 8);
+            BlockPos placeOrigin = MissionTemplatePlacer.computeOriginForMinCorner(minCorner, campSize, rot);
             int chestsBefore = chestPositions.size();
 
             for (int x = -8; x <= 8; x++) {
@@ -282,8 +326,8 @@ public final class MountainRidgeCampMissionHandler implements MissionObjectiveHa
                 }
             }
             if (chestPositions.size() == chestsBefore) {
-                chestPositions.add(new BlockPos(bx + 6, by, bz - 1));
-                chestPositions.add(new BlockPos(bx - 2, by, bz + 6));
+                chestPositions.add(MissionTemplatePlacer.transformLocalPos(placeOrigin, 14, 1, 7, rot));
+                chestPositions.add(MissionTemplatePlacer.transformLocalPos(placeOrigin, 6, 1, 14, rot));
             }
         }
 

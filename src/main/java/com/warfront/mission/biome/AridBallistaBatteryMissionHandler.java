@@ -10,6 +10,7 @@ import com.warfront.mission.site.AridMissionStructures;
 import com.warfront.mission.site.MissionSiteAnchorResolver;
 import com.warfront.mission.site.MissionSiteSnapshot;
 import com.warfront.mission.site.MissionSiteSnapshotManager;
+import com.warfront.mission.site.MissionTemplatePlacer;
 import com.warfront.region.Faction;
 import com.warfront.region.RegionData;
 import com.warfront.spawn.EnemyEntityResolver;
@@ -17,6 +18,8 @@ import com.warfront.spawn.PillagerEnemyRole;
 import com.warfront.spawn.SquadUpgradeTracker;
 import com.warfront.spawn.TerrainSpawnDoctrine;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Vec3i;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -25,6 +28,7 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 
@@ -107,23 +111,27 @@ public final class AridBallistaBatteryMissionHandler implements MissionObjective
 
         if (!progress.temporaryStructuresBuilt()) {
             long siteSeed = computeSiteSeed(level.getSeed(), regionX, regionZ, subX, subZ);
+            Rotation rot = MissionTemplatePlacer.pickSeededRotation(siteSeed);
+            Vec3i rotSize = MissionTemplatePlacer.rotatedSize(new Vec3i(31, 20, 29), rot);
             BlockPos anchor = MissionSiteAnchorResolver.resolveDryLandAnchor(
-                    level, regionX, regionZ, subX, subZ, siteSeed, 31, 29,
+                    level, regionX, regionZ, subX, subZ, siteSeed, rotSize.getX(), rotSize.getZ(),
                     TerrainSpawnDoctrine.getPreferredTerrainsForMission(progress.missionType())
             );
             if (anchor == null) {
                 return;
             }
-            buildAndPopulateSite(level, regionX, regionZ, subX, subZ, progress, anchor, false, player);
+            buildAndPopulateSite(level, regionX, regionZ, subX, subZ, progress, anchor, rot, false, player);
             return;
         }
 
         if (siteData == null) {
             BlockPos anchor = progress.missionSiteAnchor();
+            Rotation rot = readRotation(progress.siteLayoutData(), level.getSeed(), regionX, regionZ, subX, subZ);
             if (anchor == null) {
                 long siteSeed = computeSiteSeed(level.getSeed(), regionX, regionZ, subX, subZ);
+                Vec3i rotSize = MissionTemplatePlacer.rotatedSize(new Vec3i(31, 20, 29), rot);
                 anchor = MissionSiteAnchorResolver.resolveDryLandAnchor(
-                        level, regionX, regionZ, subX, subZ, siteSeed, 31, 29,
+                        level, regionX, regionZ, subX, subZ, siteSeed, rotSize.getX(), rotSize.getZ(),
                         TerrainSpawnDoctrine.getPreferredTerrainsForMission(progress.missionType())
                 );
                 if (anchor == null) {
@@ -133,9 +141,9 @@ public final class AridBallistaBatteryMissionHandler implements MissionObjective
             }
 
             if (progress.phaseIndex() == 0) {
-                buildAndPopulateSite(level, regionX, regionZ, subX, subZ, progress, anchor, true, player);
+                buildAndPopulateSite(level, regionX, regionZ, subX, subZ, progress, anchor, rot, true, player);
             } else {
-                siteData = rehydrateSiteData(level, anchor, progress);
+                siteData = rehydrateSiteData(level, anchor, rot, progress);
                 siteMap.put(instanceId, siteData);
             }
             return;
@@ -175,12 +183,27 @@ public final class AridBallistaBatteryMissionHandler implements MissionObjective
         return worldSeed ^ ((long) rx * 38271821L) ^ ((long) rz * 192837465L) ^ ((long) sx * 5281L) ^ ((long) sz * 619283L);
     }
 
+    private static void saveRotation(ActiveSubRegionProgress progress, Rotation rot) {
+        CompoundTag tag = (progress.siteLayoutData() != null) ? progress.siteLayoutData().copy() : new CompoundTag();
+        tag.putInt("rot", rot.ordinal());
+        progress.setSiteLayoutData(tag);
+    }
+
+    private Rotation readRotation(CompoundTag layout, long worldSeed, int rx, int rz, int sx, int sz) {
+        if (layout != null && layout.contains("rot")) {
+            Rotation[] rots = Rotation.values();
+            return rots[Math.floorMod(layout.getInt("rot"), rots.length)];
+        }
+        return Rotation.NONE;
+    }
+
     private void buildAndPopulateSite(
             ServerLevel level,
             int regionX, int regionZ,
             int subX, int subZ,
             ActiveSubRegionProgress progress,
             BlockPos anchor,
+            Rotation rotation,
             boolean isRetryRepair,
             ServerPlayer player
     ) {
@@ -190,12 +213,13 @@ public final class AridBallistaBatteryMissionHandler implements MissionObjective
         }
 
         progress.setMissionSiteAnchor(anchor);
-        MissionSiteSnapshot snapshot = isRetryRepair
-                ? MissionSiteSnapshotManager.get(instanceId)
-                : MissionSiteSnapshotManager.getOrCreate(instanceId, regionX, regionZ, subX, subZ);
+        saveRotation(progress, rotation);
+        MissionSiteSnapshot snapshot = MissionSiteSnapshotManager.getOrCreate(
+                level, instanceId, regionX, regionZ, subX, subZ);
 
         AridMissionStructures.BallistaBatteryResult res = AridMissionStructures.buildAridBallistaBatteryDetailed(
-                level, regionX, regionZ, subX, subZ, anchor, snapshot);
+                level, regionX, regionZ, subX, subZ, anchor, rotation, snapshot);
+        MissionSiteSnapshotManager.persist(level, snapshot);
 
         progress.trackedBlockPositions().clear();
         progress.trackedBlockPositions().addAll(res.ballistaPositions());
@@ -205,7 +229,7 @@ public final class AridBallistaBatteryMissionHandler implements MissionObjective
         progress.setPhaseIndex(1);
 
         progress.trackedEntityUuids().clear();
-        spawnBatteryGarrison(level, instanceId, regionX, regionZ, subX, subZ, progress, res);
+        spawnBatteryGarrison(level, instanceId, regionX, regionZ, subX, subZ, progress, res, rotation);
         int garrisonTarget = progress.trackedEntityUuids().isEmpty()
                 ? TOTAL_GARRISON
                 : progress.trackedEntityUuids().size();
@@ -247,7 +271,8 @@ public final class AridBallistaBatteryMissionHandler implements MissionObjective
             UUID instanceId,
             int rx, int rz, int sx, int sz,
             ActiveSubRegionProgress progress,
-            AridMissionStructures.BallistaBatteryResult res
+            AridMissionStructures.BallistaBatteryResult res,
+            Rotation rotation
     ) {
         RegionData regions = RegionData.get(level);
         float resistance = (regions != null) ? regions.regionAt(rx, rz).resistance() : 50.0F;
@@ -279,13 +304,14 @@ public final class AridBallistaBatteryMissionHandler implements MissionObjective
             Entity created = EnemyEntityResolver.resolvePillagerRole(PillagerEnemyRole.RANGED, level, resistance, upgradeTracker);
             if (created instanceof Mob mob) {
                 spawnPostMob(level, mob, instanceId, rx, rz, sx, sz, progress,
-                        wallSpots.get(i), 1.5D, wallYaws[i % wallYaws.length]);
+                        wallSpots.get(i), 1.5D, MissionTemplatePlacer.transformYaw(wallYaws[i % wallYaws.length], rotation));
             }
         }
 
-        // 5. South Gatehouse Top Cannoneer (1) facing outward (South)
+        // 5. South Gatehouse Top Cannoneer (1) facing outward relative to structure rotation
         spawnPostMob(level, ModEntities.PILLAGER_CANNONEER.get().create(level),
-                instanceId, rx, rz, sx, sz, progress, res.gateCannoneerSpawn(), 1.5D, 0.0F);
+                instanceId, rx, rz, sx, sz, progress, res.gateCannoneerSpawn(), 1.5D,
+                MissionTemplatePlacer.transformYaw(0.0F, rotation));
 
         // 6. Tower Base Floors (2 Fighters - 1 per tower, upgradeable)
         for (BlockPos spot : res.towerBaseWarriorSpawns()) {
@@ -355,32 +381,44 @@ public final class AridBallistaBatteryMissionHandler implements MissionObjective
     private BallistaBatterySiteData rehydrateSiteData(
             ServerLevel level,
             BlockPos anchor,
+            Rotation rotation,
             ActiveSubRegionProgress progress
     ) {
         int bx = anchor.getX();
         int groundY = anchor.getY() - 1;
         int bz = anchor.getZ();
 
-        BlockPos origin = new BlockPos(bx - 15, groundY, bz - 14);
+        Vec3i size = new Vec3i(31, 20, 29);
+        Vec3i rotSize = MissionTemplatePlacer.rotatedSize(size, rotation);
+        int halfX = rotSize.getX() / 2;
+        int halfZ = rotSize.getZ() / 2;
+        BlockPos minCorner = new BlockPos(bx - halfX, groundY, bz - halfZ);
+        BlockPos origin = MissionTemplatePlacer.computeOriginForMinCorner(minCorner, size, rotation);
+
         List<BlockPos> rewardChestPositions = List.of(
-                origin.offset(4, 1, 12).immutable(),
-                origin.offset(15, 1, 4).immutable(),
-                origin.offset(2, 6, 2).immutable(),
-                origin.offset(28, 6, 26).immutable()
+                MissionTemplatePlacer.transformLocalPos(origin, 4, 1, 12, rotation),
+                MissionTemplatePlacer.transformLocalPos(origin, 15, 1, 4, rotation),
+                MissionTemplatePlacer.transformLocalPos(origin, 2, 6, 2, rotation),
+                MissionTemplatePlacer.transformLocalPos(origin, 28, 6, 26, rotation)
         );
 
         List<BlockPos> remainingBallistas = new ArrayList<>();
         Set<BlockPos> mergedBlocks = new LinkedHashSet<>(progress.structureBlockPositions());
-        for (int dx = -16; dx <= 16; dx++) {
-            for (int dz = -15; dz <= 15; dz++) {
-                int localX = dx + 15;
-                int localZ = dz + 14;
-                boolean inFortFloor = (localX >= 1 && localX <= 29 && localZ >= 1 && localZ <= 27);
+        int minFortX = minCorner.getX() + 1;
+        int maxFortX = minCorner.getX() + rotSize.getX() - 2;
+        int minFortZ = minCorner.getZ() + 1;
+        int maxFortZ = minCorner.getZ() + rotSize.getZ() - 2;
+
+        for (int dx = -(halfX + 1); dx <= (halfX + 1); dx++) {
+            for (int dz = -(halfZ + 1); dz <= (halfZ + 1); dz++) {
+                int wx = bx + dx;
+                int wz = bz + dz;
+                boolean inFortFloor = (wx >= minFortX && wx <= maxFortX && wz >= minFortZ && wz <= maxFortZ);
                 for (int dy = 0; dy <= 20; dy++) {
                     if (dy == 0 && !inFortFloor) {
                         continue;
                     }
-                    BlockPos p = new BlockPos(bx + dx, groundY + dy, bz + dz);
+                    BlockPos p = new BlockPos(wx, groundY + dy, wz);
                     if (level.hasChunkAt(p)) {
                         BlockState bs = level.getBlockState(p);
                         if (!bs.isAir()) {

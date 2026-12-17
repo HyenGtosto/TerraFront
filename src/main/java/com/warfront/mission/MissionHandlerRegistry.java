@@ -16,8 +16,8 @@ import com.warfront.mission.biome.PlainsBallistaLineMissionHandler;
 import com.warfront.mission.biome.PlainsScoutPaddockMissionHandler;
 import com.warfront.mission.biome.PlainsTrenchRedoubtMissionHandler;
 import com.warfront.mission.biome.RiverCargoBargeMissionHandler;
+import com.warfront.mission.biome.RiverDamDestructionMissionHandler;
 import com.warfront.mission.biome.RiverFishingVesselMissionHandler;
-import com.warfront.mission.biome.RiverPrisonBargeMissionHandler;
 import com.warfront.mission.biome.RiverShipyardMissionHandler;
 import com.warfront.mission.biome.StiltRedoubtMissionHandler;
 import com.warfront.mission.biome.SupplyConvoyMissionHandler;
@@ -105,7 +105,7 @@ public final class MissionHandlerRegistry {
         // Riverlands Naval Missions (2 Easy, 2 Hard)
         HANDLERS.put(MissionType.RIVER_FISHING_VESSEL, RiverFishingVesselMissionHandler.getInstance());
         HANDLERS.put(MissionType.RIVER_CARGO_BARGE, RiverCargoBargeMissionHandler.getInstance());
-        HANDLERS.put(MissionType.RIVER_PRISON_BARGE, RiverPrisonBargeMissionHandler.getInstance());
+        HANDLERS.put(MissionType.RIVER_DAM_DESTRUCTION, RiverDamDestructionMissionHandler.getInstance());
         HANDLERS.put(MissionType.RIVER_SHIPYARD, RiverShipyardMissionHandler.getInstance());
     }
 

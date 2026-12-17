@@ -1,6 +1,6 @@
 package com.warfront.client.gui;
 
-import com.warfront.block.WarfrontBlocks;
+import com.warfront.item.WarfrontItems;
 import com.warfront.menu.FriendlyBallistaMenu;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
@@ -16,7 +16,7 @@ public class FriendlyBallistaScreen extends AbstractFortificationScreen<Friendly
     @Override
     protected void renderChamberItem(GuiGraphics guiGraphics, int chamberX, int chamberY) {
         if (this.menu.isBoltChambered()) {
-            guiGraphics.renderItem(new ItemStack(WarfrontBlocks.BALLISTA_BOLT_ITEM.get()), chamberX, chamberY);
+            guiGraphics.renderItem(new ItemStack(WarfrontItems.BALLISTA_BOLT_ITEM.get()), chamberX, chamberY);
         }
     }
 

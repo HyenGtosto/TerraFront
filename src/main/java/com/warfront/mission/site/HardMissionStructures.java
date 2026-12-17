@@ -736,6 +736,11 @@ public final class HardMissionStructures {
      * - Populates soldier tent chests and commander double chests while leaving prop barrels empty.
      */
     public static OfficerCampResult buildOfficerCamp(ServerLevel level, BlockPos anchor, MissionSiteSnapshot snapshot) {
+        return buildOfficerCamp(level, anchor, Rotation.NONE, snapshot);
+    }
+
+    public static OfficerCampResult buildOfficerCamp(ServerLevel level, BlockPos anchor, Rotation rotation, MissionSiteSnapshot snapshot) {
+        Rotation rot = (rotation != null) ? rotation : Rotation.NONE;
         Set<BlockPos> structureBlocksSet = new LinkedHashSet<>();
         List<BlockPos> warDeskPositions = new ArrayList<>();
         List<BlockPos> chestPositions = new ArrayList<>();
@@ -753,26 +758,28 @@ public final class HardMissionStructures {
         int sizeY = size.getY();
         int sizeZ = size.getZ();
 
-        int halfX = sizeX / 2;
-        int halfZ = sizeZ / 2;
+        Vec3i rotSize = MissionTemplatePlacer.rotatedSize(size, rot);
+        int rotX = rotSize.getX();
+        int rotZ = rotSize.getZ();
         int groundY = anchor.getY() - 1;
-        BlockPos origin = new BlockPos(anchor.getX() - halfX, groundY, anchor.getZ() - halfZ);
+        BlockPos minCorner = new BlockPos(anchor.getX() - (rotX / 2), groundY, anchor.getZ() - (rotZ / 2));
+        BlockPos placeOrigin = MissionTemplatePlacer.computeOriginForMinCorner(minCorner, size, rot);
 
         // 1. Pre-clear surface foliage/brush over non-trimmed footprint & preserve natural corner columns
         Map<BlockPos, BlockState> savedCornerBlocks = new HashMap<>();
-        for (int x = 0; x < sizeX; x++) {
-            for (int z = 0; z < sizeZ; z++) {
-                if (isTrimmedCampCorner(x, z, sizeX, sizeZ)) {
+        for (int rx = 0; rx < rotX; rx++) {
+            for (int rz = 0; rz < rotZ; rz++) {
+                if (isTrimmedCampCorner(rx, rz, rotX, rotZ)) {
                     for (int y = 0; y < sizeY; y++) {
-                        BlockPos cp = origin.offset(x, y, z);
+                        BlockPos cp = minCorner.offset(rx, y, rz);
                         if (level.hasChunkAt(cp)) {
                             savedCornerBlocks.put(cp.immutable(), level.getBlockState(cp));
                         }
                     }
                     continue;
                 }
-                int wx = origin.getX() + x;
-                int wz = origin.getZ() + z;
+                int wx = minCorner.getX() + rx;
+                int wz = minCorner.getZ() + rz;
                 for (int y = groundY + 1; y <= groundY + 14; y++) {
                     BlockPos p = new BlockPos(wx, y, wz);
                     if (level.hasChunkAt(p)) {
@@ -785,7 +792,8 @@ public final class HardMissionStructures {
             }
         }
 
-        if (!MissionTemplatePlacer.placeUnrotatedTemplate(level, template, origin, snapshot, false)) {
+        BoundingBox placedBox = MissionTemplatePlacer.placeRotatedTemplate(level, template, placeOrigin, rot, snapshot, false);
+        if (placedBox == null) {
             return new OfficerCampResult(new ArrayList<>(structureBlocksSet), anchor, warDeskPositions, chestPositions, anchor, bodyguardSpawns, patrolSpawns);
         }
 
@@ -801,12 +809,12 @@ public final class HardMissionStructures {
         // 3. Fill Y=0 void/open floor tiles and downward slope foundations with biome-matched organic blocks
         BiomeTerrainPalette palette = resolveBiomeTerrainPalette(level, anchor);
         long campSeed = WeightedMissionSelector.mix64(anchor.asLong() ^ 0xC4A9B007L);
-        for (int x = 0; x < sizeX; x++) {
-            for (int z = 0; z < sizeZ; z++) {
-                if (isTrimmedCampCorner(x, z, sizeX, sizeZ)) {
+        for (int rx = 0; rx < rotX; rx++) {
+            for (int rz = 0; rz < rotZ; rz++) {
+                if (isTrimmedCampCorner(rx, rz, rotX, rotZ)) {
                     continue;
                 }
-                BlockPos y0Pos = origin.offset(x, 0, z);
+                BlockPos y0Pos = minCorner.offset(rx, 0, rz);
                 if (!level.hasChunkAt(y0Pos)) {
                     continue;
                 }
@@ -842,14 +850,17 @@ public final class HardMissionStructures {
 
         List<BlockPos> soldierChestPositions = new ArrayList<>();
         List<BlockPos> commanderChestPositions = new ArrayList<>();
+        BlockPos[] commanderBounds = MissionTemplatePlacer.transformLocalBounds(
+                placeOrigin, new BlockPos(0, 0, 20), new BlockPos(sizeX - 1, sizeY - 1, sizeZ - 1), rot);
+        BoundingBox commanderBox = BoundingBox.fromCorners(commanderBounds[0], commanderBounds[1]);
 
-        for (int x = 0; x < sizeX; x++) {
+        for (int rx = 0; rx < rotX; rx++) {
             for (int y = 0; y < sizeY; y++) {
-                for (int z = 0; z < sizeZ; z++) {
-                    if (isTrimmedCampCorner(x, z, sizeX, sizeZ)) {
+                for (int rz = 0; rz < rotZ; rz++) {
+                    if (isTrimmedCampCorner(rx, rz, rotX, rotZ)) {
                         continue;
                     }
-                    BlockPos p = origin.offset(x, y, z);
+                    BlockPos p = minCorner.offset(rx, y, rz);
                     if (!level.hasChunkAt(p)) continue;
                     BlockState state = level.getBlockState(p);
                     if (!state.isAir()) {
@@ -858,7 +869,7 @@ public final class HardMissionStructures {
                         if (state.is(WarfrontBlocks.COMMANDER_WAR_DESK.get())) {
                             warDeskPositions.add(imm);
                         } else if (state.is(Blocks.CHEST)) {
-                            if (z >= 20) {
+                            if (commanderBox.isInside(imm)) {
                                 commanderChestPositions.add(imm);
                             } else {
                                 soldierChestPositions.add(imm);
@@ -891,21 +902,21 @@ public final class HardMissionStructures {
             }
             warDeskMid = new BlockPos(sumX / warDeskPositions.size(), sumY / warDeskPositions.size(), sumZ / warDeskPositions.size());
         } else {
-            warDeskMid = origin.offset(13, 1, 24);
+            warDeskMid = MissionTemplatePlacer.transformLocalPos(placeOrigin, 13, 1, 24, rot);
         }
 
-        BlockPos commanderSpawn = origin.offset(13, 1, 22);
+        BlockPos commanderSpawn = MissionTemplatePlacer.transformLocalPos(placeOrigin, 13, 1, 22, rot);
 
-        bodyguardSpawns.add(origin.offset(10, 1, 23));
-        bodyguardSpawns.add(origin.offset(16, 1, 23));
+        bodyguardSpawns.add(MissionTemplatePlacer.transformLocalPos(placeOrigin, 10, 1, 23, rot));
+        bodyguardSpawns.add(MissionTemplatePlacer.transformLocalPos(placeOrigin, 16, 1, 23, rot));
 
-        patrolSpawns.add(origin.offset(13, 1, 8));
-        patrolSpawns.add(origin.offset(8, 1, 13));
-        patrolSpawns.add(origin.offset(18, 1, 13));
-        patrolSpawns.add(origin.offset(13, 1, 17));
+        patrolSpawns.add(MissionTemplatePlacer.transformLocalPos(placeOrigin, 13, 1, 8, rot));
+        patrolSpawns.add(MissionTemplatePlacer.transformLocalPos(placeOrigin, 8, 1, 13, rot));
+        patrolSpawns.add(MissionTemplatePlacer.transformLocalPos(placeOrigin, 18, 1, 13, rot));
+        patrolSpawns.add(MissionTemplatePlacer.transformLocalPos(placeOrigin, 13, 1, 17, rot));
 
-        Warfront.LOGGER.info("[Warfront] Placed Commander Camp (size {}x{}x{}) at {}. Located {} war desk blocks.",
-                sizeX, sizeY, sizeZ, origin, warDeskPositions.size());
+        Warfront.LOGGER.info("[Warfront] Placed Commander Camp (size {}x{}x{}, rot={}) at {}. Located {} war desk blocks.",
+                rotX, sizeY, rotZ, rot, minCorner, warDeskPositions.size());
 
         return new OfficerCampResult(new ArrayList<>(structureBlocksSet), warDeskMid, warDeskPositions, chestPositions, commanderSpawn, bodyguardSpawns, patrolSpawns);
     }

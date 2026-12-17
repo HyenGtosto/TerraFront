@@ -39,7 +39,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * Objective handler for DESERT_ROAD_CHECKPOINT (Sand / Badlands Road Checkpoint - Easy).
  * MULTI_PHASE (2 sequential phases):
  * - Phase 1: Eliminate all 9 initial garrison defenders (rooftops, 2nd-floor hut windows, and road path).
- * - Phase Transition: Alarm horn sounds and matching 9-unit reinforcement squads deploy from both road passages.
+ * - Phase Transition: Alarm horn sounds and matching 10-unit reinforcement squads deploy from both road passages.
  * - Phase 2 / Victory Trigger: Eliminate all spawned reinforcement units.
  */
 public final class DesertRoadCheckpointMissionHandler implements MissionObjectiveHandler {
@@ -310,7 +310,7 @@ public final class DesertRoadCheckpointMissionHandler implements MissionObjectiv
         float resistance = (regions != null) ? regions.regionAt(rx, rz).resistance() : 20.0F;
         SquadUpgradeTracker upgradeTracker = new SquadUpgradeTracker(INITIAL_GARRISON_COUNT);
 
-        // Two reinforcement squads (5 West + 4 East = 9 total matching Phase 1 garrison: 3 Fighters + 6 Ranged)
+        // Two reinforcement squads (5 West + 5 East = 10 total matching Phase 1 garrison: 4 Fighters + 6 Ranged)
         spawnReinforcementSquad(level, instanceId, rx, rz, sx, sz, progress,
                 data.westApproachPos, anchor, -90.0F, resistance, upgradeTracker,
                 new PillagerEnemyRole[] {
@@ -323,6 +323,7 @@ public final class DesertRoadCheckpointMissionHandler implements MissionObjectiv
         spawnReinforcementSquad(level, instanceId, rx, rz, sx, sz, progress,
                 data.eastApproachPos, anchor, 90.0F, resistance, upgradeTracker,
                 new PillagerEnemyRole[] {
+                        PillagerEnemyRole.FIGHTER,
                         PillagerEnemyRole.FIGHTER,
                         PillagerEnemyRole.RANGED,
                         PillagerEnemyRole.RANGED,
@@ -368,6 +369,8 @@ public final class DesertRoadCheckpointMissionHandler implements MissionObjectiv
             Entity created = EnemyEntityResolver.resolvePillagerRole(roles[i], level, resistance, upgradeTracker);
             if (created instanceof Mob mob) {
                 if (spawnPostMob(level, mob, instanceId, rx, rz, sx, sz, progress, spawnPos, 14.0D, initialYaw, rallyAnchor, 1.15D)) {
+                    mob.addTag("warfront_assault_wave");
+                    mob.getPersistentData().putBoolean("warfront_assault_wave", true);
                     if (nearestPlayer != null && !nearestPlayer.isCreative() && !nearestPlayer.isSpectator()) {
                         mob.setTarget(nearestPlayer);
                     }
@@ -457,6 +460,10 @@ public final class DesertRoadCheckpointMissionHandler implements MissionObjectiv
                 BlockPos guardAnchor = inPhase2 ? anchor : mob.blockPosition();
                 double leash = inPhase2 ? 14.0D : (mob.getY() >= groundY + 4 ? 2.5D : 12.0D);
                 double speed = inPhase2 ? 1.15D : 1.0D;
+                if (inPhase2) {
+                    mob.addTag("warfront_assault_wave");
+                    mob.getPersistentData().putBoolean("warfront_assault_wave", true);
+                }
                 mob.goalSelector.addGoal(1, new MissionPostGuardGoal(mob, guardAnchor, leash, speed));
             }
         }

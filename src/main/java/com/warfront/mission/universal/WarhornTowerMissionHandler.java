@@ -400,6 +400,8 @@ public final class WarhornTowerMissionHandler implements MissionObjectiveHandler
 
             if (BiomeMissionSiteHelper.placeMissionMobAtExactPos(level, mob, progress.missionInstanceId(), rx, rz, sx, sz, progress, spawnPos)) {
                 BiomeMissionSiteHelper.stripWanderGoals(mob);
+                mob.addTag("warfront_assault_wave");
+                mob.getPersistentData().putBoolean("warfront_assault_wave", true);
                 mob.goalSelector.addGoal(1, new MissionPostGuardGoal(mob, data.anchor, 24.0D, 1.15D));
                 mob.getNavigation().moveTo(data.anchor.getX() + 0.5D, data.anchor.getY(), data.anchor.getZ() + 0.5D, 1.15D);
                 data.battalionUuids.add(mob.getUUID());
@@ -554,6 +556,8 @@ public final class WarhornTowerMissionHandler implements MissionObjectiveHandler
                 BlockPos spawnPos = new BlockPos(mx, my, mz);
                 if (BiomeMissionSiteHelper.placeMissionMobAtExactPos(level, mob, progress.missionInstanceId(), regionX, regionZ, subX, subZ, progress, spawnPos)) {
                     BiomeMissionSiteHelper.stripWanderGoals(mob);
+                    mob.addTag("warfront_assault_wave");
+                    mob.getPersistentData().putBoolean("warfront_assault_wave", true);
                     mob.goalSelector.addGoal(1, new MissionPostGuardGoal(mob, data.anchor, 24.0D, 1.15D));
                     mob.getNavigation().moveTo(data.anchor.getX() + 0.5D, data.anchor.getY(), data.anchor.getZ() + 0.5D, 1.15D);
                 }

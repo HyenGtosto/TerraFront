@@ -40,6 +40,10 @@ public class PaddockScoutLeashGoal extends Goal {
         this.setFlags(EnumSet.of(Goal.Flag.MOVE, Goal.Flag.LOOK));
     }
 
+    public boolean isRetreating() {
+        return this.isRetreating;
+    }
+
     @Override
     public boolean canUse() {
         if (this.centerPos == null || !this.scout.isAlive()) {

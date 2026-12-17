@@ -1,6 +1,6 @@
 package com.warfront.block.entity;
 
-import com.warfront.block.WarfrontBlocks;
+import com.warfront.item.WarfrontItems;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -39,13 +39,13 @@ public enum LoadedShellType {
     }
 
     public static LoadedShellType fromItem(Item item) {
-        if (item == WarfrontBlocks.HE_ARTILLERY_SHELL.get()) {
+        if (item == WarfrontItems.HE_ARTILLERY_SHELL.get()) {
             return HE;
-        } else if (item == WarfrontBlocks.INCENDIARY_ARTILLERY_SHELL.get()) {
+        } else if (item == WarfrontItems.INCENDIARY_ARTILLERY_SHELL.get()) {
             return INCENDIARY;
-        } else if (item == WarfrontBlocks.AIRBURST_ARTILLERY_SHELL.get()) {
+        } else if (item == WarfrontItems.AIRBURST_ARTILLERY_SHELL.get()) {
             return AIRBURST;
-        } else if (item == WarfrontBlocks.SMOKE_ARTILLERY_SHELL.get()) {
+        } else if (item == WarfrontItems.SMOKE_ARTILLERY_SHELL.get()) {
             return SMOKE;
         }
         return NONE;
@@ -53,10 +53,10 @@ public enum LoadedShellType {
 
     public ItemStack createRepresentativeStack() {
         return switch (this) {
-            case HE -> new ItemStack(WarfrontBlocks.HE_ARTILLERY_SHELL.get());
-            case INCENDIARY -> new ItemStack(WarfrontBlocks.INCENDIARY_ARTILLERY_SHELL.get());
-            case AIRBURST -> new ItemStack(WarfrontBlocks.AIRBURST_ARTILLERY_SHELL.get());
-            case SMOKE -> new ItemStack(WarfrontBlocks.SMOKE_ARTILLERY_SHELL.get());
+            case HE -> new ItemStack(WarfrontItems.HE_ARTILLERY_SHELL.get());
+            case INCENDIARY -> new ItemStack(WarfrontItems.INCENDIARY_ARTILLERY_SHELL.get());
+            case AIRBURST -> new ItemStack(WarfrontItems.AIRBURST_ARTILLERY_SHELL.get());
+            case SMOKE -> new ItemStack(WarfrontItems.SMOKE_ARTILLERY_SHELL.get());
             case NONE -> ItemStack.EMPTY;
         };
     }

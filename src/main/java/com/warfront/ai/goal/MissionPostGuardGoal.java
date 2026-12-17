@@ -1,5 +1,6 @@
 package com.warfront.ai.goal;
 
+import com.warfront.entity.AbstractWarfrontPillager;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
@@ -37,8 +38,21 @@ public class MissionPostGuardGoal extends Goal {
         return postPos;
     }
 
+    public double getMaxLeashDistance() {
+        return maxLeashDistance;
+    }
+
     public boolean isRetreating() {
         return isRetreating;
+    }
+
+    private double effectiveLeashDistance() {
+        if (this.maxLeashDistance > 8.0D
+                && this.mob instanceof AbstractWarfrontPillager pillager
+                && pillager.isGarrisonAlerted()) {
+            return Math.max(this.maxLeashDistance * 1.6D, 28.0D);
+        }
+        return this.maxLeashDistance;
     }
 
     private void triggerRetreat() {
@@ -60,7 +74,8 @@ public class MissionPostGuardGoal extends Goal {
         LivingEntity target = this.mob.getTarget();
         if (target != null && target.isAlive()) {
             double distToPostSq = this.mob.distanceToSqr(this.postPos.getX() + 0.5D, this.postPos.getY(), this.postPos.getZ() + 0.5D);
-            if (distToPostSq > this.maxLeashDistance * this.maxLeashDistance) {
+            double leash = effectiveLeashDistance();
+            if (distToPostSq > leash * leash) {
                 triggerRetreat();
                 return true;
             }
@@ -87,7 +102,8 @@ public class MissionPostGuardGoal extends Goal {
         LivingEntity target = this.mob.getTarget();
         if (target != null && target.isAlive()) {
             double distToPostSq = this.mob.distanceToSqr(this.postPos.getX() + 0.5D, this.postPos.getY(), this.postPos.getZ() + 0.5D);
-            if (distToPostSq > this.maxLeashDistance * this.maxLeashDistance) {
+            double leash = effectiveLeashDistance();
+            if (distToPostSq > leash * leash) {
                 triggerRetreat();
                 return true;
             }

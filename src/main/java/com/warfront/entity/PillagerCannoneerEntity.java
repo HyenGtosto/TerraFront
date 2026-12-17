@@ -208,7 +208,12 @@ public class PillagerCannoneerEntity extends AbstractWarfrontPillager {
         this.goalSelector.addGoal(0, new FloatGoal(this));
         this.goalSelector.addGoal(1, new WallBreakerBreachGoal(this));
         this.goalSelector.addGoal(1, new CannoneerAttackGoal(this, 36.0F));
-        this.goalSelector.addGoal(8, new WaterAvoidingRandomStrollGoal(this, 0.8D));
+        this.goalSelector.addGoal(8, new WaterAvoidingRandomStrollGoal(this, 0.8D) {
+            @Override
+            public boolean canUse() {
+                return !PillagerCannoneerEntity.this.isPassenger() && super.canUse();
+            }
+        });
         this.goalSelector.addGoal(9, new LookAtPlayerGoal(this, Player.class, 12.0F));
         this.goalSelector.addGoal(10, new RandomLookAroundGoal(this));
 
@@ -230,6 +235,9 @@ public class PillagerCannoneerEntity extends AbstractWarfrontPillager {
         // Cede bone control completely during action combat animations (Aiming, Shooting, Reloading)
         if (getCombatState() != STATE_IDLE && getCombatState() != STATE_COOLDOWN) {
             return PlayState.STOP;
+        }
+        if (this.isPassenger()) {
+            return state.setAndContinue(IDLE);
         }
 
         boolean isMoving = state.isMoving()
@@ -396,10 +404,12 @@ public class PillagerCannoneerEntity extends AbstractWarfrontPillager {
                         bomb.shoot(dX, aimY, dZ, launchSpeed, 1.2F);
                         this.cannoneer.level().addFreshEntity(bomb);
 
-                        // Recoil knockback impulse on cannoneer
-                        Vec3 recoil = this.cannoneer.getLookAngle().reverse().scale(0.20D);
-                        this.cannoneer.push(recoil.x, 0.05D, recoil.z);
-                        this.cannoneer.hurtMarked = true;
+                        // Recoil knockback impulse on cannoneer (disabled while seated in a boat)
+                        if (!this.cannoneer.isPassenger()) {
+                            Vec3 recoil = this.cannoneer.getLookAngle().reverse().scale(0.20D);
+                            this.cannoneer.push(recoil.x, 0.05D, recoil.z);
+                            this.cannoneer.hurtMarked = true;
+                        }
 
                         this.cannoneer.playSound(SoundEvents.GENERIC_EXPLODE.value(), 1.6F, 1.4F);
                     }

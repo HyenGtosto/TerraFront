@@ -337,6 +337,30 @@ public final class MissionTemplatePlacer {
     }
 
     /**
+     * Inverse-transforms a world {@code (wx, wz)} coordinate back into template-local {@code (lx, lz)}
+     * relative to {@code placeOrigin} for the given {@code rotation}.
+     */
+    public static int[] inverseTransformLocalXZ(BlockPos placeOrigin, int wx, int wz, Rotation rotation) {
+        int dx = wx - placeOrigin.getX();
+        int dz = wz - placeOrigin.getZ();
+        return switch (rotation) {
+            case NONE -> new int[] { dx, dz };
+            case CLOCKWISE_90 -> new int[] { dz, -dx };
+            case CLOCKWISE_180 -> new int[] { -dx, -dz };
+            case COUNTERCLOCKWISE_90 -> new int[] { -dz, dx };
+        };
+    }
+
+    /**
+     * Deterministically selects one of the 4 cardinal {@link Rotation} values from a seed.
+     */
+    public static Rotation pickSeededRotation(long seed) {
+        Rotation[] rots = Rotation.values();
+        RandomSource rng = RandomSource.create(seed ^ 0x524F54415445L);
+        return rots[rng.nextInt(rots.length)];
+    }
+
+    /**
      * Transforms an entity horizontal yaw (degrees) by the structure {@code rotation}.
      */
     public static float transformYaw(float baseYaw, Rotation rotation) {

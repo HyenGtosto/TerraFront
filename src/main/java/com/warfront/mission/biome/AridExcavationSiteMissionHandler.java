@@ -12,6 +12,7 @@ import com.warfront.mission.site.AridMissionStructures;
 import com.warfront.mission.site.MissionSiteAnchorResolver;
 import com.warfront.mission.site.MissionSiteSnapshot;
 import com.warfront.mission.site.MissionSiteSnapshotManager;
+import com.warfront.mission.site.MissionTemplatePlacer;
 import com.warfront.region.Faction;
 import com.warfront.region.RegionData;
 import com.warfront.region.SubRegionPos;
@@ -21,6 +22,9 @@ import com.warfront.spawn.PillagerEnemyRole;
 import com.warfront.spawn.SquadUpgradeTracker;
 import com.warfront.spawn.TerrainSpawnDoctrine;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.Vec3i;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -34,6 +38,7 @@ import net.minecraft.world.entity.animal.horse.Horse;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
@@ -70,6 +75,7 @@ public final class AridExcavationSiteMissionHandler implements MissionObjectiveH
 
     private static final class ExcavationSiteData {
         final BlockPos anchor;
+        final Rotation rotation;
         final BlockPos westGateInsidePos;
         final BlockPos westGateOutsidePos;
         final List<BlockPos> rewardChestPositions;
@@ -91,6 +97,7 @@ public final class AridExcavationSiteMissionHandler implements MissionObjectiveH
 
         ExcavationSiteData(
                 BlockPos anchor,
+                Rotation rotation,
                 BlockPos westGateInsidePos,
                 BlockPos westGateOutsidePos,
                 List<BlockPos> rewardChestPositions,
@@ -98,6 +105,7 @@ public final class AridExcavationSiteMissionHandler implements MissionObjectiveH
                 Map<BlockPos, List<ItemStack>> cachedRewardLoot
         ) {
             this.anchor = anchor;
+            this.rotation = (rotation != null) ? rotation : Rotation.NONE;
             this.westGateInsidePos = westGateInsidePos;
             this.westGateOutsidePos = westGateOutsidePos;
             this.rewardChestPositions = rewardChestPositions;
@@ -135,23 +143,27 @@ public final class AridExcavationSiteMissionHandler implements MissionObjectiveH
 
         if (!progress.temporaryStructuresBuilt()) {
             long siteSeed = computeSiteSeed(level.getSeed(), regionX, regionZ, subX, subZ);
+            Rotation rot = MissionTemplatePlacer.pickSeededRotation(siteSeed);
+            Vec3i rotSize = MissionTemplatePlacer.rotatedSize(new Vec3i(29, 9, 27), rot);
             BlockPos anchor = MissionSiteAnchorResolver.resolveDryLandAnchor(
-                    level, regionX, regionZ, subX, subZ, siteSeed, 29, 27,
+                    level, regionX, regionZ, subX, subZ, siteSeed, rotSize.getX(), rotSize.getZ(),
                     TerrainSpawnDoctrine.getPreferredTerrainsForMission(progress.missionType())
             );
             if (anchor == null) {
                 return;
             }
-            buildAndPopulateSite(level, regionX, regionZ, subX, subZ, progress, anchor, false, player);
+            buildAndPopulateSite(level, regionX, regionZ, subX, subZ, progress, anchor, rot, false, player);
             return;
         }
 
         if (data == null) {
             BlockPos anchor = progress.missionSiteAnchor();
+            Rotation rot = readRotation(progress.siteLayoutData());
             if (anchor == null) {
                 long siteSeed = computeSiteSeed(level.getSeed(), regionX, regionZ, subX, subZ);
+                Vec3i rotSize = MissionTemplatePlacer.rotatedSize(new Vec3i(29, 9, 27), rot);
                 anchor = MissionSiteAnchorResolver.resolveDryLandAnchor(
-                        level, regionX, regionZ, subX, subZ, siteSeed, 29, 27,
+                        level, regionX, regionZ, subX, subZ, siteSeed, rotSize.getX(), rotSize.getZ(),
                         TerrainSpawnDoctrine.getPreferredTerrainsForMission(progress.missionType())
                 );
                 if (anchor == null) {
@@ -161,9 +173,9 @@ public final class AridExcavationSiteMissionHandler implements MissionObjectiveH
             }
 
             if (progress.phaseIndex() == 0) {
-                buildAndPopulateSite(level, regionX, regionZ, subX, subZ, progress, anchor, true, player);
+                buildAndPopulateSite(level, regionX, regionZ, subX, subZ, progress, anchor, rot, true, player);
             } else {
-                data = rehydrateSiteData(level, regionX, regionZ, anchor, progress);
+                data = rehydrateSiteData(level, regionX, regionZ, anchor, rot, progress);
                 siteMap.put(instanceId, data);
             }
             return;
@@ -228,14 +240,18 @@ public final class AridExcavationSiteMissionHandler implements MissionObjectiveH
             spawnAllAroundAssaultWave(level, regionX, regionZ, subX, subZ, progress, data, now);
         }
 
+        double halfX = (data.rotation == Rotation.CLOCKWISE_90 || data.rotation == Rotation.COUNTERCLOCKWISE_90)
+                ? PERIMETER_HALF_Z : PERIMETER_HALF_X;
+        double halfZ = (data.rotation == Rotation.CLOCKWISE_90 || data.rotation == Rotation.COUNTERCLOCKWISE_90)
+                ? PERIMETER_HALF_X : PERIMETER_HALF_Z;
         double centerX = data.anchor.getX() + 0.5D;
         double centerZ = data.anchor.getZ() + 0.5D;
         int invadersInsidePerimeter = 0;
         for (UUID mobUuid : data.activeAssaultMobs) {
             Entity e = level.getEntity(mobUuid);
             if (e != null && e.isAlive()) {
-                if (Math.abs(e.getX() - centerX) <= PERIMETER_HALF_X
-                        && Math.abs(e.getZ() - centerZ) <= PERIMETER_HALF_Z) {
+                if (Math.abs(e.getX() - centerX) <= halfX
+                        && Math.abs(e.getZ() - centerZ) <= halfZ) {
                     invadersInsidePerimeter++;
                 }
             }
@@ -291,12 +307,27 @@ public final class AridExcavationSiteMissionHandler implements MissionObjectiveH
         return worldSeed ^ ((long) rx * 38271821L) ^ ((long) rz * 192837465L) ^ ((long) sx * 5281L) ^ ((long) sz * 619283L);
     }
 
+    private static void saveRotation(ActiveSubRegionProgress progress, Rotation rot) {
+        CompoundTag tag = (progress.siteLayoutData() != null) ? progress.siteLayoutData().copy() : new CompoundTag();
+        tag.putInt("rot", rot.ordinal());
+        progress.setSiteLayoutData(tag);
+    }
+
+    private static Rotation readRotation(CompoundTag layout) {
+        if (layout != null && layout.contains("rot")) {
+            Rotation[] rots = Rotation.values();
+            return rots[Math.floorMod(layout.getInt("rot"), rots.length)];
+        }
+        return Rotation.NONE;
+    }
+
     private void buildAndPopulateSite(
             ServerLevel level,
             int regionX, int regionZ,
             int subX, int subZ,
             ActiveSubRegionProgress progress,
             BlockPos anchor,
+            Rotation rotation,
             boolean isRetryRepair,
             ServerPlayer player
     ) {
@@ -306,12 +337,13 @@ public final class AridExcavationSiteMissionHandler implements MissionObjectiveH
         }
 
         progress.setMissionSiteAnchor(anchor);
-        MissionSiteSnapshot snapshot = isRetryRepair
-                ? MissionSiteSnapshotManager.get(instanceId)
-                : MissionSiteSnapshotManager.getOrCreate(instanceId, regionX, regionZ, subX, subZ);
+        saveRotation(progress, rotation);
+        MissionSiteSnapshot snapshot = MissionSiteSnapshotManager.getOrCreate(
+                level, instanceId, regionX, regionZ, subX, subZ);
 
         AridMissionStructures.ExcavationSiteResult res = AridMissionStructures.buildAridExcavationSiteDetailed(
-                level, regionX, regionZ, subX, subZ, anchor, snapshot);
+                level, regionX, regionZ, subX, subZ, anchor, rotation, snapshot);
+        MissionSiteSnapshotManager.persist(level, snapshot);
 
         progress.trackedBlockPositions().clear();
         progress.structureBlockPositions().clear();
@@ -320,7 +352,7 @@ public final class AridExcavationSiteMissionHandler implements MissionObjectiveH
         progress.setPhaseIndex(1);
 
         progress.trackedEntityUuids().clear();
-        spawnPhase1Garrison(level, instanceId, regionX, regionZ, subX, subZ, progress, res);
+        spawnPhase1Garrison(level, instanceId, regionX, regionZ, subX, subZ, progress, res, rotation);
         int garrisonTarget = progress.trackedEntityUuids().isEmpty()
                 ? TOTAL_PHASE1_GARRISON
                 : progress.trackedEntityUuids().size();
@@ -337,6 +369,7 @@ public final class AridExcavationSiteMissionHandler implements MissionObjectiveH
 
         ExcavationSiteData data = new ExcavationSiteData(
                 anchor,
+                rotation,
                 res.westGateInsidePos(),
                 res.westGateOutsidePos(),
                 res.rewardChestPositions(),
@@ -362,7 +395,8 @@ public final class AridExcavationSiteMissionHandler implements MissionObjectiveH
             UUID instanceId,
             int rx, int rz, int sx, int sz,
             ActiveSubRegionProgress progress,
-            AridMissionStructures.ExcavationSiteResult res
+            AridMissionStructures.ExcavationSiteResult res,
+            Rotation rotation
     ) {
         RegionData regions = RegionData.get(level);
         float resistance = (regions != null) ? regions.regionAt(rx, rz).resistance() : 50.0F;
@@ -394,7 +428,7 @@ public final class AridExcavationSiteMissionHandler implements MissionObjectiveH
             Entity created = EnemyEntityResolver.resolvePillagerRole(PillagerEnemyRole.RANGED, level, resistance, upgradeTracker);
             if (created instanceof Mob mob) {
                 spawnPostMob(level, mob, instanceId, rx, rz, sx, sz, progress,
-                        wallSpots.get(i), 1.5D, wallYaws[i % wallYaws.length]);
+                        wallSpots.get(i), 1.5D, MissionTemplatePlacer.transformYaw(wallYaws[i % wallYaws.length], rotation));
             }
         }
 
@@ -403,12 +437,14 @@ public final class AridExcavationSiteMissionHandler implements MissionObjectiveH
         List<BlockPos> canSpots = res.gateCannoneerSpawns();
         for (int i = 0; i < canSpots.size(); i++) {
             spawnPostMob(level, ModEntities.PILLAGER_CANNONEER.get().create(level),
-                    instanceId, rx, rz, sx, sz, progress, canSpots.get(i), 1.5D, gateYaws[i % gateYaws.length]);
+                    instanceId, rx, rz, sx, sz, progress, canSpots.get(i), 1.5D,
+                    MissionTemplatePlacer.transformYaw(gateYaws[i % gateYaws.length], rotation));
         }
         List<BlockPos> rapSpots = res.gateRapidbowSpawns();
         for (int i = 0; i < rapSpots.size(); i++) {
             spawnPostMob(level, ModEntities.PILLAGER_RAPIDBOW.get().create(level),
-                    instanceId, rx, rz, sx, sz, progress, rapSpots.get(i), 1.5D, gateYaws[i % gateYaws.length]);
+                    instanceId, rx, rz, sx, sz, progress, rapSpots.get(i), 1.5D,
+                    MissionTemplatePlacer.transformYaw(gateYaws[i % gateYaws.length], rotation));
         }
     }
 
@@ -446,10 +482,18 @@ public final class AridExcavationSiteMissionHandler implements MissionObjectiveH
             return;
         }
         String convoyTag = convoyTag(instanceId);
-        float yaw = 180.0F; // Facing North toward West gate entrance corridor (Z=13)
-        double cartX = cartPos.getX() + 0.5D;
+        Rotation rot = data.rotation;
+        Direction facing = rot.rotate(Direction.NORTH);
+        Direction right = facing.getClockWise();
+        int fx = facing.getStepX();
+        int fz = facing.getStepZ();
+        int rxOff = right.getStepX();
+        int rzOff = right.getStepZ();
+
+        float yaw = MissionTemplatePlacer.transformYaw(180.0F, rot);
+        double cartX = cartPos.getX() + 0.5D + fx * 0.9D;
         double cartY = cartPos.getY();
-        double cartZ = cartPos.getZ() - 0.4D;
+        double cartZ = cartPos.getZ() + 0.5D + fz * 0.9D;
 
         SupplyWagonCartEntity cart = ModEntities.SUPPLY_WAGON_CART.get().create(level);
         if (cart == null) {
@@ -470,17 +514,17 @@ public final class AridExcavationSiteMissionHandler implements MissionObjectiveH
         }
         data.convoyCartUuid = cart.getUUID();
 
-        // 2 harnessed horses directly ahead of cart (Z = cartZ - 3.6)
-        Horse leftHorse = spawnConvoyHorse(level, cartX + 0.95D, cartY, cartZ - 3.6D, yaw, convoyTag);
-        Horse rightHorse = spawnConvoyHorse(level, cartX - 0.95D, cartY, cartZ - 3.6D, yaw, convoyTag);
+        // 2 harnessed horses directly ahead of cart (+3.6 forward, +/-0.95 lateral)
+        Horse leftHorse = spawnConvoyHorse(level, cartX + fx * 3.6D - rxOff * 0.95D, cartY, cartZ + fz * 3.6D - rzOff * 0.95D, yaw, convoyTag);
+        Horse rightHorse = spawnConvoyHorse(level, cartX + fx * 3.6D + rxOff * 0.95D, cartY, cartZ + fz * 3.6D + rzOff * 0.95D, yaw, convoyTag);
         data.convoyLeftHorseUuid = (leftHorse != null) ? leftHorse.getUUID() : null;
         data.convoyRightHorseUuid = (rightHorse != null) ? rightHorse.getUUID() : null;
         cart.setHorses(data.convoyLeftHorseUuid, data.convoyRightHorseUuid);
 
-        // Hitched rear extension trailer (Z = cartZ + 4.4) stocked with excavation ore loot
+        // Hitched rear extension trailer (-4.4 backward) stocked with excavation ore loot
         SupplyWagonExtensionEntity extension = ModEntities.SUPPLY_WAGON_EXTENSION.get().create(level);
         if (extension != null) {
-            extension.moveTo(cartX, cartY + 0.05D, cartZ + 4.4D, yaw, 0.0F);
+            extension.moveTo(cartX - fx * 4.4D, cartY + 0.05D, cartZ - fz * 4.4D, yaw, 0.0F);
             extension.setYRot(yaw);
             extension.setYHeadRot(yaw);
             extension.yBodyRot = yaw;
@@ -566,21 +610,36 @@ public final class AridExcavationSiteMissionHandler implements MissionObjectiveH
 
         int subMinX = regionX * RegionData.REGION_SIZE_BLOCKS + subX * SubRegionPos.SUBREGION_SIZE_BLOCKS;
         int subMinZ = regionZ * RegionData.REGION_SIZE_BLOCKS + subZ * SubRegionPos.SUBREGION_SIZE_BLOCKS;
+        int subCenterX = subMinX + SubRegionPos.SUBREGION_SIZE_BLOCKS / 2;
         int subCenterZ = subMinZ + SubRegionPos.SUBREGION_SIZE_BLOCKS / 2;
 
-        int targetX = subMinX + 3;
-        int targetZ = (data.anchor.getZ() >= subCenterZ)
-                ? (subMinZ + 4)
-                : (subMinZ + SubRegionPos.SUBREGION_SIZE_BLOCKS - 4);
+        Direction escapeDir = data.rotation.rotate(Direction.WEST);
+        int targetX;
+        int targetZ;
+        if (escapeDir == Direction.WEST || escapeDir == Direction.EAST) {
+            targetX = (escapeDir == Direction.WEST)
+                    ? (subMinX + 3)
+                    : (subMinX + SubRegionPos.SUBREGION_SIZE_BLOCKS - 3);
+            targetZ = (data.anchor.getZ() >= subCenterZ)
+                    ? (subMinZ + 4)
+                    : (subMinZ + SubRegionPos.SUBREGION_SIZE_BLOCKS - 4);
+        } else {
+            targetZ = (escapeDir == Direction.NORTH)
+                    ? (subMinZ + 3)
+                    : (subMinZ + SubRegionPos.SUBREGION_SIZE_BLOCKS - 3);
+            targetX = (data.anchor.getX() >= subCenterX)
+                    ? (subMinX + 4)
+                    : (subMinX + SubRegionPos.SUBREGION_SIZE_BLOCKS - 4);
+        }
         int targetY = EnemyEncounterSpawner.findDryLandSurfaceY(level, targetX, targetZ);
         if (targetY == Integer.MIN_VALUE) {
             targetY = data.anchor.getY();
         }
-        BlockPos westBorderGoal = new BlockPos(targetX, targetY, targetZ);
+        BlockPos borderGoal = new BlockPos(targetX, targetY, targetZ);
 
         cart.setCustomEscapeMission(true);
         cart.setSkipWaypointWait(true);
-        cart.setCustomWaypoints(List.of(data.westGateInsidePos, data.westGateOutsidePos, westBorderGoal));
+        cart.setCustomWaypoints(List.of(data.westGateInsidePos, data.westGateOutsidePos, borderGoal));
         cart.setOnEscapedCallback(() -> onConvoyEscaped(level, regionX, regionZ, progress, data));
         cart.setStationaryMode(false);
 
@@ -766,28 +825,38 @@ public final class AridExcavationSiteMissionHandler implements MissionObjectiveH
             ServerLevel level,
             int regionX, int regionZ,
             BlockPos anchor,
+            Rotation rotation,
             ActiveSubRegionProgress progress
     ) {
         int bx = anchor.getX();
         int groundY = anchor.getY() - 1;
         int bz = anchor.getZ();
 
-        BlockPos surfaceOrigin = new BlockPos(bx - 14, groundY, bz - 13);
-        BlockPos westGateInsidePos = surfaceOrigin.offset(5, 1, 13).immutable();
-        BlockPos westGateOutsidePos = surfaceOrigin.offset(-5, 1, 13).immutable();
+        Vec3i surfaceSize = new Vec3i(29, 9, 27);
+        Vec3i rotSize = MissionTemplatePlacer.rotatedSize(surfaceSize, rotation);
+        int halfX = rotSize.getX() / 2;
+        int halfZ = rotSize.getZ() / 2;
+        BlockPos minCorner = new BlockPos(bx - halfX, groundY, bz - halfZ);
+        BlockPos surfaceOrigin = MissionTemplatePlacer.computeOriginForMinCorner(minCorner, surfaceSize, rotation);
+        BlockPos westGateInsidePos = MissionTemplatePlacer.transformLocalPos(surfaceOrigin, 5, 1, 13, rotation);
+        BlockPos westGateOutsidePos = MissionTemplatePlacer.transformLocalPos(surfaceOrigin, -5, 1, 13, rotation);
         Set<BlockPos> chestSet = new LinkedHashSet<>();
 
         Set<BlockPos> mergedBlocks = new LinkedHashSet<>(progress.structureBlockPositions());
-        for (int dx = -15; dx <= 15; dx++) {
-            for (int dz = -14; dz <= 14; dz++) {
-                int localX = dx + 14;
-                int localZ = dz + 13;
-                boolean inFortFloor = (localX >= 0 && localX <= 28 && localZ >= 0 && localZ <= 26);
+        int minFortX = minCorner.getX();
+        int maxFortX = minCorner.getX() + rotSize.getX() - 1;
+        int minFortZ = minCorner.getZ();
+        int maxFortZ = minCorner.getZ() + rotSize.getZ() - 1;
+        for (int dx = -(halfX + 1); dx <= (halfX + 1); dx++) {
+            for (int dz = -(halfZ + 1); dz <= (halfZ + 1); dz++) {
+                int wx = bx + dx;
+                int wz = bz + dz;
+                boolean inFortFloor = (wx >= minFortX && wx <= maxFortX && wz >= minFortZ && wz <= maxFortZ);
                 for (int dy = 0; dy <= 9; dy++) {
                     if (dy == 0 && !inFortFloor) {
                         continue;
                     }
-                    BlockPos p = new BlockPos(bx + dx, groundY + dy, bz + dz);
+                    BlockPos p = new BlockPos(wx, groundY + dy, wz);
                     if (level.hasChunkAt(p)) {
                         BlockState bs = level.getBlockState(p);
                         if (!bs.isAir()) {
@@ -829,6 +898,7 @@ public final class AridExcavationSiteMissionHandler implements MissionObjectiveH
 
         ExcavationSiteData data = new ExcavationSiteData(
                 anchor,
+                rotation,
                 westGateInsidePos,
                 westGateOutsidePos,
                 rewardChestPositions,

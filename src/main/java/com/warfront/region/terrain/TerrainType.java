@@ -1,6 +1,9 @@
 package com.warfront.region.terrain;
 
+import com.warfront.map.BiomeMapColors;
+import java.util.Locale;
 import net.minecraft.core.Holder;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.biome.Biome;
 
 /**
@@ -50,8 +53,19 @@ public enum TerrainType {
         if (biomeHolder == null) {
             return PLAINS;
         }
-        String path = biomeHolder.unwrapKey().map(k -> k.location().getPath().toLowerCase()).orElse("");
-        return fromPath(path);
+        ResourceLocation id = biomeHolder.unwrapKey().map(k -> k.location()).orElse(null);
+        return fromId(id);
+    }
+
+    public static TerrainType fromId(ResourceLocation id) {
+        if (id == null) {
+            return PLAINS;
+        }
+        TerrainType mapped = BiomeMapColors.terrainClassForId(id);
+        if (mapped != null) {
+            return mapped;
+        }
+        return fromPath(id.getPath().toLowerCase(Locale.ROOT));
     }
 
     public static TerrainType fromPath(String path) {

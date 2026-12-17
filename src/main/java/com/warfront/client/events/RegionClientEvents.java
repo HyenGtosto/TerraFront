@@ -6,9 +6,11 @@ import com.warfront.client.gui.FriendlyMortarScreen;
 import com.warfront.client.hud.ActiveMissionHudOverlay;
 import com.warfront.client.renderer.FriendlyArtilleryShellRenderer;
 import com.warfront.client.renderer.FriendlyMortarBlockRenderer;
+import com.warfront.client.renderer.PillagerAssaultBoatRenderer;
 import com.warfront.client.renderer.PillagerCommanderRenderer;
 import com.warfront.client.renderer.PillagerEliteRenderer;
 import com.warfront.client.renderer.PillagerMarksmanRenderer;
+import com.warfront.client.renderer.PillagerPatrolBoatRenderer;
 import com.warfront.client.renderer.PillagerScoutRenderer;
 import com.warfront.client.renderer.PillagerWarriorRenderer;
 import com.warfront.client.renderer.SmokeScreenRenderer;
@@ -57,7 +59,7 @@ public final class RegionClientEvents {
     public static void onClientSetup(net.neoforged.fml.event.lifecycle.FMLClientSetupEvent event) {
         event.enqueueWork(() -> {
             net.minecraft.client.renderer.item.ItemProperties.register(
-                    com.warfront.block.WarfrontBlocks.PILLAGER_JAVELIN.get(),
+                    com.warfront.item.WarfrontItems.PILLAGER_JAVELIN.get(),
                     ResourceLocation.withDefaultNamespace("throwing"),
                     (stack, level, entity, seed) ->
                             entity != null && entity.isUsingItem() && entity.getUseItem() == stack ? 1.0F : 0.0F
@@ -149,6 +151,8 @@ public final class RegionClientEvents {
         event.registerEntityRenderer(ModEntities.CANNON_BOMB.get(), com.warfront.client.renderer.CannonBombRenderer::new);
         event.registerEntityRenderer(ModEntities.SUPPLY_WAGON_CART.get(), SupplyWagonCartRenderer::new);
         event.registerEntityRenderer(ModEntities.SUPPLY_WAGON_EXTENSION.get(), SupplyWagonExtensionRenderer::new);
+        event.registerEntityRenderer(ModEntities.PILLAGER_PATROL_BOAT.get(), PillagerPatrolBoatRenderer::new);
+        event.registerEntityRenderer(ModEntities.PILLAGER_ASSAULT_BOAT.get(), PillagerAssaultBoatRenderer::new);
         event.registerEntityRenderer(ModEntities.ARTILLERY_SHELL.get(), com.warfront.client.renderer.ArtilleryShellRenderer::new);
         event.registerEntityRenderer(ModEntities.FRIENDLY_ARTILLERY_SHELL.get(), FriendlyArtilleryShellRenderer::new);
         event.registerEntityRenderer(ModEntities.FRIENDLY_CLUSTER_BOMBLET.get(), com.warfront.client.renderer.FriendlyClusterBombletRenderer::new);

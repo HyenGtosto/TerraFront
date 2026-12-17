@@ -3,6 +3,7 @@ package com.warfront.client.renderer;
 import com.warfront.client.model.SupplyWagonCartModel;
 import com.warfront.entity.SupplyWagonCartEntity;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
+import net.minecraft.client.renderer.texture.OverlayTexture;
 import software.bernie.geckolib.renderer.GeoEntityRenderer;
 
 public class SupplyWagonCartRenderer extends GeoEntityRenderer<SupplyWagonCartEntity> {
@@ -15,5 +16,10 @@ public class SupplyWagonCartRenderer extends GeoEntityRenderer<SupplyWagonCartEn
     @Override
     public float getMotionAnimThreshold(SupplyWagonCartEntity animatable) {
         return 0.0001f;
+    }
+    
+    @Override
+    public int getPackedOverlay(SupplyWagonCartEntity animatable, float u, float partialTick) {
+        return OverlayTexture.NO_OVERLAY;
     }
 }

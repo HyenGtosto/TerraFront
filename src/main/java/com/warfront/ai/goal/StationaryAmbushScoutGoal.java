@@ -145,6 +145,7 @@ public class StationaryAmbushScoutGoal extends Goal {
 
     private void springAmbush(LivingEntity target) {
         this.ambushSprung = true;
+        this.scout.removeTag("warfront_no_garrison_alert");
         this.scout.setDaggersDrawn(true);
         this.scout.setActionState(PillagerScoutEntity.ACTION_UNSHEATHE, 18);
         this.scout.playSound(SoundEvents.PILLAGER_AMBIENT, 1.0F, 1.15F);

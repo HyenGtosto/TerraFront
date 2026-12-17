@@ -10,6 +10,7 @@ import com.warfront.mission.site.BeaconMorseSignalHelper;
 import com.warfront.mission.site.MissionSiteAnchorResolver;
 import com.warfront.mission.site.MissionSiteSnapshot;
 import com.warfront.mission.site.MissionSiteSnapshotManager;
+import com.warfront.mission.site.MissionTemplatePlacer;
 import com.warfront.mission.site.MountainMissionStructures;
 import com.warfront.network.SyncBeaconSignalsPayload;
 import com.warfront.region.Faction;
@@ -19,7 +20,9 @@ import com.warfront.spawn.PillagerEnemyRole;
 import com.warfront.spawn.SquadUpgradeTracker;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.Vec3i;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -28,6 +31,7 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.network.PacketDistributor;
 
@@ -102,6 +106,25 @@ public final class MountainBeaconBastionMissionHandler implements MissionObjecti
         return data != null && data.beaconCorePositions.contains(pos);
     }
 
+    private static long computeSiteSeed(ServerLevel level, int rx, int rz, int sx, int sz) {
+        return level.getSeed() ^ ((long) rx * 341873128712L) ^ ((long) rz * 132897987541L) ^ ((long) sx * 7919L) ^ (sz * 492871L);
+    }
+
+    private static void saveRotation(ActiveSubRegionProgress progress, Rotation rot) {
+        CompoundTag tag = (progress.siteLayoutData() != null) ? progress.siteLayoutData().copy() : new CompoundTag();
+        tag.putInt("rot", rot.ordinal());
+        progress.setSiteLayoutData(tag);
+    }
+
+    private static Rotation loadRotation(ActiveSubRegionProgress progress, long fallbackSeed) {
+        CompoundTag tag = progress.siteLayoutData();
+        if (tag != null && tag.contains("rot")) {
+            Rotation[] values = Rotation.values();
+            return values[Math.floorMod(tag.getInt("rot"), values.length)];
+        }
+        return MissionTemplatePlacer.pickSeededRotation(fallbackSeed);
+    }
+
     @Override
     public void onPlayerInSubregion(
             ServerLevel level,
@@ -116,29 +139,36 @@ public final class MountainBeaconBastionMissionHandler implements MissionObjecti
         BeaconSiteData siteData = beaconSiteMap.get(instanceId);
 
         if (!progress.temporaryStructuresBuilt()) {
-            long siteSeed = level.getSeed() ^ ((long) regionX * 341873128712L) ^ ((long) regionZ * 132897987541L) ^ ((long) subX * 7919L) ^ (subZ * 492871L);
-            BlockPos anchor = MissionSiteAnchorResolver.resolveHighElevationDryLandAnchor(level, regionX, regionZ, subX, subZ, siteSeed, 19, 17,
+            long siteSeed = computeSiteSeed(level, regionX, regionZ, subX, subZ);
+            Rotation rot = MissionTemplatePlacer.pickSeededRotation(siteSeed);
+            Vec3i rotSize = MissionTemplatePlacer.rotatedSize(new Vec3i(17, 27, 15), rot);
+            BlockPos anchor = MissionSiteAnchorResolver.resolveHighElevationDryLandAnchor(
+                    level, regionX, regionZ, subX, subZ, siteSeed, rotSize.getX() + 2, rotSize.getZ() + 2,
                     com.warfront.spawn.TerrainSpawnDoctrine.getPreferredTerrainsForMission(progress.missionType()));
             if (anchor == null) return;
 
-            buildAndPopulateBeaconBastion(level, regionX, regionZ, subX, subZ, progress, anchor, false, player);
+            buildAndPopulateBeaconBastion(level, regionX, regionZ, subX, subZ, progress, anchor, rot, false, player);
             return;
         }
 
         if (siteData == null) {
+            long siteSeed = computeSiteSeed(level, regionX, regionZ, subX, subZ);
+            Rotation rot = loadRotation(progress, siteSeed);
             BlockPos anchor = progress.missionSiteAnchor();
             if (anchor == null) {
-                long siteSeed = level.getSeed() ^ ((long) regionX * 341873128712L) ^ ((long) regionZ * 132897987541L) ^ ((long) subX * 7919L) ^ (subZ * 492871L);
-                anchor = MissionSiteAnchorResolver.resolveHighElevationDryLandAnchor(level, regionX, regionZ, subX, subZ, siteSeed, 19, 17,
+                Vec3i rotSize = MissionTemplatePlacer.rotatedSize(new Vec3i(17, 27, 15), rot);
+                anchor = MissionSiteAnchorResolver.resolveHighElevationDryLandAnchor(
+                        level, regionX, regionZ, subX, subZ, siteSeed, rotSize.getX() + 2, rotSize.getZ() + 2,
                         com.warfront.spawn.TerrainSpawnDoctrine.getPreferredTerrainsForMission(progress.missionType()));
                 if (anchor == null) return;
                 progress.setMissionSiteAnchor(anchor);
             }
+            saveRotation(progress, rot);
 
             if (progress.phaseIndex() == 0) {
-                buildAndPopulateBeaconBastion(level, regionX, regionZ, subX, subZ, progress, anchor, true, player);
+                buildAndPopulateBeaconBastion(level, regionX, regionZ, subX, subZ, progress, anchor, rot, true, player);
             } else {
-                siteData = rehydrateBeaconSiteData(level, anchor, progress);
+                siteData = rehydrateBeaconSiteData(level, anchor, progress, rot);
                 beaconSiteMap.put(instanceId, siteData);
                 syncBeaconSignalsToNearbyPlayers(level);
             }
@@ -185,6 +215,7 @@ public final class MountainBeaconBastionMissionHandler implements MissionObjecti
             int subX, int subZ,
             ActiveSubRegionProgress progress,
             BlockPos anchor,
+            Rotation rot,
             boolean isRetryRepair,
             ServerPlayer player
     ) {
@@ -193,11 +224,12 @@ public final class MountainBeaconBastionMissionHandler implements MissionObjecti
             ActiveCampaignMissionManager.disperseTrackedEntitiesOnCleanup(level, progress);
         }
         progress.setMissionSiteAnchor(anchor);
+        saveRotation(progress, rot);
 
         MissionSiteSnapshot snapshot = MissionSiteSnapshotManager.getOrCreate(
                 level, instanceId, regionX, regionZ, subX, subZ);
         MountainMissionStructures.BeaconBastionResult res =
-                MountainMissionStructures.buildSummitBeaconBastionDetailed(level, anchor, snapshot);
+                MountainMissionStructures.buildSummitBeaconBastionDetailed(level, anchor, rot, snapshot);
         MissionSiteSnapshotManager.persist(level, snapshot);
 
         progress.trackedBlockPositions().clear();
@@ -238,16 +270,24 @@ public final class MountainBeaconBastionMissionHandler implements MissionObjecti
     private BeaconSiteData rehydrateBeaconSiteData(
             ServerLevel level,
             BlockPos anchor,
-            ActiveSubRegionProgress progress
+            ActiveSubRegionProgress progress,
+            Rotation rot
     ) {
         int bx = anchor.getX();
         int by = anchor.getY();
         int bz = anchor.getZ();
 
+        Vec3i baseSize = new Vec3i(17, 27, 15);
+        Vec3i rotSize = MissionTemplatePlacer.rotatedSize(baseSize, rot);
+        int halfX = rotSize.getX() / 2;
+        int halfZ = rotSize.getZ() / 2;
+        BlockPos minCorner = new BlockPos(bx - halfX, by, bz - halfZ);
+        BlockPos placeOrigin = MissionTemplatePlacer.computeOriginForMinCorner(minCorner, baseSize, rot);
+
         List<BlockPos> cores = new ArrayList<>();
         Set<BlockPos> mergedBlocks = new LinkedHashSet<>(progress.structureBlockPositions());
-        for (int x = -8; x <= 8; x++) {
-            for (int z = -7; z <= 7; z++) {
+        for (int x = -halfX; x <= halfX; x++) {
+            for (int z = -halfZ; z <= halfZ; z++) {
                 for (int y = 0; y <= 26; y++) {
                     BlockPos p = new BlockPos(bx + x, by + y, bz + z);
                     if (level.hasChunkAt(p)) {
@@ -264,7 +304,7 @@ public final class MountainBeaconBastionMissionHandler implements MissionObjecti
             }
         }
         cores.sort(Comparator.comparingInt(BlockPos::getY));
-        BlockPos mechCenter = new BlockPos(bx + 3, by + 21, bz - 2).immutable();
+        BlockPos mechCenter = MissionTemplatePlacer.transformLocalPos(placeOrigin, 11, 21, 5, rot).immutable();
 
         progress.structureBlockPositions().clear();
         progress.structureBlockPositions().addAll(mergedBlocks);
@@ -279,6 +319,7 @@ public final class MountainBeaconBastionMissionHandler implements MissionObjecti
         progress.setSecondaryCurrentProgress(
                 alreadyDestroyed ? totalCores : Math.max(0, totalCores - cores.size()));
 
+        BlockPos commanderGuardPost = MissionTemplatePlacer.transformLocalPos(placeOrigin, 4, 1, 5, rot).immutable();
         for (UUID uuid : progress.trackedEntityUuids()) {
             if (!(level.getEntity(uuid) instanceof Mob mob) || !mob.isAlive()) {
                 continue;
@@ -288,7 +329,7 @@ public final class MountainBeaconBastionMissionHandler implements MissionObjecti
                     .anyMatch(w -> w.getGoal() instanceof MissionPostGuardGoal);
             if (!hasGoal) {
                 BlockPos guardPost = mob.getType() == ModEntities.PILLAGER_COMMANDER.get()
-                        ? new BlockPos(bx - 4, by + 1, bz - 2)
+                        ? commanderGuardPost
                         : mob.blockPosition();
                 mob.goalSelector.addGoal(1, new MissionPostGuardGoal(mob, guardPost, 18.0D, 1.05D));
             }
@@ -356,7 +397,8 @@ public final class MountainBeaconBastionMissionHandler implements MissionObjecti
     ) {
         BeaconSiteData data = beaconSiteMap.get(progress.missionInstanceId());
         if (data == null && progress.missionSiteAnchor() != null) {
-            data = rehydrateBeaconSiteData(level, progress.missionSiteAnchor(), progress);
+            Rotation rot = loadRotation(progress, computeSiteSeed(level, regionX, regionZ, subX, subZ));
+            data = rehydrateBeaconSiteData(level, progress.missionSiteAnchor(), progress, rot);
             beaconSiteMap.put(progress.missionInstanceId(), data);
         }
 
@@ -492,7 +534,8 @@ public final class MountainBeaconBastionMissionHandler implements MissionObjecti
         if (progress.trackedBlockPositions().contains(pos) || state.is(Blocks.REDSTONE_BLOCK)) {
             BeaconSiteData bData = beaconSiteMap.get(progress.missionInstanceId());
             if (bData == null && progress.missionSiteAnchor() != null) {
-                bData = rehydrateBeaconSiteData(level, progress.missionSiteAnchor(), progress);
+                Rotation rot = loadRotation(progress, computeSiteSeed(level, regionX, regionZ, subX, subZ));
+                bData = rehydrateBeaconSiteData(level, progress.missionSiteAnchor(), progress, rot);
                 beaconSiteMap.put(progress.missionInstanceId(), bData);
             }
             if (progress.trackedBlockPositions().contains(pos)

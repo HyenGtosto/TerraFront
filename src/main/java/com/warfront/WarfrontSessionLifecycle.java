@@ -1,6 +1,7 @@
 package com.warfront;
 
 import com.warfront.ai.AIAttackManager;
+import com.warfront.ai.GarrisonAlertManager;
 import com.warfront.ai.MeleeEngagementManager;
 import com.warfront.ai.WallBreakerDistressManager;
 import com.warfront.entity.AlliedFactionHelper;
@@ -62,6 +63,7 @@ public final class WarfrontSessionLifecycle {
         RegionTriggerEvents.clearAll();
         FieldBattleManager.clearAll();
         QuickRespawnManager.clearSessionState();
+        GarrisonAlertManager.clearSessionState();
         WallBreakerDistressManager.clearSessionState();
     }
 

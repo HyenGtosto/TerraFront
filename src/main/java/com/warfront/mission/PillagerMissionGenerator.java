@@ -26,6 +26,9 @@ import java.util.Random;
  */
 public final class PillagerMissionGenerator implements FactionMissionGenerator {
 
+    /** Testing toggle: forces River subregions to roll Hard only (Dam Destruction & Shipyard). Flip to false to restore Easy River missions. */
+    private static final boolean DEBUG_FORCE_RIVER_HARD_ONLY = false;
+
     private static final List<MissionDefinition> EASY_DEFINITIONS = new ArrayList<>();
     private static final List<MissionDefinition> HARD_DEFINITIONS = new ArrayList<>();
     private static final List<MissionDefinition> DEFENSE_DEFINITIONS = new ArrayList<>();
@@ -91,7 +94,7 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
                 Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 3, 3, 0.03f, List.of("WARRIOR"),
                 "mission.warfront.forest_logging_depot.name", "mission.warfront.forest_logging_depot.desc"));
         EASY_DEFINITIONS.add(new MissionDefinition("pillager_forest_hunting_stash", MissionType.FOREST_HUNTING_STASH, ObjectiveType.DESTROY_OBJECTIVES,
-                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 2, 2, 0.02f, List.of("MARKSMAN", "WARRIOR"),
+                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 12, 12, 0.02f, List.of("MARKSMAN", "WARRIOR"),
                 "mission.warfront.forest_hunting_stash.name", "mission.warfront.forest_hunting_stash.desc"));
 
         EASY_DEFINITIONS.add(new MissionDefinition("pillager_wetland_scout_ambush", MissionType.WETLAND_SCOUT_AMBUSH, ObjectiveType.ELIMINATE_TARGETS,
@@ -136,11 +139,11 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
                 "mission.warfront.tundra_sniper_hunt.name", "mission.warfront.tundra_sniper_hunt.desc"));
 
         // Riverlands Easy Missions
-        EASY_DEFINITIONS.add(new MissionDefinition("pillager_river_fishing_vessel", MissionType.RIVER_FISHING_VESSEL, ObjectiveType.MULTI_OBJECTIVE,
-                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 6, 6, 0.0f, List.of("WARRIOR", "MARKSMAN"),
+        EASY_DEFINITIONS.add(new MissionDefinition("pillager_river_fishing_vessel", MissionType.RIVER_FISHING_VESSEL, ObjectiveType.ELIMINATE_TARGETS,
+                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 5, 11, 0.0f, List.of("WARRIOR", "MARKSMAN"),
                 "mission.warfront.river_fishing_vessel.name", "mission.warfront.river_fishing_vessel.desc"));
         EASY_DEFINITIONS.add(new MissionDefinition("pillager_river_cargo_barge", MissionType.RIVER_CARGO_BARGE, ObjectiveType.MULTI_OBJECTIVE,
-                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 9, 9, 0.0f, List.of("WARRIOR", "MARKSMAN"),
+                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 13, 13, 0.0f, List.of("WARRIOR", "MARKSMAN", "SCOUT", "COMMANDER"),
                 "mission.warfront.river_cargo_barge.name", "mission.warfront.river_cargo_barge.desc"));
 
         // ==========================================
@@ -282,10 +285,10 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
                 "mission.warfront.tundra_snow_minefield.name", "mission.warfront.tundra_snow_minefield.desc"));
 
         // Riverlands Hard Missions
-        HARD_DEFINITIONS.add(new MissionDefinition("pillager_river_prison_barge", MissionType.RIVER_PRISON_BARGE, ObjectiveType.MULTI_OBJECTIVE,
-                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 15, 15, 0.02f,
-                List.of("COMMANDER", "ARMORED_ELITE", "CANNONEER", "MARKSMAN", "WARRIOR"),
-                "mission.warfront.river_prison_barge.name", "mission.warfront.river_prison_barge.desc"));
+        HARD_DEFINITIONS.add(new MissionDefinition("pillager_river_dam_destruction", MissionType.RIVER_DAM_DESTRUCTION, ObjectiveType.MULTI_OBJECTIVE,
+                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 10, 14, 0.02f,
+                List.of("COMMANDER", "IRONCLAD", "ARMORED_ELITE", "MARKSMAN", "WARRIOR"),
+                "mission.warfront.river_dam_destruction.name", "mission.warfront.river_dam_destruction.desc"));
         HARD_DEFINITIONS.add(new MissionDefinition("pillager_river_shipyard", MissionType.RIVER_SHIPYARD, ObjectiveType.MULTI_OBJECTIVE,
                 Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 13, 13, 0.02f,
                 List.of("COMMANDER", "ARMORED_ELITE", "CANNONEER", "MARKSMAN", "WARRIOR"),
@@ -778,10 +781,11 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
 
             com.warfront.region.terrain.TerrainClassifier.SubRegionMissionProfile subProfile = resolveSubProfile(subProfiles, subTerrains, i);
             boolean isRiverSub = subProfile != null && subProfile.primary() == com.warfront.region.terrain.TerrainType.RIVER;
-            boolean isHardTier = WeightedMissionSelector.rollHardTier(clampedRes, subSeed);
+            boolean isHardTier = (DEBUG_FORCE_RIVER_HARD_ONLY && isRiverSub)
+                    || WeightedMissionSelector.rollHardTier(clampedRes, subSeed);
             List<MissionDefinition> candidatePool = isHardTier ? HARD_DEFINITIONS : EASY_DEFINITIONS;
             MissionDefinition fallbackDef = isHardTier
-                    ? (isRiverSub ? HARD_DEFINITIONS.stream().filter(d -> d.type() == MissionType.RIVER_PRISON_BARGE).findFirst().orElse(FALLBACK_HARD_DEF) : FALLBACK_HARD_DEF)
+                    ? (isRiverSub ? HARD_DEFINITIONS.stream().filter(d -> d.type() == MissionType.RIVER_DAM_DESTRUCTION).findFirst().orElse(FALLBACK_HARD_DEF) : FALLBACK_HARD_DEF)
                     : (isRiverSub ? EASY_DEFINITIONS.stream().filter(d -> d.type() == MissionType.RIVER_FISHING_VESSEL).findFirst().orElse(FALLBACK_EASY_DEF) : FALLBACK_EASY_DEF);
             int subElevation = (subElevations != null && i < subElevations.length) ? subElevations[i] : 68;
 

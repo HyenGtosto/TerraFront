@@ -8,11 +8,13 @@ import com.warfront.entity.PillagerCommanderEntity;
 import com.warfront.mission.ActiveCampaignMissionManager;
 import com.warfront.mission.ActiveSubRegionProgress;
 import com.warfront.mission.MissionObjectiveHandler;
+import com.warfront.mission.WeightedMissionSelector;
 import com.warfront.mission.biome.BiomeMissionSiteHelper;
 import com.warfront.mission.site.HardMissionStructures;
 import com.warfront.mission.site.MissionSiteAnchorResolver;
 import com.warfront.mission.site.MissionSiteSnapshot;
 import com.warfront.mission.site.MissionSiteSnapshotManager;
+import com.warfront.mission.site.MissionTemplatePlacer;
 import com.warfront.region.Faction;
 import com.warfront.region.RegionData;
 import com.warfront.spawn.EnemyEntityResolver;
@@ -21,6 +23,8 @@ import com.warfront.spawn.PillagerEnemyRole;
 import com.warfront.spawn.SquadUpgradeTracker;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.Vec3i;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -31,6 +35,7 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MobSpawnType;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
@@ -100,6 +105,27 @@ public final class OfficerHuntMissionHandler implements MissionObjectiveHandler 
         huntDataMap.clear();
     }
 
+    private static long computeSiteSeed(ServerLevel level, int rx, int rz, int sx, int sz) {
+        RegionData regions = RegionData.get(level);
+        long missionSeed = (regions != null) ? regions.calculateMissionSeed(rx, rz) : level.getSeed();
+        return WeightedMissionSelector.mix64(missionSeed ^ ((long) sx * 104729L) ^ ((long) sz * 224737L));
+    }
+
+    private static void saveRotation(ActiveSubRegionProgress progress, Rotation rot) {
+        CompoundTag tag = (progress.siteLayoutData() != null) ? progress.siteLayoutData().copy() : new CompoundTag();
+        tag.putInt("rot", rot.ordinal());
+        progress.setSiteLayoutData(tag);
+    }
+
+    private static Rotation loadRotation(ActiveSubRegionProgress progress, long fallbackSeed) {
+        CompoundTag tag = progress.siteLayoutData();
+        if (tag != null && tag.contains("rot")) {
+            Rotation[] values = Rotation.values();
+            return values[Math.floorMod(tag.getInt("rot"), values.length)];
+        }
+        return MissionTemplatePlacer.pickSeededRotation(fallbackSeed);
+    }
+
     @Override
     public void onPlayerInSubregion(
             ServerLevel level,
@@ -117,34 +143,36 @@ public final class OfficerHuntMissionHandler implements MissionObjectiveHandler 
 
         // 1. Initial Site Construction, Retry Repair, or Server-Restart Rehydration
         if (data == null) {
+            long siteSeed = computeSiteSeed(level, regionX, regionZ, subX, subZ);
             if (!progress.temporaryStructuresBuilt()) {
-                RegionData regions = RegionData.get(level);
-                long missionSeed = (regions != null) ? regions.calculateMissionSeed(regionX, regionZ) : level.getSeed();
+                Rotation rot = MissionTemplatePlacer.pickSeededRotation(siteSeed);
+                Vec3i rotSize = MissionTemplatePlacer.rotatedSize(new Vec3i(27, 12, 31), rot);
                 BlockPos anchor = MissionSiteAnchorResolver.resolveDryLandAnchor(
-                        level, regionX, regionZ, subX, subZ, missionSeed, 27, 31);
+                        level, regionX, regionZ, subX, subZ, siteSeed, rotSize.getX(), rotSize.getZ());
                 if (anchor == null) {
                     return;
                 }
-                buildAndPopulateCamp(level, regionX, regionZ, subX, subZ, progress, anchor, false, player);
+                buildAndPopulateCamp(level, regionX, regionZ, subX, subZ, progress, anchor, rot, false, player);
                 return;
             }
 
+            Rotation rot = loadRotation(progress, siteSeed);
             BlockPos anc = progress.missionSiteAnchor();
             if (anc == null) {
-                RegionData regions = RegionData.get(level);
-                long missionSeed = (regions != null) ? regions.calculateMissionSeed(regionX, regionZ) : level.getSeed();
+                Vec3i rotSize = MissionTemplatePlacer.rotatedSize(new Vec3i(27, 12, 31), rot);
                 anc = MissionSiteAnchorResolver.resolveDryLandAnchor(
-                        level, regionX, regionZ, subX, subZ, missionSeed, 27, 31);
+                        level, regionX, regionZ, subX, subZ, siteSeed, rotSize.getX(), rotSize.getZ());
                 if (anc == null) {
                     return;
                 }
                 progress.setMissionSiteAnchor(anc);
             }
+            saveRotation(progress, rot);
 
             if (progress.phaseIndex() == 0) {
-                buildAndPopulateCamp(level, regionX, regionZ, subX, subZ, progress, anc, true, player);
+                buildAndPopulateCamp(level, regionX, regionZ, subX, subZ, progress, anc, rot, true, player);
             } else {
-                data = rehydrateOfficerHuntData(level, anc, progress);
+                data = rehydrateOfficerHuntData(level, anc, progress, rot);
                 huntDataMap.put(instanceId, data);
             }
             return;
@@ -208,6 +236,7 @@ public final class OfficerHuntMissionHandler implements MissionObjectiveHandler 
             int subX, int subZ,
             ActiveSubRegionProgress progress,
             BlockPos anchor,
+            Rotation rot,
             boolean isRetryRepair,
             ServerPlayer player
     ) {
@@ -217,9 +246,10 @@ public final class OfficerHuntMissionHandler implements MissionObjectiveHandler 
         }
 
         progress.setMissionSiteAnchor(anchor);
+        saveRotation(progress, rot);
         MissionSiteSnapshot snapshot = MissionSiteSnapshotManager.getOrCreate(
                 level, instanceId, regionX, regionZ, subX, subZ);
-        HardMissionStructures.OfficerCampResult result = HardMissionStructures.buildOfficerCamp(level, anchor, snapshot);
+        HardMissionStructures.OfficerCampResult result = HardMissionStructures.buildOfficerCamp(level, anchor, rot, snapshot);
         MissionSiteSnapshotManager.persist(level, snapshot);
 
         if (result.warDeskPos() != null) {
@@ -261,18 +291,26 @@ public final class OfficerHuntMissionHandler implements MissionObjectiveHandler 
     private OfficerHuntData rehydrateOfficerHuntData(
             ServerLevel level,
             BlockPos anchor,
-            ActiveSubRegionProgress progress
+            ActiveSubRegionProgress progress,
+            Rotation rot
     ) {
         int bx = anchor.getX();
         int groundY = anchor.getY() - 1;
         int bz = anchor.getZ();
 
+        Vec3i baseSize = new Vec3i(27, 12, 31);
+        Vec3i rotSize = MissionTemplatePlacer.rotatedSize(baseSize, rot);
+        int halfX = rotSize.getX() / 2;
+        int halfZ = rotSize.getZ() / 2;
+        BlockPos minCorner = new BlockPos(bx - halfX, groundY, bz - halfZ);
+        BlockPos placeOrigin = MissionTemplatePlacer.computeOriginForMinCorner(minCorner, baseSize, rot);
+
         List<BlockPos> warDeskPositions = new ArrayList<>();
         List<BlockPos> chestPositions = new ArrayList<>();
         Set<BlockPos> mergedBlocks = new LinkedHashSet<>(progress.structureBlockPositions());
 
-        for (int dx = -14; dx <= 14; dx++) {
-            for (int dz = -16; dz <= 16; dz++) {
+        for (int dx = -(halfX + 1); dx <= halfX + 1; dx++) {
+            for (int dz = -(halfZ + 1); dz <= halfZ + 1; dz++) {
                 for (int dy = -2; dy <= 12; dy++) {
                     BlockPos p = new BlockPos(bx + dx, groundY + dy, bz + dz);
                     if (!level.hasChunkAt(p)) continue;
@@ -297,7 +335,7 @@ public final class OfficerHuntMissionHandler implements MissionObjectiveHandler 
         }
 
         BlockPos warDeskMid = warDeskPositions.isEmpty()
-                ? anchor.offset(0, 0, 9)
+                ? MissionTemplatePlacer.transformLocalPos(placeOrigin, 13, 1, 24, rot)
                 : new BlockPos(
                         warDeskPositions.stream().mapToInt(BlockPos::getX).sum() / warDeskPositions.size(),
                         warDeskPositions.stream().mapToInt(BlockPos::getY).sum() / warDeskPositions.size(),
@@ -368,7 +406,8 @@ public final class OfficerHuntMissionHandler implements MissionObjectiveHandler 
             if (progress.missionSiteAnchor() == null) {
                 return false;
             }
-            data = rehydrateOfficerHuntData(level, progress.missionSiteAnchor(), progress);
+            Rotation rot = loadRotation(progress, computeSiteSeed(level, regionX, regionZ, subX, subZ));
+            data = rehydrateOfficerHuntData(level, progress.missionSiteAnchor(), progress, rot);
             huntDataMap.put(progress.missionInstanceId(), data);
         }
 
@@ -535,8 +574,10 @@ public final class OfficerHuntMissionHandler implements MissionObjectiveHandler 
                 setupMob(responder, instanceId, rx, rz, sx, sz, progress);
                 BiomeMissionSiteHelper.stripWanderGoals(responder);
                 responder.setPersistenceRequired();
+                responder.addTag("warfront_assault_wave");
                 responder.getPersistentData().putBoolean("preventActiveDespawn", true);
                 responder.getPersistentData().putBoolean("isOfficerResponse", true);
+                responder.getPersistentData().putBoolean("warfront_assault_wave", true);
                 responder.goalSelector.addGoal(1, new MissionPostGuardGoal(responder, anchor, 20.0D, 1.15D));
                 if (nearestPlayer != null && !nearestPlayer.isCreative() && !nearestPlayer.isSpectator()) {
                     responder.setTarget(nearestPlayer);

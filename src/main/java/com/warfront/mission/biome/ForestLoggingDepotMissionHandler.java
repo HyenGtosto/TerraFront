@@ -9,10 +9,13 @@ import com.warfront.mission.site.ForestMissionStructures;
 import com.warfront.mission.site.MissionSiteAnchorResolver;
 import com.warfront.mission.site.MissionSiteSnapshot;
 import com.warfront.mission.site.MissionSiteSnapshotManager;
+import com.warfront.mission.site.MissionTemplatePlacer;
 import com.warfront.region.Faction;
 import com.warfront.region.RegionData;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Vec3i;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -21,6 +24,7 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 
@@ -91,28 +95,31 @@ public final class ForestLoggingDepotMissionHandler implements MissionObjectiveH
         LoggingDepotSiteData data = loggingDepotSiteMap.get(instanceId);
 
         if (data == null) {
+            long siteSeed = level.getSeed() ^ ((long) regionX * 187236128L) ^ ((long) regionZ * 492817231L) ^ ((long) subX * 8191L) ^ (subZ * 381721L);
             if (!progress.temporaryStructuresBuilt()) {
-                long siteSeed = level.getSeed() ^ ((long) regionX * 187236128L) ^ ((long) regionZ * 492817231L) ^ ((long) subX * 8191L) ^ (subZ * 381721L);
-                BlockPos anchor = MissionSiteAnchorResolver.resolveDryLandAnchor(level, regionX, regionZ, subX, subZ, siteSeed, 21, 18,
+                Rotation rot = MissionTemplatePlacer.pickSeededRotation(siteSeed);
+                Vec3i rotSize = MissionTemplatePlacer.rotatedSize(new Vec3i(21, 10, 18), rot);
+                BlockPos anchor = MissionSiteAnchorResolver.resolveDryLandAnchor(level, regionX, regionZ, subX, subZ, siteSeed, rotSize.getX(), rotSize.getZ(),
                         com.warfront.spawn.TerrainSpawnDoctrine.getPreferredTerrainsForMission(progress.missionType()));
                 if (anchor == null) return;
-                buildAndPopulateLoggingDepot(level, regionX, regionZ, subX, subZ, progress, anchor, false, player);
+                buildAndPopulateLoggingDepot(level, regionX, regionZ, subX, subZ, progress, anchor, rot, false, player);
                 return;
             }
 
             BlockPos anchor = progress.missionSiteAnchor();
+            Rotation rot = readRotation(progress.siteLayoutData());
             if (anchor == null) {
-                long siteSeed = level.getSeed() ^ ((long) regionX * 187236128L) ^ ((long) regionZ * 492817231L) ^ ((long) subX * 8191L) ^ (subZ * 381721L);
-                anchor = MissionSiteAnchorResolver.resolveDryLandAnchor(level, regionX, regionZ, subX, subZ, siteSeed, 21, 18,
+                Vec3i rotSize = MissionTemplatePlacer.rotatedSize(new Vec3i(21, 10, 18), rot);
+                anchor = MissionSiteAnchorResolver.resolveDryLandAnchor(level, regionX, regionZ, subX, subZ, siteSeed, rotSize.getX(), rotSize.getZ(),
                         com.warfront.spawn.TerrainSpawnDoctrine.getPreferredTerrainsForMission(progress.missionType()));
                 if (anchor == null) return;
                 progress.setMissionSiteAnchor(anchor);
             }
 
             if (progress.phaseIndex() == 0) {
-                buildAndPopulateLoggingDepot(level, regionX, regionZ, subX, subZ, progress, anchor, true, player);
+                buildAndPopulateLoggingDepot(level, regionX, regionZ, subX, subZ, progress, anchor, rot, true, player);
             } else {
-                data = rehydrateLoggingDepotSiteData(level, anchor, progress);
+                data = rehydrateLoggingDepotSiteData(level, anchor, rot, progress);
                 loggingDepotSiteMap.put(instanceId, data);
             }
             return;
@@ -143,21 +150,42 @@ public final class ForestLoggingDepotMissionHandler implements MissionObjectiveH
         }
     }
 
+    private static void saveRotation(ActiveSubRegionProgress progress, Rotation rot) {
+        CompoundTag tag = (progress.siteLayoutData() != null) ? progress.siteLayoutData().copy() : new CompoundTag();
+        tag.putInt("rot", rot.ordinal());
+        progress.setSiteLayoutData(tag);
+    }
+
+    private static Rotation readRotation(CompoundTag layout) {
+        if (layout != null && layout.contains("rot")) {
+            Rotation[] rots = Rotation.values();
+            return rots[Math.floorMod(layout.getInt("rot"), rots.length)];
+        }
+        return Rotation.NONE;
+    }
+
     private void buildAndPopulateLoggingDepot(
             ServerLevel level,
             int regionX, int regionZ,
             int subX, int subZ,
             ActiveSubRegionProgress progress,
             BlockPos anchor,
+            Rotation rotation,
             boolean isRetryRepair,
             ServerPlayer player
     ) {
         UUID instanceId = progress.missionInstanceId();
+        if (isRetryRepair) {
+            ActiveCampaignMissionManager.disperseTrackedEntitiesOnCleanup(level, progress);
+        }
         progress.setMissionSiteAnchor(anchor);
+        saveRotation(progress, rotation);
 
-        MissionSiteSnapshot snapshot = MissionSiteSnapshotManager.getOrCreate(instanceId, regionX, regionZ, subX, subZ);
+        MissionSiteSnapshot snapshot = MissionSiteSnapshotManager.getOrCreate(
+                level, instanceId, regionX, regionZ, subX, subZ);
         ForestMissionStructures.ForestLoggingDepotResult res =
-                ForestMissionStructures.buildForestLoggingDepotDetailed(level, anchor, snapshot);
+                ForestMissionStructures.buildForestLoggingDepotDetailed(level, anchor, rotation, snapshot);
+        MissionSiteSnapshotManager.persist(level, snapshot);
 
         int machineryCount = Math.max(1, res.woodProcessingPositions().size());
         progress.trackedBlockPositions().clear();
@@ -203,21 +231,24 @@ public final class ForestLoggingDepotMissionHandler implements MissionObjectiveH
     private LoggingDepotSiteData rehydrateLoggingDepotSiteData(
             ServerLevel level,
             BlockPos anchor,
+            Rotation rotation,
             ActiveSubRegionProgress progress
     ) {
         int bx = anchor.getX();
         int by = anchor.getY() - 1;
         int bz = anchor.getZ();
 
+        Vec3i rotSize = MissionTemplatePlacer.rotatedSize(new Vec3i(21, 10, 18), rotation);
+        BlockPos minCorner = new BlockPos(bx - (rotSize.getX() / 2), by, bz - (rotSize.getZ() / 2));
+
         List<BlockPos> remainingMachinery = new ArrayList<>();
         List<BlockPos> chestPositions = new ArrayList<>();
         Set<BlockPos> mergedBlocks = new LinkedHashSet<>(progress.structureBlockPositions());
 
-        // Dynamically scan the 21x10x18 depot volume placed at origin = (bx - 10, by, bz - 9)
-        for (int x = -10; x <= 10; x++) {
-            for (int z = -9; z <= 8; z++) {
-                for (int y = 0; y <= 9; y++) {
-                    BlockPos p = new BlockPos(bx + x, by + y, bz + z);
+        for (int dx = 0; dx < rotSize.getX(); dx++) {
+            for (int dz = 0; dz < rotSize.getZ(); dz++) {
+                for (int dy = 0; dy < rotSize.getY(); dy++) {
+                    BlockPos p = minCorner.offset(dx, dy, dz);
                     if (level.hasChunkAt(p)) {
                         BlockState bs = level.getBlockState(p);
                         if (!bs.isAir()) {

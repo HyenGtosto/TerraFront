@@ -1,6 +1,6 @@
 package com.warfront.mission.biome;
 
-import com.warfront.block.WarfrontBlocks;
+import com.warfront.Warfront;
 import com.warfront.mission.ActiveCampaignMissionManager;
 import com.warfront.mission.ActiveSubRegionProgress;
 import com.warfront.mission.site.MissionSiteSnapshot;
@@ -38,9 +38,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Objective handler for RIVER_FISHING_VESSEL (River Easy #2 & compact fallback).
- * Dual concurrent objectives:
- * 1) Eliminate all 6 fishing vessel Pillager crew.
- * 2) Destroy all 3 designated supply crates (AMMO_RACK).
+ * Single objective: eliminate the entire Pillager fishing vessel and escort boat garrison.
  */
 public final class RiverFishingVesselMissionHandler extends AbstractRiverMissionHandler {
 
@@ -82,9 +80,9 @@ public final class RiverFishingVesselMissionHandler extends AbstractRiverMission
             if (!SubregionWaterMap.areAllSubregionChunksLoaded(level, rx, rz, sx, sz)) return;
             SubregionWaterMap map = SubregionWaterMap.capture(level, rx, rz, sx, sz);
             Optional<BargePlacement> opt = WaterSiteAnchorResolver.resolveBargePlacement(
-                    map, seed, HullFootprintSpec.fishingVessel(), 5, 3, 1);
+                    map, seed, HullFootprintSpec.fishingVessel(), 8, 5, 2, 3, 10);
             if (opt.isEmpty()) {
-                handlePlacementFailureFallback(level, map, rx, rz, sx, sz, progress, player, seed);
+                Warfront.LOGGER.warn("[Warfront] River fishing vessel could not fit at ({},{}) Sub ({},{}).", rx, rz, sx, sz);
                 return;
             }
             buildWithPlacement(level, rx, rz, sx, sz, progress, opt.get(), false, player);
@@ -116,18 +114,6 @@ public final class RiverFishingVesselMissionHandler extends AbstractRiverMission
         int beforeKills = progress.currentProgress();
         syncGarrisonKills(level, progress);
         if (progress.currentProgress() != beforeKills) changed = true;
-
-        List<BlockPos> broken = new ArrayList<>();
-        for (BlockPos pos : progress.trackedBlockPositions()) {
-            if (level.hasChunkAt(pos) && !level.getBlockState(pos).is(WarfrontBlocks.AMMO_RACK.get())) {
-                broken.add(pos);
-            }
-        }
-        if (!broken.isEmpty()) {
-            progress.trackedBlockPositions().removeAll(broken);
-            progress.addSecondaryProgress(broken.size());
-            changed = true;
-        }
 
         if (changed) {
             RegionData regions = RegionData.get(level);
@@ -178,7 +164,6 @@ public final class RiverFishingVesselMissionHandler extends AbstractRiverMission
 
         progress.setMissionSiteAnchor(res.anchor());
         progress.trackedBlockPositions().clear();
-        progress.trackedBlockPositions().addAll(res.targetCrates());
         progress.structureBlockPositions().clear();
         progress.structureBlockPositions().addAll(res.allStructureBlocks());
         progress.setTemporaryStructuresBuilt(true);
@@ -190,8 +175,7 @@ public final class RiverFishingVesselMissionHandler extends AbstractRiverMission
         layoutTag.putInt("barge_min_x", placement.minCorner().getX());
         layoutTag.putInt("barge_min_y", placement.minCorner().getY());
         layoutTag.putInt("barge_min_z", placement.minCorner().getZ());
-        layoutTag.putBoolean("aux_port", placement.portAuxFree());
-        layoutTag.putBoolean("aux_star", placement.starboardAuxFree());
+        writeAuxOffsets(layoutTag, placement.auxOffsets());
         layoutTag.putBoolean("compact_skiff", compactSkiff);
         progress.setSiteLayoutData(layoutTag);
 
@@ -199,7 +183,7 @@ public final class RiverFishingVesselMissionHandler extends AbstractRiverMission
         spawnRiverGarrison(level, id, rx, rz, sx, sz, progress, res.garrisonSpawns(), res.walkableBoxes());
         progress.setTargetProgress(Math.max(1, progress.trackedEntityUuids().size()));
         progress.setCurrentProgress(0);
-        progress.setSecondaryTargetProgress(Math.max(1, res.targetCrates().size()));
+        progress.setSecondaryTargetProgress(0);
         progress.setSecondaryCurrentProgress(0);
 
         siteMap.put(id, new SiteData(res.chestPositions(), res.walkableBoxes()));
@@ -212,17 +196,34 @@ public final class RiverFishingVesselMissionHandler extends AbstractRiverMission
         return true;
     }
 
+    static void writeAuxOffsets(CompoundTag tag, List<int[]> auxOffsets) {
+        int n = (auxOffsets == null) ? 0 : auxOffsets.size();
+        int[] dxs = new int[n];
+        int[] dzs = new int[n];
+        for (int i = 0; i < n; i++) {
+            dxs[i] = auxOffsets.get(i)[0];
+            dzs[i] = auxOffsets.get(i)[1];
+        }
+        tag.putIntArray("aux_dx", dxs);
+        tag.putIntArray("aux_dz", dzs);
+    }
+
     static BargePlacement readSavedBargePlacement(CompoundTag tag) {
         BlockPos corner = new BlockPos(tag.getInt("barge_min_x"), tag.getInt("barge_min_y"), tag.getInt("barge_min_z"));
         Rotation rot = Rotation.values()[Math.floorMod(tag.getInt("rotation"), 4)];
-        return new BargePlacement(corner, rot, tag.getInt("water_restore_y"), 1, 0,
-                tag.getBoolean("aux_port"), tag.getBoolean("aux_star"));
+        int[] dxs = tag.getIntArray("aux_dx");
+        int[] dzs = tag.getIntArray("aux_dz");
+        int count = Math.min(dxs.length, dzs.length);
+        List<int[]> aux = new ArrayList<>(count);
+        for (int i = 0; i < count; i++) {
+            aux.add(new int[] { dxs[i], dzs[i] });
+        }
+        return new BargePlacement(corner, rot, tag.getInt("water_restore_y"), 1, 0, aux);
     }
 
     private boolean checkCompletion(ServerLevel level, int rx, int rz, int sx, int sz, ActiveSubRegionProgress progress) {
         boolean garrisonDone = progress.currentProgress() >= progress.targetProgress() || progress.trackedEntityUuids().isEmpty();
-        boolean cratesDone = progress.secondaryCurrentProgress() >= progress.secondaryTargetProgress() || progress.trackedBlockPositions().isEmpty();
-        if (!garrisonDone || !cratesDone) return false;
+        if (!garrisonDone) return false;
 
         SiteData data = siteMap.get(progress.missionInstanceId());
         if (data != null) data.victorious = true;
@@ -254,18 +255,6 @@ public final class RiverFishingVesselMissionHandler extends AbstractRiverMission
             ServerLevel level, int rx, int rz, int sx, int sz,
             ActiveSubRegionProgress progress, BlockPos pos, BlockState state, ServerPlayer player
     ) {
-        if (progress == null || progress.isCompleted()) return false;
-        if (progress.trackedBlockPositions().remove(pos)) {
-            progress.incrementSecondaryProgress();
-            level.playSound(null, pos, SoundEvents.WOOD_BREAK, SoundSource.BLOCKS, 1.0F, 0.9F);
-            level.sendParticles(ParticleTypes.SMOKE, pos.getX() + 0.5D, pos.getY() + 0.5D, pos.getZ() + 0.5D, 6, 0.2D, 0.2D, 0.2D, 0.03D);
-            RegionData regions = RegionData.get(level);
-            if (regions != null) regions.setDirty();
-            if (!checkCompletion(level, rx, rz, sx, sz, progress)) {
-                ActiveCampaignMissionManager.broadcastHudUpdate(level, rx, rz, sx, sz, progress);
-            }
-            return true;
-        }
         return false;
     }
 

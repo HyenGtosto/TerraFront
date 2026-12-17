@@ -117,7 +117,12 @@ public class PillagerMarksmanEntity extends AbstractWarfrontPillager implements 
         this.goalSelector.addGoal(0, new FloatGoal(this));
         this.goalSelector.addGoal(2, new MarksmanAttackGoal(this, 1.0D, 24.0F));
         this.goalSelector.addGoal(3, new Raider.HoldGroundAttackGoal(this, 10.0F));
-        this.goalSelector.addGoal(8, new WaterAvoidingRandomStrollGoal(this, 1.0D));
+        this.goalSelector.addGoal(8, new WaterAvoidingRandomStrollGoal(this, 1.0D) {
+            @Override
+            public boolean canUse() {
+                return !PillagerMarksmanEntity.this.isPassenger() && super.canUse();
+            }
+        });
         this.goalSelector.addGoal(9, new LookAtPlayerGoal(this, Player.class, 8.0F));
         this.goalSelector.addGoal(10, new RandomLookAroundGoal(this));
 
@@ -238,12 +243,12 @@ public class PillagerMarksmanEntity extends AbstractWarfrontPillager implements 
 
     private PlayState movementPredicate(AnimationState<PillagerMarksmanEntity> state) {
         byte combatState = getCombatState();
-        boolean isMoving = state.isMoving()
+        boolean isMoving = !this.isPassenger() && (state.isMoving()
                 || this.walkAnimation.isMoving()
                 || this.walkAnimation.speed() > 0.001F
                 || state.getLimbSwingAmount() > 0.001F
                 || (this.getDeltaMovement().horizontalDistanceSqr() > 0.00005D)
-                || (this.getX() != this.xo || this.getZ() != this.zo);
+                || (this.getX() != this.xo || this.getZ() != this.zo));
         if (isMoving) {
             if (this.isSprinting() || (this.isAggressive() && combatState == STATE_IDLE) || (this.getTarget() != null && this.getTarget().isAlive() && combatState == STATE_IDLE)) {
                 return state.setAndContinue(RUN);
@@ -355,13 +360,14 @@ public class PillagerMarksmanEntity extends AbstractWarfrontPillager implements 
 
             boolean inRange = distSq <= (double) (this.attackRadius * this.attackRadius);
             boolean isGarrison = this.mob.getPersistentData().getBoolean("warfront_garrison");
+            boolean isPassenger = this.mob.isPassenger();
 
             if (this.currentPhase == STATE_AIMING && (!inRange || !canSee)) {
                 // Close distance until inside shooting range and line of sight before locking aim stance
                 this.attackPhaseTicks = 0;
                 this.mob.setCombatState(STATE_IDLE);
                 this.mob.getLookControl().setLookAt(target, 30.0F, 30.0F);
-                if (!isGarrison) {
+                if (!isGarrison && !isPassenger) {
                     this.mob.getNavigation().moveTo(target, this.speedModifier);
                 } else {
                     this.mob.getNavigation().stop();
@@ -382,7 +388,11 @@ public class PillagerMarksmanEntity extends AbstractWarfrontPillager implements 
             } else {
                 // During reloading or idle: allow tactical spacing and retreat away from player
                 this.mob.getLookControl().setLookAt(target, 30.0F, 30.0F);
-                applyFiringSquadSpacing(target, distSq, canSee);
+                if (isPassenger) {
+                    this.mob.getNavigation().stop();
+                } else {
+                    applyFiringSquadSpacing(target, distSq, canSee);
+                }
             }
 
             this.attackPhaseTicks++;

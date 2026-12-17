@@ -2,6 +2,7 @@ package com.warfront.mission.site;
 
 import com.warfront.Warfront;
 import com.warfront.block.WarfrontBlocks;
+import com.warfront.mission.WeightedMissionSelector;
 import com.warfront.mission.site.MissionTemplatePlacer.GenericStructureResult;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -24,6 +25,7 @@ import net.minecraft.world.level.block.Mirror;
 import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 import net.minecraft.world.level.storage.loot.LootTable;
@@ -72,56 +74,73 @@ public final class ForestMissionStructures {
      */
     public static ForestLoggingDepotResult buildForestLoggingDepotDetailed(
             ServerLevel level, BlockPos anchor, MissionSiteSnapshot snapshot) {
+        return buildForestLoggingDepotDetailed(level, anchor, Rotation.NONE, snapshot);
+    }
+
+    public static ForestLoggingDepotResult buildForestLoggingDepotDetailed(
+            ServerLevel level, BlockPos anchor, Rotation rotation, MissionSiteSnapshot snapshot) {
 
         Set<BlockPos> allPlaced = new LinkedHashSet<>();
         List<BlockPos> woodProcessingPositions = new ArrayList<>();
         List<BlockPos> chestPositions = new ArrayList<>();
 
-        int bx = anchor.getX();
-        int by = anchor.getY() - 1;
-        int bz = anchor.getZ();
-
-        BlockState air = Blocks.AIR.defaultBlockState();
-        BlockState cobble = Blocks.COBBLESTONE.defaultBlockState();
-        BlockState stoneBricks = Blocks.STONE_BRICKS.defaultBlockState();
-
-        // 1. Active Surrounding Forestry Clearing (trees, canopy, mushrooms, brush)
-        for (int x = -15; x <= 15; x++) {
-            for (int z = -14; z <= 14; z++) {
-                boolean insideCorePad = (x >= -10 && x <= 10 && z >= -9 && z <= 8);
-                for (int y = -5; y <= 30; y++) {
-                    BlockPos p = new BlockPos(bx + x, by + y, bz + z);
-                    BlockState existing = level.getBlockState(p);
-                    if (existing.isAir()) continue;
-
-                    if (MissionSiteAnchorResolver.isIgnorableSurfaceFeature(existing)
-                            || (insideCorePad && y >= 1 && y <= 10)) {
-                        MissionTemplatePlacer.placeStructureBlock(level, snapshot, p, air, allPlaced);
-                    }
-                }
-            }
-        }
-
-        // 2. Place native 21x10x18 NBT template
         Optional<StructureTemplate> templateOpt = MissionTemplatePlacer.loadTemplate(level, FOREST_LOGGING_DEPOT_TEMPLATE);
         if (templateOpt.isEmpty()) {
             return new ForestLoggingDepotResult(anchor, woodProcessingPositions, chestPositions, List.of(), new ArrayList<>(allPlaced));
         }
         StructureTemplate template = templateOpt.get();
         Vec3i size = template.getSize(); // 21x10x18
-        int sizeX = size.getX();
-        int sizeY = size.getY();
-        int sizeZ = size.getZ();
-        BlockPos origin = new BlockPos(bx - (sizeX / 2), by, bz - (sizeZ / 2));
+        Rotation rot = (rotation != null) ? rotation : Rotation.NONE;
+        Vec3i rotSize = MissionTemplatePlacer.rotatedSize(size, rot);
+        int rotW = rotSize.getX();
+        int rotD = rotSize.getZ();
 
-        MissionTemplatePlacer.placeUnrotatedTemplate(level, template, origin, snapshot, true);
+        int bx = anchor.getX();
+        int by = anchor.getY() - 1;
+        int bz = anchor.getZ();
+        BlockPos minCorner = new BlockPos(bx - (rotW / 2), by, bz - (rotD / 2));
+        BlockPos placeOrigin = MissionTemplatePlacer.computeOriginForMinCorner(minCorner, size, rot);
+
+        BlockState air = Blocks.AIR.defaultBlockState();
+        BlockState cobble = Blocks.COBBLESTONE.defaultBlockState();
+        BlockState stoneBricks = Blocks.STONE_BRICKS.defaultBlockState();
+
+        // 1. Active Surrounding Forestry Clearing (trees, canopy, mushrooms, brush) around rotated footprint
+        int clearMinX = minCorner.getX() - 5;
+        int clearMaxX = minCorner.getX() + rotW + 4;
+        int clearMinZ = minCorner.getZ() - 5;
+        int clearMaxZ = minCorner.getZ() + rotD + 4;
+        for (int wx = clearMinX; wx <= clearMaxX; wx++) {
+            for (int wz = clearMinZ; wz <= clearMaxZ; wz++) {
+                boolean insideCorePad = wx >= minCorner.getX() && wx < minCorner.getX() + rotW
+                        && wz >= minCorner.getZ() && wz < minCorner.getZ() + rotD;
+                for (int dy = -5; dy <= 30; dy++) {
+                    BlockPos p = new BlockPos(wx, by + dy, wz);
+                    if (!level.hasChunkAt(p)) continue;
+                    BlockState existing = level.getBlockState(p);
+                    if (existing.isAir()) continue;
+
+                    if (MissionSiteAnchorResolver.isIgnorableSurfaceFeature(existing)
+                            || (insideCorePad && dy >= 1 && dy <= 10)) {
+                        MissionTemplatePlacer.placeStructureBlock(level, snapshot, p, air, allPlaced);
+                    }
+                }
+            }
+        }
+
+        // 2. Place native 21x10x18 NBT template with cardinal rotation
+        BoundingBox depotBox = MissionTemplatePlacer.placeRotatedTemplate(level, template, placeOrigin, rot, snapshot, true);
+        if (depotBox == null) {
+            return new ForestLoggingDepotResult(anchor, woodProcessingPositions, chestPositions, List.of(), new ArrayList<>(allPlaced));
+        }
 
         // 3. Record placed blocks, add stepped Y=0 foundations, discover 5 targets + 3 loot-table chests
         long baseSeed = level.getSeed() ^ ((long) bx * 341873128712L) ^ ((long) bz * 132897987541L);
-        for (int dx = 0; dx < sizeX; dx++) {
-            for (int dy = 0; dy < sizeY; dy++) {
-                for (int dz = 0; dz < sizeZ; dz++) {
-                    BlockPos p = origin.offset(dx, dy, dz);
+        for (int x = depotBox.minX(); x <= depotBox.maxX(); x++) {
+            for (int y = depotBox.minY(); y <= depotBox.maxY(); y++) {
+                for (int z = depotBox.minZ(); z <= depotBox.maxZ(); z++) {
+                    BlockPos p = new BlockPos(x, y, z);
+                    if (!level.hasChunkAt(p)) continue;
                     BlockState state = level.getBlockState(p);
                     if (state.isAir()) continue;
 
@@ -130,7 +149,7 @@ public final class ForestMissionStructures {
                     if (snapshot != null) {
                         snapshot.recordOriginalState(imm, air);
                     }
-                    if (dy == 0) {
+                    if (y == by) {
                         MissionTemplatePlacer.buildTowerFoundationColumn(
                                 level, imm.getX(), imm.getZ(), by - 1, cobble, stoneBricks, allPlaced, snapshot);
                     }
@@ -144,23 +163,20 @@ public final class ForestMissionStructures {
             }
         }
 
-        // 4. Seven calibrated initial Warrior guard stations in open floor zones of the 21x10x18 depot
-        int[][] rawWarriorSpots = new int[][] {
-                { bx - 1, bz - 5 }, // Interior rear beside Blast Furnaces
-                { bx + 1, bz - 2 }, // Interior center beside Stonecutter saws
-                { bx - 1, bz - 1 }, // Interior workshop front
-                { bx - 3, bz + 2 }, // Front bay West entrance
-                { bx + 3, bz + 2 }, // Front bay East entrance
-                { bx - 5, bz - 3 }, // West yard beside log racks
-                { bx + 6, bz + 2 }  // East yard beside East log rack
+        // 4. Seven calibrated initial Warrior guard stations in template-local floor coordinates
+        int[][] localWarriorSpots = new int[][] {
+                { 9, 4 },   // Interior rear beside Blast Furnaces
+                { 11, 7 },  // Interior center beside Stonecutter saws
+                { 9, 8 },   // Interior workshop front
+                { 7, 11 },  // Front bay West entrance
+                { 13, 11 }, // Front bay East entrance
+                { 5, 6 },   // West yard beside log racks
+                { 16, 11 }  // East yard beside East log rack
         };
         List<BlockPos> warriorSpawns = new ArrayList<>();
-        for (int[] spot : rawWarriorSpots) {
-            int surfY = MissionSiteAnchorResolver.findBareTerrainSurfaceY(level, spot[0], spot[1]);
-            int spawnY = (spot[0] >= bx - 9 && spot[0] <= bx + 9 && spot[1] >= bz - 8 && spot[1] <= bz + 7)
-                    ? (by + 1)
-                    : ((surfY == Integer.MIN_VALUE) ? (by + 1) : Math.clamp(surfY, by - 2, by + 4));
-            warriorSpawns.add(new BlockPos(spot[0], spawnY, spot[1]).immutable());
+        for (int[] local : localWarriorSpots) {
+            BlockPos worldSpot = MissionTemplatePlacer.transformLocalPos(placeOrigin, local[0], 1, local[1], rot);
+            warriorSpawns.add(new BlockPos(worldSpot.getX(), by + 1, worldSpot.getZ()).immutable());
         }
 
         return new ForestLoggingDepotResult(
@@ -668,9 +684,15 @@ public final class ForestMissionStructures {
     private static final ResourceLocation FOREST_UNDERGROUND_BUNKER_TEMPLATE =
             ResourceLocation.fromNamespaceAndPath(Warfront.MOD_ID, "forest/forest_underground_bunker");
 
+    public static final ResourceKey<LootTable> LOOT_FOREST_BUNKER_ARMORY = ResourceKey.create(
+            Registries.LOOT_TABLE, ResourceLocation.fromNamespaceAndPath(Warfront.MOD_ID, "chests/forest_bunker_armory"));
+    public static final ResourceKey<LootTable> LOOT_FOREST_BUNKER_COMMAND = ResourceKey.create(
+            Registries.LOOT_TABLE, ResourceLocation.fromNamespaceAndPath(Warfront.MOD_ID, "chests/forest_bunker_command"));
+
     public record ForestUndergroundBunkerResult(
             BlockPos anchor,
             List<BlockPos> storageTargetPositions,
+            List<BlockPos> chestPositions,
             List<BlockPos> legionnaireSpawns,
             List<BlockPos> rapidbowSpawns,
             List<BlockPos> warriorSpawns,
@@ -688,22 +710,44 @@ public final class ForestMissionStructures {
      */
     public static ForestUndergroundBunkerResult buildForestUndergroundBunkerDetailed(
             ServerLevel level, BlockPos anchor, MissionSiteSnapshot snapshot) {
+        return buildForestUndergroundBunkerDetailed(level, anchor, Rotation.NONE, snapshot);
+    }
+
+    public static ForestUndergroundBunkerResult buildForestUndergroundBunkerDetailed(
+            ServerLevel level, BlockPos anchor, Rotation rotation, MissionSiteSnapshot snapshot) {
 
         Set<BlockPos> allPlaced = new LinkedHashSet<>();
         List<BlockPos> storageTargets = new ArrayList<>();
+        List<BlockPos> chestPositions = new ArrayList<>();
+
+        Rotation rot = (rotation != null) ? rotation : Rotation.NONE;
+        Optional<StructureTemplate> templateOpt = MissionTemplatePlacer.loadTemplate(level, FOREST_UNDERGROUND_BUNKER_TEMPLATE);
+        if (templateOpt.isEmpty()) {
+            return new ForestUndergroundBunkerResult(
+                    anchor, storageTargets, chestPositions, List.of(), List.of(), List.of(), List.of(), anchor, List.of());
+        }
+
+        StructureTemplate template = templateOpt.get();
+        Vec3i size = template.getSize(); // 37x17x40
+        Vec3i rotSize = MissionTemplatePlacer.rotatedSize(size, rot);
 
         int bx = anchor.getX();
         int surfaceY = anchor.getY();
         int bz = anchor.getZ();
-        BlockPos origin = new BlockPos(bx - 18, surfaceY - 11, bz - 20);
+        BlockPos minCorner = new BlockPos(bx - (rotSize.getX() / 2), surfaceY - 11, bz - (rotSize.getZ() / 2));
+        BlockPos placeOrigin = MissionTemplatePlacer.computeOriginForMinCorner(minCorner, size, rot);
 
         BlockState air = Blocks.AIR.defaultBlockState();
 
-        // 1. Selectively clear foliage/trees only over the South grass bulge & exterior guard yard
-        for (int dx = -11; dx <= 11; dx++) {
-            for (int dz = 5; dz <= 23; dz++) {
-                for (int dy = -4; dy <= 28; dy++) {
-                    BlockPos p = new BlockPos(bx + dx, surfaceY + dy, bz + dz);
+        // 1. Selectively clear foliage/trees only over the rotated South grass bulge & exterior guard yard
+        BlockPos[] clearBounds = MissionTemplatePlacer.transformLocalBounds(
+                placeOrigin, new BlockPos(7, 7, 25), new BlockPos(29, 39, 43), rot);
+        BoundingBox clearBox = BoundingBox.fromCorners(clearBounds[0], clearBounds[1]);
+        for (int x = clearBox.minX(); x <= clearBox.maxX(); x++) {
+            for (int z = clearBox.minZ(); z <= clearBox.maxZ(); z++) {
+                for (int y = clearBox.minY(); y <= clearBox.maxY(); y++) {
+                    BlockPos p = new BlockPos(x, y, z);
+                    if (!level.hasChunkAt(p)) continue;
                     BlockState existing = level.getBlockState(p);
                     if (!existing.isAir() && MissionSiteAnchorResolver.isIgnorableSurfaceFeature(existing)) {
                         MissionTemplatePlacer.placeStructureBlock(level, snapshot, p, air, allPlaced);
@@ -712,21 +756,19 @@ public final class ForestMissionStructures {
             }
         }
 
-        // 2. Place native 37x17x40 NBT template (records pre-existing subterranean earth into snapshot)
-        Optional<StructureTemplate> templateOpt = MissionTemplatePlacer.loadTemplate(level, FOREST_UNDERGROUND_BUNKER_TEMPLATE);
-        if (templateOpt.isPresent()) {
-            StructureTemplate template = templateOpt.get();
-            MissionTemplatePlacer.placeUnrotatedTemplate(level, template, origin, snapshot, true);
+        // 2. Place native 37x17x40 NBT template with cardinal rotation
+        BoundingBox placedBox = MissionTemplatePlacer.placeRotatedTemplate(level, template, placeOrigin, rot, snapshot, true);
+        if (placedBox != null) {
+            BlockPos[] storageBounds = MissionTemplatePlacer.transformLocalBounds(
+                    placeOrigin, new BlockPos(14, 1, 1), new BlockPos(22, 5, 8), rot);
+            BoundingBox storageBox = BoundingBox.fromCorners(storageBounds[0], storageBounds[1]);
 
-            Vec3i size = template.getSize();
-            int sizeX = size.getX(); // 37
-            int sizeY = size.getY(); // 17
-            int sizeZ = size.getZ(); // 40
-
-            for (int dx = 0; dx < sizeX; dx++) {
-                for (int dy = 0; dy < sizeY; dy++) {
-                    for (int dz = 0; dz < sizeZ; dz++) {
-                        BlockPos p = origin.offset(dx, dy, dz);
+            for (int x = placedBox.minX(); x <= placedBox.maxX(); x++) {
+                for (int y = placedBox.minY(); y <= placedBox.maxY(); y++) {
+                    int dy = y - minCorner.getY();
+                    for (int z = placedBox.minZ(); z <= placedBox.maxZ(); z++) {
+                        BlockPos p = new BlockPos(x, y, z);
+                        if (!level.hasChunkAt(p)) continue;
                         BlockState st = level.getBlockState(p);
                         if (!st.isAir()) {
                             BlockPos imm = p.immutable();
@@ -734,44 +776,53 @@ public final class ForestMissionStructures {
                             if (snapshot != null && dy >= 10) {
                                 snapshot.recordOriginalState(imm, air);
                             }
-                            // Dynamically discover TNT & Ammo Rack blocks inside Forward Storage Room (dx=14..22, dz=1..8, dy=1..5)
-                            if (dx >= 14 && dx <= 22 && dz >= 1 && dz <= 8 && dy >= 1 && dy <= 5
-                                    && (st.is(Blocks.TNT) || st.is(WarfrontBlocks.AMMO_RACK.get()))) {
+                            if (storageBox.isInside(imm) && (st.is(Blocks.TNT) || st.is(WarfrontBlocks.AMMO_RACK.get()))) {
                                 storageTargets.add(imm);
                             }
-                        } else if (dy <= 9 && isInsideSubterraneanBunkerVolume(dx, dy, dz)) {
-                            // Include carved underground room/stairwell cavities for crater-free post-restart backfill
-                            allPlaced.add(p.immutable());
+                            if (st.is(Blocks.CHEST)) {
+                                chestPositions.add(imm);
+                                int[] localXZ = MissionTemplatePlacer.inverseTransformLocalXZ(placeOrigin, imm.getX(), imm.getZ(), rot);
+                                ResourceKey<LootTable> lootTable = (localXZ[0] >= 24)
+                                        ? LOOT_FOREST_BUNKER_COMMAND
+                                        : LOOT_FOREST_BUNKER_ARMORY;
+                                assignChestLootTable(level, imm, lootTable, WeightedMissionSelector.mix64(imm.asLong() ^ level.getSeed()));
+                            }
+                        } else if (dy <= 9) {
+                            int[] localXZ = MissionTemplatePlacer.inverseTransformLocalXZ(placeOrigin, x, z, rot);
+                            if (isInsideSubterraneanBunkerVolume(localXZ[0], dy, localXZ[1])) {
+                                allPlaced.add(p.immutable());
+                            }
                         }
                     }
                 }
             }
         }
 
-        // 3. Exact 11 garrison spawn coordinates verified inside the 37x17x40 rooms (Y=1)
+        // 3. Exact 11 garrison spawn coordinates transformed from template-local rooms (Y=1)
         List<BlockPos> legionnaireSpawns = List.of(
-                origin.offset(15, 1, 20),
-                origin.offset(21, 1, 20)
+                MissionTemplatePlacer.transformLocalPos(placeOrigin, 15, 1, 20, rot),
+                MissionTemplatePlacer.transformLocalPos(placeOrigin, 21, 1, 20, rot)
         );
         List<BlockPos> rapidbowSpawns = List.of(
-                origin.offset(16, 1, 22),
-                origin.offset(20, 1, 22)
+                MissionTemplatePlacer.transformLocalPos(placeOrigin, 16, 1, 22, rot),
+                MissionTemplatePlacer.transformLocalPos(placeOrigin, 20, 1, 22, rot)
         );
         List<BlockPos> warriorSpawns = List.of(
-                origin.offset(2, 1, 16),
-                origin.offset(7, 1, 16),
-                origin.offset(3, 1, 18),
-                origin.offset(7, 1, 19)
+                MissionTemplatePlacer.transformLocalPos(placeOrigin, 2, 1, 16, rot),
+                MissionTemplatePlacer.transformLocalPos(placeOrigin, 7, 1, 16, rot),
+                MissionTemplatePlacer.transformLocalPos(placeOrigin, 3, 1, 18, rot),
+                MissionTemplatePlacer.transformLocalPos(placeOrigin, 7, 1, 19, rot)
         );
         List<BlockPos> eliteSpawns = List.of(
-                origin.offset(29, 1, 15),
-                origin.offset(33, 1, 15)
+                MissionTemplatePlacer.transformLocalPos(placeOrigin, 29, 1, 15, rot),
+                MissionTemplatePlacer.transformLocalPos(placeOrigin, 33, 1, 15, rot)
         );
-        BlockPos commanderSpawn = origin.offset(31, 1, 24);
+        BlockPos commanderSpawn = MissionTemplatePlacer.transformLocalPos(placeOrigin, 31, 1, 24, rot);
 
         return new ForestUndergroundBunkerResult(
                 anchor,
                 storageTargets,
+                chestPositions,
                 legionnaireSpawns,
                 rapidbowSpawns,
                 warriorSpawns,

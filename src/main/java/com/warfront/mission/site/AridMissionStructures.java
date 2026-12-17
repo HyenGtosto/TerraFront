@@ -290,11 +290,13 @@ public final class AridMissionStructures {
 
         // 2. Place twin identical multi-tiered huts symmetrically facing each other across bz-3..bz+3
         BlockPos northMin = new BlockPos(bx - 6, groundY, bz - 13);
+        MissionTemplatePlacer.clearAirAboveFootprint(level, northMin, size.getX(), size.getY(), size.getZ(), snapshot);
         BlockPos northOrigin = MissionTemplatePlacer.computeOriginForMinCorner(northMin, size, Rotation.NONE);
         BoundingBox northBox = MissionTemplatePlacer.placeRotatedTemplate(
                 level, template, northOrigin, Rotation.NONE, snapshot, true);
 
         BlockPos southMin = new BlockPos(bx - 6, groundY, bz + 3);
+        MissionTemplatePlacer.clearAirAboveFootprint(level, southMin, size.getX(), size.getY(), size.getZ(), snapshot);
         BlockPos southOrigin = MissionTemplatePlacer.computeOriginForMinCorner(southMin, size, Rotation.CLOCKWISE_180);
         BoundingBox southBox = MissionTemplatePlacer.placeRotatedTemplate(
                 level, template, southOrigin, Rotation.CLOCKWISE_180, snapshot, true);
@@ -328,8 +330,8 @@ public final class AridMissionStructures {
                 new BlockPos(bx - 2, groundY + 1, bz + 2).immutable(),
                 new BlockPos(bx + 2, groundY + 1, bz - 2).immutable()
         );
-        BlockPos westApproachPos = new BlockPos(bx - 18, groundY + 1, bz).immutable();
-        BlockPos eastApproachPos = new BlockPos(bx + 18, groundY + 1, bz).immutable();
+        BlockPos westApproachPos = new BlockPos(bx - 30, groundY + 1, bz).immutable();
+        BlockPos eastApproachPos = new BlockPos(bx + 30, groundY + 1, bz).immutable();
 
         return new RoadCheckpointResult(
                 anchor,
@@ -496,13 +498,14 @@ public final class AridMissionStructures {
             if (hutBlocks.contains(new BlockPos(bx + dx, groundY + 1, bz - 12))) break;
             placeCheckpointWallColumn(level, bx + dx, groundY, bz - 12, wallTrim, wallBase, wallBody, wallCoping, foundationDeep, snapshot, allPlaced, hutBlocks);
         }
-        for (int dx = -7; dx <= 0; dx++) {
-            if (hutBlocks.contains(new BlockPos(bx + dx, groundY + 1, bz + 12))) break;
+        // SW passes the standalone balcony support pillar at dx = -4 to seal under the overhang up to dx = -1
+        for (int dx = -7; dx <= -1; dx++) {
+            if (hutBlocks.contains(new BlockPos(bx + dx, groundY + 1, bz + 12))) continue;
             placeCheckpointWallColumn(level, bx + dx, groundY, bz + 12, wallTrim, wallBase, wallBody, wallCoping, foundationDeep, snapshot, allPlaced, hutBlocks);
         }
-        // East returns along back outer walls (dz = -12 & dz = +12) marching inward until meeting hut blocks
-        for (int dx = 7; dx >= 0; dx--) {
-            if (hutBlocks.contains(new BlockPos(bx + dx, groundY + 1, bz - 12))) break;
+        // NE passes the standalone balcony support pillar at dx = +4 to seal under the overhang up to dx = +1
+        for (int dx = 7; dx >= 1; dx--) {
+            if (hutBlocks.contains(new BlockPos(bx + dx, groundY + 1, bz - 12))) continue;
             placeCheckpointWallColumn(level, bx + dx, groundY, bz - 12, wallTrim, wallBase, wallBody, wallCoping, foundationDeep, snapshot, allPlaced, hutBlocks);
         }
         for (int dx = 7; dx >= 0; dx--) {
@@ -626,7 +629,7 @@ public final class AridMissionStructures {
             Set<BlockPos> hutBlocks
     ) {
         BlockPos basePos = new BlockPos(wx, groundY, wz);
-        if (!level.hasChunkAt(basePos) || hutBlocks.contains(basePos) || hutBlocks.contains(new BlockPos(wx, groundY + 1, wz))) {
+        if (!level.hasChunkAt(basePos) || hutBlocks.contains(new BlockPos(wx, groundY + 1, wz))) {
             return;
         }
         MissionTemplatePlacer.buildTowerFoundationColumn(
@@ -634,7 +637,8 @@ public final class AridMissionStructures {
         MissionTemplatePlacer.placeStructureBlock(level, snapshot, basePos, wallTrim, allPlaced);
         MissionTemplatePlacer.placeStructureBlock(level, snapshot, new BlockPos(wx, groundY + 1, wz), wallBase, allPlaced);
         MissionTemplatePlacer.placeStructureBlock(level, snapshot, new BlockPos(wx, groundY + 2, wz), wallBody, allPlaced);
-        MissionTemplatePlacer.placeStructureBlock(level, snapshot, new BlockPos(wx, groundY + 3, wz), wallCoping, allPlaced);
+        BlockState topState = hutBlocks.contains(new BlockPos(wx, groundY + 4, wz)) ? wallBody : wallCoping;
+        MissionTemplatePlacer.placeStructureBlock(level, snapshot, new BlockPos(wx, groundY + 3, wz), topState, allPlaced);
     }
 
     /**
@@ -915,6 +919,19 @@ public final class AridMissionStructures {
             BlockPos anchor,
             MissionSiteSnapshot snapshot
     ) {
+        return buildAridBallistaBatteryDetailed(level, regionX, regionZ, subX, subZ, anchor, Rotation.NONE, snapshot);
+    }
+
+    public static BallistaBatteryResult buildAridBallistaBatteryDetailed(
+            ServerLevel level,
+            int regionX,
+            int regionZ,
+            int subX,
+            int subZ,
+            BlockPos anchor,
+            Rotation rotation,
+            MissionSiteSnapshot snapshot
+    ) {
         Set<BlockPos> allPlaced = new LinkedHashSet<>();
         List<BlockPos> ballistaPositions = new ArrayList<>();
         List<BlockPos> rewardChestPositions = new ArrayList<>();
@@ -923,6 +940,10 @@ public final class AridMissionStructures {
         ResourceLocation templateId = (style == AridBiomeStyle.BADLANDS)
                 ? BALLISTA_BATTERY_BADLANDS_TEMPLATE
                 : BALLISTA_BATTERY_DESERT_TEMPLATE;
+
+        Rotation rot = (rotation != null) ? rotation : Rotation.NONE;
+        Vec3i templateSize = new Vec3i(31, 20, 29);
+        Vec3i rotSize = MissionTemplatePlacer.rotatedSize(templateSize, rot);
 
         int bx = anchor.getX();
         int groundY = anchor.getY() - 1;
@@ -936,36 +957,26 @@ public final class AridMissionStructures {
                 ? Blocks.RED_TERRACOTTA.defaultBlockState()
                 : Blocks.PACKED_MUD.defaultBlockState();
 
-        // 1. Clear ignorable surface cacti, bushes, and scrub across the compound footprint
-        for (int x = -16; x <= 16; x++) {
-            for (int z = -15; z <= 15; z++) {
-                for (int y = 0; y <= 21; y++) {
-                    BlockPos p = new BlockPos(bx + x, groundY + y, bz + z);
-                    if (!level.hasChunkAt(p)) continue;
-                    BlockState existing = level.getBlockState(p);
-                    if (existing.isAir()) continue;
-                    if (MissionSiteAnchorResolver.isIgnorableSurfaceFeature(existing)) {
-                        MissionTemplatePlacer.placeStructureBlock(level, snapshot, p, air, allPlaced);
-                    }
-                }
-            }
-        }
+        BlockPos minCorner = new BlockPos(bx - (rotSize.getX() / 2), groundY, bz - (rotSize.getZ() / 2));
+        BlockPos origin = MissionTemplatePlacer.computeOriginForMinCorner(minCorner, templateSize, rot);
 
-        BlockPos origin = new BlockPos(bx - 15, groundY, bz - 14);
+        // 1. Clear ignorable surface cacti, bushes, and scrub across the rotated compound footprint
+        clearIgnorableInBox(level, minCorner, rotSize.getX(), 21, rotSize.getZ(), snapshot, allPlaced);
+
         Optional<StructureTemplate> templateOpt = MissionTemplatePlacer.loadTemplate(level, templateId);
         long lootSeedBase = level.getSeed() ^ ((long) bx * 341873128712L) ^ ((long) bz * 132897987541L);
+        BlockPos foodChestPos = MissionTemplatePlacer.transformLocalPos(origin, 4, 1, 12, rot);
 
         if (templateOpt.isPresent()) {
             BoundingBox batteryBox = MissionTemplatePlacer.placeRotatedTemplate(
-                    level, templateOpt.get(), origin, Rotation.NONE, snapshot, true);
+                    level, templateOpt.get(), origin, rot, snapshot, true);
             if (batteryBox != null) {
                 for (int x = batteryBox.minX(); x <= batteryBox.maxX(); x++) {
                     for (int y = batteryBox.minY(); y <= batteryBox.maxY(); y++) {
                         for (int z = batteryBox.minZ(); z <= batteryBox.maxZ(); z++) {
-                            int localX = x - origin.getX();
-                            int localY = y - origin.getY();
-                            int localZ = z - origin.getZ();
-                            boolean inFortFloor = (localX >= 1 && localX <= 29 && localZ >= 1 && localZ <= 27);
+                            int localY = y - groundY;
+                            boolean inFortFloor = (x >= batteryBox.minX() + 1 && x <= batteryBox.maxX() - 1
+                                    && z >= batteryBox.minZ() + 1 && z <= batteryBox.maxZ() - 1);
                             if (localY == 0 && !inFortFloor) {
                                 continue;
                             }
@@ -989,7 +1000,7 @@ public final class AridMissionStructures {
                                 ResourceKey<LootTable> lootTable;
                                 if (localY >= 5) {
                                     lootTable = LOOT_ARID_BALLISTA_BATTERY_TOWER;
-                                } else if (localX < 10) {
+                                } else if (imm.equals(foodChestPos)) {
                                     lootTable = LOOT_ARID_BALLISTA_BATTERY_FOOD;
                                 } else {
                                     lootTable = LOOT_ARID_BALLISTA_BATTERY_WEAPONS;
@@ -1004,31 +1015,31 @@ public final class AridMissionStructures {
         }
 
         List<BlockPos> eliteSpawns = List.of(
-                origin.offset(12, 1, 15).immutable(),
-                origin.offset(18, 1, 17).immutable()
+                MissionTemplatePlacer.transformLocalPos(origin, 12, 1, 15, rot),
+                MissionTemplatePlacer.transformLocalPos(origin, 18, 1, 17, rot)
         );
-        BlockPos commanderSpawn = origin.offset(16, 1, 14).immutable();
+        BlockPos commanderSpawn = MissionTemplatePlacer.transformLocalPos(origin, 16, 1, 14, rot);
         List<BlockPos> warriorSpawns = List.of(
-                origin.offset(10, 1, 12).immutable(),
-                origin.offset(20, 1, 17).immutable(),
-                origin.offset(13, 1, 23).immutable(),
-                origin.offset(17, 1, 23).immutable()
+                MissionTemplatePlacer.transformLocalPos(origin, 10, 1, 12, rot),
+                MissionTemplatePlacer.transformLocalPos(origin, 20, 1, 17, rot),
+                MissionTemplatePlacer.transformLocalPos(origin, 13, 1, 23, rot),
+                MissionTemplatePlacer.transformLocalPos(origin, 17, 1, 23, rot)
         );
         List<BlockPos> wallMarksmanSpawns = List.of(
-                origin.offset(2, 6, 13).immutable(),
-                origin.offset(9, 6, 26).immutable(),
-                origin.offset(18, 6, 2).immutable(),
-                origin.offset(28, 6, 11).immutable()
+                MissionTemplatePlacer.transformLocalPos(origin, 2, 6, 13, rot),
+                MissionTemplatePlacer.transformLocalPos(origin, 9, 6, 26, rot),
+                MissionTemplatePlacer.transformLocalPos(origin, 18, 6, 2, rot),
+                MissionTemplatePlacer.transformLocalPos(origin, 28, 6, 11, rot)
         );
-        BlockPos gateCannoneerSpawn = origin.offset(15, 6, 26).immutable();
+        BlockPos gateCannoneerSpawn = MissionTemplatePlacer.transformLocalPos(origin, 15, 6, 26, rot);
         List<BlockPos> towerBaseWarriorSpawns = List.of(
-                origin.offset(4, 1, 4).immutable(),
-                origin.offset(26, 1, 24).immutable()
+                MissionTemplatePlacer.transformLocalPos(origin, 4, 1, 4, rot),
+                MissionTemplatePlacer.transformLocalPos(origin, 26, 1, 24, rot)
         );
         List<BlockPos> towerUpperMarksmanSpawns = List.of(
-                origin.offset(4, 6, 4).immutable(),
-                origin.offset(4, 11, 4).immutable(),
-                origin.offset(26, 6, 24).immutable()
+                MissionTemplatePlacer.transformLocalPos(origin, 4, 6, 4, rot),
+                MissionTemplatePlacer.transformLocalPos(origin, 4, 11, 4, rot),
+                MissionTemplatePlacer.transformLocalPos(origin, 26, 6, 24, rot)
         );
 
         return new BallistaBatteryResult(
@@ -1064,6 +1075,19 @@ public final class AridMissionStructures {
             BlockPos anchor,
             MissionSiteSnapshot snapshot
     ) {
+        return buildAridExcavationSiteDetailed(level, regionX, regionZ, subX, subZ, anchor, Rotation.NONE, snapshot);
+    }
+
+    public static ExcavationSiteResult buildAridExcavationSiteDetailed(
+            ServerLevel level,
+            int regionX,
+            int regionZ,
+            int subX,
+            int subZ,
+            BlockPos anchor,
+            Rotation rotation,
+            MissionSiteSnapshot snapshot
+    ) {
         Set<BlockPos> allPlaced = new LinkedHashSet<>();
         List<BlockPos> rewardChestPositions = new ArrayList<>();
 
@@ -1074,6 +1098,10 @@ public final class AridMissionStructures {
         ResourceLocation pitTemplateId = (style == AridBiomeStyle.BADLANDS)
                 ? EXCAVATION_PIT_BADLANDS_TEMPLATE
                 : EXCAVATION_PIT_DESERT_TEMPLATE;
+
+        Rotation rot = (rotation != null) ? rotation : Rotation.NONE;
+        Vec3i surfaceSize = new Vec3i(29, 9, 27);
+        Vec3i rotSize = MissionTemplatePlacer.rotatedSize(surfaceSize, rot);
 
         int bx = anchor.getX();
         int groundY = anchor.getY() - 1;
@@ -1087,43 +1115,27 @@ public final class AridMissionStructures {
                 ? Blocks.RED_TERRACOTTA.defaultBlockState()
                 : Blocks.PACKED_MUD.defaultBlockState();
 
-        // 1. Clear ignorable surface cacti, bushes, and scrub across the compound footprint
-        for (int x = -15; x <= 15; x++) {
-            for (int z = -14; z <= 14; z++) {
-                for (int y = 0; y <= 11; y++) {
-                    BlockPos p = new BlockPos(bx + x, groundY + y, bz + z);
-                    if (!level.hasChunkAt(p)) continue;
-                    BlockState existing = level.getBlockState(p);
-                    if (existing.isAir()) continue;
-                    if (MissionSiteAnchorResolver.isIgnorableSurfaceFeature(existing)) {
-                        MissionTemplatePlacer.placeStructureBlock(level, snapshot, p, air, allPlaced);
-                    }
-                }
-            }
-        }
+        BlockPos surfaceMin = new BlockPos(bx - (rotSize.getX() / 2), groundY, bz - (rotSize.getZ() / 2));
+        BlockPos surfaceOrigin = MissionTemplatePlacer.computeOriginForMinCorner(surfaceMin, surfaceSize, rot);
+        BlockPos pitMin = new BlockPos(bx - 5, groundY - 11, bz - 5);
+        BlockPos pitOrigin = MissionTemplatePlacer.computeOriginForMinCorner(pitMin, new Vec3i(11, 11, 11), rot);
 
-        BlockPos surfaceOrigin = new BlockPos(bx - 14, groundY, bz - 13);
-        BlockPos pitOrigin = surfaceOrigin.offset(9, -11, 8);
+        // 1. Clear ignorable surface cacti, bushes, and scrub across the rotated compound footprint
+        clearIgnorableInBox(level, surfaceMin, rotSize.getX(), 11, rotSize.getZ(), snapshot, allPlaced);
+
         Optional<StructureTemplate> surfaceOpt = MissionTemplatePlacer.loadTemplate(level, surfaceTemplateId);
         Optional<StructureTemplate> pitOpt = MissionTemplatePlacer.loadTemplate(level, pitTemplateId);
         long lootSeedBase = level.getSeed() ^ ((long) bx * 341873128712L) ^ ((long) bz * 132897987541L);
 
         if (surfaceOpt.isPresent()) {
             BoundingBox surfaceBox = MissionTemplatePlacer.placeRotatedTemplate(
-                    level, surfaceOpt.get(), surfaceOrigin, Rotation.NONE, snapshot, true);
+                    level, surfaceOpt.get(), surfaceOrigin, rot, snapshot, true);
             if (surfaceBox != null) {
                 for (int x = surfaceBox.minX(); x <= surfaceBox.maxX(); x++) {
                     for (int y = surfaceBox.minY(); y <= surfaceBox.maxY(); y++) {
                         for (int z = surfaceBox.minZ(); z <= surfaceBox.maxZ(); z++) {
-                            int localX = x - surfaceOrigin.getX();
-                            int localY = y - surfaceOrigin.getY();
-                            int localZ = z - surfaceOrigin.getZ();
-                            boolean inFortFloor = (localX >= 0 && localX <= 28 && localZ >= 0 && localZ <= 26);
-                            if (localY == 0 && !inFortFloor) {
-                                continue;
-                            }
-                            int dxPit = localX - 14;
-                            int dzPit = localZ - 13;
+                            int dxPit = x - bx;
+                            int dzPit = z - bz;
                             boolean inPitOpening = (dxPit * dxPit + dzPit * dzPit) <= 25;
 
                             BlockPos p = new BlockPos(x, y, z);
@@ -1152,16 +1164,14 @@ public final class AridMissionStructures {
 
         if (pitOpt.isPresent()) {
             BoundingBox pitBox = MissionTemplatePlacer.placeRotatedTemplate(
-                    level, pitOpt.get(), pitOrigin, Rotation.NONE, snapshot, true);
+                    level, pitOpt.get(), pitOrigin, rot, snapshot, true);
             if (pitBox != null) {
                 for (int x = pitBox.minX(); x <= pitBox.maxX(); x++) {
                     for (int y = pitBox.minY(); y <= pitBox.maxY(); y++) {
                         for (int z = pitBox.minZ(); z <= pitBox.maxZ(); z++) {
-                            int px = x - pitOrigin.getX();
-                            int py = y - pitOrigin.getY();
-                            int pz = z - pitOrigin.getZ();
-                            int dx = px - 5;
-                            int dz = pz - 5;
+                            int py = y - pitBox.minY();
+                            int dx = x - bx;
+                            int dz = z - bz;
                             int r2 = dx * dx + dz * dz;
                             int dy = Math.max(0, 5 - py);
                             int d3sq = r2 + dy * dy;
@@ -1177,39 +1187,39 @@ public final class AridMissionStructures {
             }
         }
 
-        BlockPos commanderSpawn = surfaceOrigin.offset(21, 1, 5).immutable();
+        BlockPos commanderSpawn = MissionTemplatePlacer.transformLocalPos(surfaceOrigin, 21, 1, 5, rot);
         List<BlockPos> eliteSpawns = List.of(
-                surfaceOrigin.offset(10, 1, 19).immutable(),
-                surfaceOrigin.offset(19, 1, 18).immutable()
+                MissionTemplatePlacer.transformLocalPos(surfaceOrigin, 10, 1, 19, rot),
+                MissionTemplatePlacer.transformLocalPos(surfaceOrigin, 19, 1, 18, rot)
         );
         List<BlockPos> warriorSpawns = List.of(
-                surfaceOrigin.offset(12, 1, 8).immutable(),
-                surfaceOrigin.offset(17, 1, 8).immutable(),
-                surfaceOrigin.offset(12, 1, 20).immutable(),
-                surfaceOrigin.offset(17, 1, 21).immutable()
+                MissionTemplatePlacer.transformLocalPos(surfaceOrigin, 12, 1, 8, rot),
+                MissionTemplatePlacer.transformLocalPos(surfaceOrigin, 17, 1, 8, rot),
+                MissionTemplatePlacer.transformLocalPos(surfaceOrigin, 12, 1, 20, rot),
+                MissionTemplatePlacer.transformLocalPos(surfaceOrigin, 17, 1, 21, rot)
         );
         List<BlockPos> wallMarksmanSpawns = List.of(
-                surfaceOrigin.offset(8, 6, 1).immutable(),
-                surfaceOrigin.offset(20, 6, 1).immutable(),
-                surfaceOrigin.offset(9, 6, 25).immutable(),
-                surfaceOrigin.offset(20, 6, 25).immutable(),
-                surfaceOrigin.offset(1, 6, 6).immutable(),
-                surfaceOrigin.offset(1, 6, 20).immutable(),
-                surfaceOrigin.offset(27, 6, 6).immutable(),
-                surfaceOrigin.offset(27, 6, 20).immutable()
+                MissionTemplatePlacer.transformLocalPos(surfaceOrigin, 8, 6, 1, rot),
+                MissionTemplatePlacer.transformLocalPos(surfaceOrigin, 20, 6, 1, rot),
+                MissionTemplatePlacer.transformLocalPos(surfaceOrigin, 9, 6, 25, rot),
+                MissionTemplatePlacer.transformLocalPos(surfaceOrigin, 20, 6, 25, rot),
+                MissionTemplatePlacer.transformLocalPos(surfaceOrigin, 1, 6, 6, rot),
+                MissionTemplatePlacer.transformLocalPos(surfaceOrigin, 1, 6, 20, rot),
+                MissionTemplatePlacer.transformLocalPos(surfaceOrigin, 27, 6, 6, rot),
+                MissionTemplatePlacer.transformLocalPos(surfaceOrigin, 27, 6, 20, rot)
         );
         List<BlockPos> gateCannoneerSpawns = List.of(
-                surfaceOrigin.offset(1, 6, 12).immutable(),
-                surfaceOrigin.offset(27, 6, 12).immutable()
+                MissionTemplatePlacer.transformLocalPos(surfaceOrigin, 1, 6, 12, rot),
+                MissionTemplatePlacer.transformLocalPos(surfaceOrigin, 27, 6, 12, rot)
         );
         List<BlockPos> gateRapidbowSpawns = List.of(
-                surfaceOrigin.offset(1, 6, 14).immutable(),
-                surfaceOrigin.offset(27, 6, 14).immutable()
+                MissionTemplatePlacer.transformLocalPos(surfaceOrigin, 1, 6, 14, rot),
+                MissionTemplatePlacer.transformLocalPos(surfaceOrigin, 27, 6, 14, rot)
         );
 
-        BlockPos convoyCartPos = surfaceOrigin.offset(5, 1, 18).immutable();
-        BlockPos westGateInsidePos = surfaceOrigin.offset(5, 1, 13).immutable();
-        BlockPos westGateOutsidePos = surfaceOrigin.offset(-5, 1, 13).immutable();
+        BlockPos convoyCartPos = MissionTemplatePlacer.transformLocalPos(surfaceOrigin, 5, 1, 18, rot);
+        BlockPos westGateInsidePos = MissionTemplatePlacer.transformLocalPos(surfaceOrigin, 5, 1, 13, rot);
+        BlockPos westGateOutsidePos = MissionTemplatePlacer.transformLocalPos(surfaceOrigin, -5, 1, 13, rot);
 
         return new ExcavationSiteResult(
                 anchor,

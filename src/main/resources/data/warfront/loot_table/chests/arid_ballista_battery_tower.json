@@ -57,7 +57,7 @@
         },
         {
           "type": "minecraft:item",
-          "name": "minecraft:spectral_arrow",
+          "name": "minecraft:arrow",
           "weight": 7,
           "functions": [
             {

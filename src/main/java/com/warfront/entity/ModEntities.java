@@ -169,6 +169,22 @@ public final class ModEntities {
                             .updateInterval(1)
                             .build("javelin_projectile"));
 
+    public static final DeferredHolder<EntityType<?>, EntityType<PillagerPatrolBoatEntity>> PILLAGER_PATROL_BOAT =
+            ENTITY_TYPES.register("pillager_patrol_boat", () ->
+                    EntityType.Builder.of(PillagerPatrolBoatEntity::new, MobCategory.MISC)
+                            .sized(2.2f, 1.35f)
+                            .clientTrackingRange(12)
+                            .updateInterval(1)
+                            .build("pillager_patrol_boat"));
+
+    public static final DeferredHolder<EntityType<?>, EntityType<PillagerAssaultBoatEntity>> PILLAGER_ASSAULT_BOAT =
+            ENTITY_TYPES.register("pillager_assault_boat", () ->
+                    EntityType.Builder.of(PillagerAssaultBoatEntity::new, MobCategory.MISC)
+                            .sized(2.4f, 1.45f)
+                            .clientTrackingRange(12)
+                            .updateInterval(1)
+                            .build("pillager_assault_boat"));
+
     private ModEntities() {
     }
 
@@ -191,5 +207,7 @@ public final class ModEntities {
         event.put(SUPPLY_WAGON_CART.get(), SupplyWagonCartEntity.createAttributes().build());
         event.put(SUPPLY_WAGON_EXTENSION.get(), SupplyWagonExtensionEntity.createAttributes().build());
         event.put(PILLAGER_LEGIONNAIRE.get(), PillagerLegionnaireEntity.createAttributes().build());
+        event.put(PILLAGER_PATROL_BOAT.get(), PillagerPatrolBoatEntity.createAttributes().build());
+        event.put(PILLAGER_ASSAULT_BOAT.get(), PillagerAssaultBoatEntity.createAttributes().build());
     }
 }

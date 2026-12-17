@@ -1,6 +1,6 @@
 package com.warfront.block.entity;
 
-import com.warfront.block.WarfrontBlocks;
+import com.warfront.item.WarfrontItems;
 import com.warfront.entity.BallistaBoltEntity;
 import com.warfront.entity.SmokeScreenEntity;
 import com.warfront.faction.PlayerFaction;
@@ -85,7 +85,7 @@ public class FriendlyBallistaBlockEntity extends AbstractPlayerFortificationBloc
 
     @Override
     public boolean isValidAmmoItem(ItemStack stack) {
-        return stack.is(WarfrontBlocks.BALLISTA_BOLT_ITEM.get());
+        return stack.is(WarfrontItems.BALLISTA_BOLT_ITEM.get());
     }
 
     public boolean isBoltChambered() {

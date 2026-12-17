@@ -151,6 +151,10 @@ public class PillagerScoutEntity extends AbstractWarfrontPillager {
         return this.smokeRetreatTicks > 0;
     }
 
+    public boolean hasPendingAttack() {
+        return this.attackImpactTicks > 0;
+    }
+
     public boolean canUseSmokeBomb() {
         return this.smokeBombCooldownTicks <= 0
                 && this.smokeBombImpactTicks < 0
@@ -268,7 +272,7 @@ public class PillagerScoutEntity extends AbstractWarfrontPillager {
                     this.smokeRetreatTicks = SMOKE_BOMB_IMPACT_TICKS + 80;
                 }
             }
-            if (!isSmokeBombImpactPending() && hasTarget && this.getHealth() <= 11.0F && this.leapCooldownTicks <= 0) {
+            if (!isAmbushScout() && !isSmokeBombImpactPending() && hasTarget && this.getHealth() <= 11.0F && this.leapCooldownTicks <= 0) {
                 double distSq = this.distanceToSqr(target);
                 if (distSq < 12.25D) { // Within 3.5 blocks
                     Vec3 jumpVec = this.position().subtract(target.position()).normalize().scale(0.75D).add(0.0D, 0.35D, 0.0D);

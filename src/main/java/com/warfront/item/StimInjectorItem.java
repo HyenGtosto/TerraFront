@@ -1,6 +1,6 @@
 package com.warfront.item;
 
-import com.warfront.block.WarfrontBlocks;
+import com.warfront.item.WarfrontItems;
 import com.warfront.effect.WarfrontMobEffects;
 import com.warfront.stim.StimClientState;
 import com.warfront.stim.StimConstants;
@@ -104,9 +104,9 @@ public class StimInjectorItem extends Item {
     }
 
     private void applySharedCooldown(ServerPlayer player) {
-        player.getCooldowns().addCooldown(WarfrontBlocks.COMBAT_STIM.get(), StimConstants.ITEM_USE_COOLDOWN_TICKS);
-        player.getCooldowns().addCooldown(WarfrontBlocks.ACROBATICS_STIM.get(), StimConstants.ITEM_USE_COOLDOWN_TICKS);
-        player.getCooldowns().addCooldown(WarfrontBlocks.HEALING_STIM.get(), StimConstants.ITEM_USE_COOLDOWN_TICKS);
+        player.getCooldowns().addCooldown(WarfrontItems.COMBAT_STIM.get(), StimConstants.ITEM_USE_COOLDOWN_TICKS);
+        player.getCooldowns().addCooldown(WarfrontItems.ACROBATICS_STIM.get(), StimConstants.ITEM_USE_COOLDOWN_TICKS);
+        player.getCooldowns().addCooldown(WarfrontItems.HEALING_STIM.get(), StimConstants.ITEM_USE_COOLDOWN_TICKS);
     }
 
     private void applyStimEffects(ServerPlayer player) {

@@ -1,29 +1,20 @@
 package com.warfront.mission.biome;
 
-import com.warfront.Warfront;
 import com.warfront.entity.ModEntities;
 import com.warfront.mission.ActiveCampaignMissionManager;
 import com.warfront.mission.ActiveSubRegionProgress;
 import com.warfront.mission.MissionObjectiveHandler;
-import com.warfront.mission.MissionType;
-import com.warfront.mission.ObjectiveType;
 import com.warfront.mission.site.RiverMissionStructures.GarrisonSpawn;
-import com.warfront.mission.site.SubregionWaterMap;
-import com.warfront.mission.site.WaterSiteAnchorResolver;
-import com.warfront.mission.site.WaterSiteAnchorResolver.BargePlacement;
-import com.warfront.mission.site.WaterSiteAnchorResolver.HullFootprintSpec;
 import com.warfront.region.Faction;
 import com.warfront.region.RegionData;
 import com.warfront.spawn.EnemyEntityResolver;
 import com.warfront.spawn.PillagerEnemyRole;
 import com.warfront.spawn.SquadUpgradeTracker;
-import com.warfront.spawn.TerrainSpawnDoctrine;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
@@ -35,14 +26,12 @@ import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
 /**
  * Shared base handler for River missions (Fishing Vessel, Cargo Barge, Prison Barge, Shipyard).
- * Handles chunk readiness, water-safe siteLayoutData persistence, two-stage non-softlock placement
- * fallback (large vessel -> compact Fishing Vessel -> Eliminate Hostiles), chest loot protection,
+ * Handles chunk readiness, water-safe siteLayoutData persistence, chest loot protection,
  * and above-water deck containment AI.
  */
 public abstract class AbstractRiverMissionHandler implements MissionObjectiveHandler {
@@ -128,103 +117,6 @@ public abstract class AbstractRiverMissionHandler implements MissionObjectiveHan
         return list;
     }
 
-    /**
-     * Three-stage non-softlock fallback when a River mission cannot fit its primary template:
-     * 1) Compact Fishing Vessel (15x7)
-     * 2) Compact Skiff Skirmish (5x3 fishing boat)
-     * 3) Eliminate Hostiles (with dry-land diagnostic logging)
-     */
-    protected static boolean handlePlacementFailureFallback(
-            ServerLevel level,
-            SubregionWaterMap map,
-            int rx, int rz, int sx, int sz,
-            ActiveSubRegionProgress progress,
-            ServerPlayer player,
-            long siteSeed
-    ) {
-        if (progress.missionType() != MissionType.RIVER_FISHING_VESSEL) {
-            Optional<BargePlacement> fishingOpt = WaterSiteAnchorResolver.resolveBargePlacement(
-                    map, siteSeed ^ 0xF15419L, HullFootprintSpec.fishingVessel(), 5, 3, 1);
-            if (fishingOpt.isPresent()) {
-                Warfront.LOGGER.info(
-                        "[Warfront] River mission {} could not fit at ({},{}) Sub ({},{}); falling back to RIVER_FISHING_VESSEL.",
-                        progress.missionType(), rx, rz, sx, sz);
-                ActiveSubRegionProgress replacement = createFishingReplacement(progress, rx, rz, sx, sz, 6, 3);
-                ActiveCampaignMissionManager.replaceActiveProgress(level, rx, rz, sx, sz, replacement);
-                if (RiverFishingVesselMissionHandler.getInstance().buildWithPlacement(
-                        level, rx, rz, sx, sz, replacement, fishingOpt.get(), false, player)) {
-                    return true;
-                }
-            }
-        }
-
-        Optional<BargePlacement> skiffOpt = WaterSiteAnchorResolver.resolveBargePlacement(
-                map, siteSeed ^ 0x5C1FFL, HullFootprintSpec.compactSkiff(), 5, 3, 1);
-        if (skiffOpt.isPresent()) {
-            BargePlacement skiffPlacement = skiffOpt.get();
-            int skiffCrew = skiffPlacement.portAuxFree() ? 4 : 2;
-            Warfront.LOGGER.info(
-                    "[Warfront] River mission {} falling back to compact 5x3 skiff skirmish at ({},{}) Sub ({},{}).",
-                    progress.missionType(), rx, rz, sx, sz);
-            ActiveSubRegionProgress replacement = createFishingReplacement(progress, rx, rz, sx, sz, skiffCrew, 1);
-            ActiveCampaignMissionManager.replaceActiveProgress(level, rx, rz, sx, sz, replacement);
-            if (RiverFishingVesselMissionHandler.getInstance().buildCompactSkiffWithPlacement(
-                    level, rx, rz, sx, sz, replacement, skiffPlacement, false, player)) {
-                return true;
-            }
-        }
-
-        // Stage 3: Eliminate Hostiles with dry-land availability check
-        int dryCells = map.countWalkableDryLandCellsInCore();
-        boolean hard = progress.missionType().isHard();
-        MissionType elimType = hard ? MissionType.ELIMINATE_HOSTILES_HARD : MissionType.ELIMINATE_HOSTILES_EASY;
-        int quota = TerrainSpawnDoctrine.calculateTargetCount(
-                elimType, com.warfront.region.terrain.TerrainType.RIVER, 64,
-                hard ? 50 : 25, hard ? 50 : 25, 0, 0, siteSeed);
-        if (dryCells < 16) {
-            Warfront.LOGGER.warn(
-                    "[Warfront] River mission {} had no water structure fit and only {} dry cells at ({},{}) Sub ({},{}); converting to {} as zero-softlock backstop.",
-                    progress.missionType(), dryCells, rx, rz, sx, sz, elimType);
-        } else {
-            Warfront.LOGGER.warn(
-                    "[Warfront] River mission {} falling back to {} ({} dry cells) at ({},{}) Sub ({},{}).",
-                    progress.missionType(), elimType, dryCells, rx, rz, sx, sz);
-        }
-        ActiveSubRegionProgress elim = new ActiveSubRegionProgress(
-                progress.missionInstanceId(),
-                rx, rz, sx, sz,
-                progress.targetFaction(),
-                hard ? "ARMORED_ELITE" : "WARRIOR",
-                "mission.warfront.eliminate_hostiles.name",
-                "mission.warfront.eliminate_hostiles.desc",
-                elimType,
-                ObjectiveType.ELIMINATE_TARGETS,
-                quota, 0,
-                null, 0, false, false,
-                new ArrayList<>(), new ArrayList<>(), new ArrayList<>()
-        );
-        ActiveCampaignMissionManager.replaceActiveProgress(level, rx, rz, sx, sz, elim);
-        return true;
-    }
-
-    private static ActiveSubRegionProgress createFishingReplacement(
-            ActiveSubRegionProgress orig, int rx, int rz, int sx, int sz, int targetProgress, int secTarget
-    ) {
-        return new ActiveSubRegionProgress(
-                orig.missionInstanceId(),
-                rx, rz, sx, sz,
-                orig.targetFaction(),
-                "WARRIOR",
-                "mission.warfront.river_fishing_vessel.name",
-                "mission.warfront.river_fishing_vessel.desc",
-                MissionType.RIVER_FISHING_VESSEL,
-                ObjectiveType.MULTI_OBJECTIVE,
-                targetProgress, secTarget,
-                null, 0, false, false,
-                new ArrayList<>(), new ArrayList<>(), new ArrayList<>()
-        );
-    }
-
     protected static void spawnRiverGarrison(
             ServerLevel level,
             UUID instanceId,
@@ -257,8 +149,10 @@ public abstract class AbstractRiverMissionHandler implements MissionObjectiveHan
         return switch (role) {
             case "CANNONEER" -> ModEntities.PILLAGER_CANNONEER.get().create(level);
             case "RAPIDBOW" -> ModEntities.PILLAGER_RAPIDBOW.get().create(level);
+            case "IRONCLAD" -> ModEntities.PILLAGER_IRONCLAD.get().create(level);
             case "ARMORED_ELITE" -> ModEntities.PILLAGER_ELITE.get().create(level);
             case "COMMANDER" -> ModEntities.PILLAGER_COMMANDER.get().create(level);
+            case "SCOUT" -> ModEntities.PILLAGER_SCOUT.get().create(level);
             case "MARKSMAN" -> (EnemyEntityResolver.resolvePillagerRole(
                     PillagerEnemyRole.RANGED, level, resistance, upgradeTracker) instanceof Mob m)
                     ? m : ModEntities.PILLAGER_MARKSMAN.get().create(level);
@@ -272,7 +166,7 @@ public abstract class AbstractRiverMissionHandler implements MissionObjectiveHan
         if (walkableBoxes.isEmpty()) return;
         for (UUID uuid : progress.trackedEntityUuids()) {
             Entity e = level.getEntity(uuid);
-            if (e instanceof Mob mob && mob.isAlive() && !e.getTags().contains("warfront_prisoner")) {
+            if (e instanceof Mob mob && mob.isAlive()) {
                 BlockPos post = RiverDeckContainmentHelper.readSavedPost(mob, mob.blockPosition());
                 double radius = RiverDeckContainmentHelper.readSavedRadius(mob, 8.0D);
                 RiverDeckContainmentHelper.applyDeckContainment(mob, post, radius, walkableBoxes, 1.05D);

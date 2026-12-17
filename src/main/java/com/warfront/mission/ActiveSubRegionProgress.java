@@ -267,7 +267,7 @@ public class ActiveSubRegionProgress {
                 || missionType == MissionType.TUNDRA_SNOW_MINEFIELD
                 || missionType == MissionType.RIVER_FISHING_VESSEL
                 || missionType == MissionType.RIVER_CARGO_BARGE
-                || missionType == MissionType.RIVER_PRISON_BARGE
+                || missionType == MissionType.RIVER_DAM_DESTRUCTION
                 || missionType == MissionType.RIVER_SHIPYARD) {
             return Component.translatable("hud.warfront.mission.garrison_eliminated", currentProgress, targetProgress);
         }
@@ -392,8 +392,10 @@ public class ActiveSubRegionProgress {
         if (missionType == MissionType.RIVER_CARGO_BARGE) {
             return Component.translatable("hud.warfront.mission.river_cargo_destroyed", secondaryCurrentProgress, secondaryTargetProgress);
         }
-        if (missionType == MissionType.RIVER_PRISON_BARGE) {
-            return Component.translatable("hud.warfront.mission.prison_cells_opened", secondaryCurrentProgress, secondaryTargetProgress);
+        if (missionType == MissionType.RIVER_DAM_DESTRUCTION) {
+            int totalDamBlocks = trackedBlockPositions.size() + secondaryCurrentProgress;
+            int pct = totalDamBlocks > 0 ? Math.min(100, (secondaryCurrentProgress * 100) / totalDamBlocks) : 0;
+            return Component.translatable("hud.warfront.mission.dam_breached_pct", pct, 35);
         }
         if (missionType == MissionType.RIVER_SHIPYARD) {
             int totalCraneBlocks = trackedBlockPositions.size() + secondaryCurrentProgress;

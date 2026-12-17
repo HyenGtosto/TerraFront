@@ -1,11 +1,14 @@
 package com.warfront.region.terrain;
 
+import com.warfront.map.BiomeMapColors;
 import net.minecraft.core.Holder;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.Climate;
 import net.minecraft.world.level.levelgen.RandomState;
 
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -100,10 +103,16 @@ public final class BiomeElevation {
      */
     public static int getCalibratedElevation(Holder<Biome> biomeHolder) {
         if (biomeHolder == null) return 68;
-        String path = biomeHolder.unwrapKey().map(k -> k.location().getPath().toLowerCase()).orElse("");
+        ResourceLocation id = biomeHolder.unwrapKey().map(k -> k.location()).orElse(null);
+        String path = id != null ? id.getPath().toLowerCase(Locale.ROOT) : "";
         Integer exact = CALIBRATED_BIOME_ELEVATIONS.get(path);
         if (exact != null) {
             return exact;
+        }
+
+        TerrainType mappedClass = BiomeMapColors.terrainClassForId(id);
+        if (mappedClass != null) {
+            return elevationForClass(mappedClass, path);
         }
 
         // Substring fallback matches
@@ -128,13 +137,43 @@ public final class BiomeElevation {
         return 68; // Default temperate lowland surface height
     }
 
+    private static int elevationForClass(TerrainType terrainClass, String path) {
+        return switch (terrainClass) {
+            case OCEAN -> {
+                if (path.contains("deep")) yield 32;
+                if (path.contains("beach") || path.contains("shore")) yield 64;
+                yield 46;
+            }
+            case RIVER -> 60;
+            case SWAMP -> 63;
+            case PLAINS -> 68;
+            case DESERT -> 70;
+            case SAVANNA -> 72;
+            case FOREST -> 74;
+            case TUNDRA -> {
+                if (path.contains("grove")) yield 138;
+                if (path.contains("cliffs")) yield 115;
+                yield 74;
+            }
+            case JUNGLE -> 76;
+            case TAIGA -> 78;
+            case BADLANDS -> 98;
+            case HILLS -> path.contains("skylands") ? 150 : 112;
+            case MOUNTAIN -> {
+                if (path.contains("peaks")) yield 195;
+                if (path.contains("mountain")) yield 180;
+                yield 152;
+            }
+        };
+    }
+
     /**
-     * Identifies subterranean cave biomes (dripstone caves, lush caves, deep dark) that should not leak onto surface map.
+     * Identifies subterranean cave biomes (dripstone caves, lush caves, deep dark, Terralith cave/*) that should not leak onto surface map.
      */
     public static boolean isCaveBiome(Holder<Biome> biomeHolder) {
         if (biomeHolder == null) return false;
-        String path = biomeHolder.unwrapKey().map(k -> k.location().getPath().toLowerCase()).orElse("");
-        return path.contains("caves") || path.contains("deep_dark");
+        String path = biomeHolder.unwrapKey().map(k -> k.location().getPath().toLowerCase(Locale.ROOT)).orElse("");
+        return path.startsWith("cave/") || path.contains("caves") || path.contains("deep_dark");
     }
 
     /**

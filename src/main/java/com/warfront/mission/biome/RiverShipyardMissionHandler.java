@@ -1,5 +1,6 @@
 package com.warfront.mission.biome;
 
+import com.warfront.Warfront;
 import com.warfront.mission.ActiveCampaignMissionManager;
 import com.warfront.mission.ActiveSubRegionProgress;
 import com.warfront.mission.site.MissionSiteSnapshot;
@@ -39,8 +40,8 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * Objective handler for RIVER_SHIPYARD (River Hard #2).
  * Dual concurrent objectives:
- * 1) Eliminate all 13 Shipyard defenders across workshop, watchtower, crane, slipway, and storage barge.
- * 2) Destroy >= 50% of the isolated Construction Crane structure blocks.
+ * 1) Eliminate all 13 Shipyard defenders across the quay, crane pier, half-built hull, and storage pier.
+ * 2) Destroy >= 50% of the upper crane structures on the crane pier.
  */
 public final class RiverShipyardMissionHandler extends AbstractRiverMissionHandler {
 
@@ -84,7 +85,7 @@ public final class RiverShipyardMissionHandler extends AbstractRiverMissionHandl
             SubregionWaterMap map = SubregionWaterMap.capture(level, rx, rz, sx, sz);
             Optional<ShipyardPlacement> opt = WaterSiteAnchorResolver.resolveShipyardPlacement(map, seed);
             if (opt.isEmpty()) {
-                handlePlacementFailureFallback(level, map, rx, rz, sx, sz, progress, player, seed);
+                Warfront.LOGGER.warn("[Warfront] River shipyard could not fit at ({},{}) Sub ({},{}).", rx, rz, sx, sz);
                 return;
             }
             buildWithPlacement(level, rx, rz, sx, sz, progress, opt.get(), false, player);
@@ -172,7 +173,7 @@ public final class RiverShipyardMissionHandler extends AbstractRiverMissionHandl
         layoutTag.putInt("sy_min_y", placement.minCorner().getY());
         layoutTag.putInt("sy_min_z", placement.minCorner().getZ());
         layoutTag.putBoolean("sy_shore_mode", placement.shoreMode());
-        layoutTag.putInt("sy_barge_slot", placement.bargeSlot());
+        layoutTag.putBoolean("sy_supply_boat", placement.supplyBoatFree());
         progress.setSiteLayoutData(layoutTag);
 
         progress.trackedEntityUuids().clear();
@@ -197,7 +198,7 @@ public final class RiverShipyardMissionHandler extends AbstractRiverMissionHandl
         Rotation rot = Rotation.values()[Math.floorMod(tag.getInt("rotation"), 4)];
         return new ShipyardPlacement(
                 corner, rot, tag.getInt("water_restore_y"),
-                tag.getBoolean("sy_shore_mode"), tag.getInt("sy_barge_slot"),
+                tag.getBoolean("sy_shore_mode"), tag.getBoolean("sy_supply_boat"),
                 PendingSalvageManager.readDryLandBox(progress), 0);
     }
 

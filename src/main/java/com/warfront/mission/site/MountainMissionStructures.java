@@ -22,9 +22,11 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LanternBlock;
+import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 import net.minecraft.world.level.storage.loot.LootTable;
 
@@ -209,7 +211,13 @@ public final class MountainMissionStructures {
      */
     public static MountainRidgeCampResult buildMountainRidgeCampDetailed(
             ServerLevel level, BlockPos anchor, MissionSiteSnapshot snapshot) {
+        return buildMountainRidgeCampDetailed(level, anchor, Rotation.NONE, snapshot);
+    }
 
+    public static MountainRidgeCampResult buildMountainRidgeCampDetailed(
+            ServerLevel level, BlockPos anchor, Rotation rotation, MissionSiteSnapshot snapshot) {
+
+        Rotation rot = (rotation != null) ? rotation : Rotation.NONE;
         Set<BlockPos> allPlaced = new LinkedHashSet<>();
         List<BlockPos> chestPositions = new ArrayList<>();
 
@@ -218,19 +226,24 @@ public final class MountainMissionStructures {
         int bz = anchor.getZ();
         int campBaseY = by - 1;
 
+        Vec3i fallbackSize = new Vec3i(17, 9, 17);
+        Vec3i fallbackRotSize = MissionTemplatePlacer.rotatedSize(fallbackSize, rot);
+        BlockPos fallbackMinCorner = new BlockPos(bx - (fallbackRotSize.getX() / 2), campBaseY, bz - (fallbackRotSize.getZ() / 2));
+        BlockPos fallbackPlaceOrigin = MissionTemplatePlacer.computeOriginForMinCorner(fallbackMinCorner, fallbackSize, rot);
+
         List<BlockPos> marksmanSpots = List.of(
-                new BlockPos(bx - 3, by, bz - 3),
-                new BlockPos(bx + 2, by, bz - 1),
-                new BlockPos(bx - 2, by, bz + 2)
+                MissionTemplatePlacer.transformLocalPos(fallbackPlaceOrigin, 5, 1, 5, rot),
+                MissionTemplatePlacer.transformLocalPos(fallbackPlaceOrigin, 10, 1, 7, rot),
+                MissionTemplatePlacer.transformLocalPos(fallbackPlaceOrigin, 6, 1, 10, rot)
         );
         List<BlockPos> warriorSpots = List.of(
-                new BlockPos(bx + 1, by, bz - 2),
-                new BlockPos(bx - 2, by, bz + 1)
+                MissionTemplatePlacer.transformLocalPos(fallbackPlaceOrigin, 9, 1, 6, rot),
+                MissionTemplatePlacer.transformLocalPos(fallbackPlaceOrigin, 6, 1, 9, rot)
         );
         List<BlockPos> perimeterSpots = List.of(
-                new BlockPos(bx - 8, by, bz),
-                new BlockPos(bx + 8, by, bz),
-                new BlockPos(bx, by, bz - 8)
+                MissionTemplatePlacer.transformLocalPos(fallbackPlaceOrigin, 0, 1, 8, rot),
+                MissionTemplatePlacer.transformLocalPos(fallbackPlaceOrigin, 16, 1, 8, rot),
+                MissionTemplatePlacer.transformLocalPos(fallbackPlaceOrigin, 8, 1, 0, rot)
         );
 
         Optional<StructureTemplate> templateOpt = MissionTemplatePlacer.loadTemplate(level, MOUNTAIN_RIDGE_CAMP_TEMPLATE);
@@ -246,13 +259,31 @@ public final class MountainMissionStructures {
 
         StructureTemplate template = templateOpt.get();
         Vec3i size = template.getSize();
-        int sizeX = size.getX();
-        int sizeY = size.getY();
-        int sizeZ = size.getZ();
+        Vec3i rotSize = MissionTemplatePlacer.rotatedSize(size, rot);
+        int rotX = rotSize.getX();
+        int sizeY = rotSize.getY();
+        int rotZ = rotSize.getZ();
 
-        BlockPos origin = new BlockPos(bx - (sizeX / 2), campBaseY, bz - (sizeZ / 2));
+        BlockPos minCorner = new BlockPos(bx - (rotX / 2), campBaseY, bz - (rotZ / 2));
+        BlockPos placeOrigin = MissionTemplatePlacer.computeOriginForMinCorner(minCorner, size, rot);
 
-        if (!MissionTemplatePlacer.placeUnrotatedTemplate(level, template, origin, snapshot, false)) {
+        marksmanSpots = List.of(
+                MissionTemplatePlacer.transformLocalPos(placeOrigin, 5, 1, 5, rot),
+                MissionTemplatePlacer.transformLocalPos(placeOrigin, 10, 1, 7, rot),
+                MissionTemplatePlacer.transformLocalPos(placeOrigin, 6, 1, 10, rot)
+        );
+        warriorSpots = List.of(
+                MissionTemplatePlacer.transformLocalPos(placeOrigin, 9, 1, 6, rot),
+                MissionTemplatePlacer.transformLocalPos(placeOrigin, 6, 1, 9, rot)
+        );
+        perimeterSpots = List.of(
+                MissionTemplatePlacer.transformLocalPos(placeOrigin, 0, 1, 8, rot),
+                MissionTemplatePlacer.transformLocalPos(placeOrigin, 16, 1, 8, rot),
+                MissionTemplatePlacer.transformLocalPos(placeOrigin, 8, 1, 0, rot)
+        );
+
+        BoundingBox placedBox = MissionTemplatePlacer.placeRotatedTemplate(level, template, placeOrigin, rot, snapshot, false);
+        if (placedBox == null) {
             return new MountainRidgeCampResult(
                     new ArrayList<>(allPlaced),
                     chestPositions,
@@ -265,10 +296,10 @@ public final class MountainMissionStructures {
         BlockState cobble = Blocks.COBBLESTONE.defaultBlockState();
         BlockState coarseDirt = Blocks.COARSE_DIRT.defaultBlockState();
 
-        for (int x = 0; x < sizeX; x++) {
+        for (int rx = 0; rx < rotX; rx++) {
             for (int y = 0; y < sizeY; y++) {
-                for (int z = 0; z < sizeZ; z++) {
-                    BlockPos p = origin.offset(x, y, z);
+                for (int rz = 0; rz < rotZ; rz++) {
+                    BlockPos p = minCorner.offset(rx, y, rz);
                     BlockState state = level.getBlockState(p);
                     if (!state.isAir()) {
                         BlockPos immutable = p.immutable();
@@ -281,7 +312,8 @@ public final class MountainMissionStructures {
                         }
                         if (state.is(Blocks.CHEST)) {
                             chestPositions.add(immutable);
-                            boolean isEastTent = (immutable.getX() - bx) > (immutable.getZ() - bz);
+                            int[] localXZ = MissionTemplatePlacer.inverseTransformLocalXZ(placeOrigin, immutable.getX(), immutable.getZ(), rot);
+                            boolean isEastTent = localXZ[0] > localXZ[1];
                             ResourceKey<LootTable> lootTable = isEastTent ? LOOT_RIDGE_CAMP_WEAPONS : LOOT_RIDGE_CAMP_FOOD;
                             ForestMissionStructures.assignChestLootTable(
                                     level, immutable, lootTable, com.warfront.mission.WeightedMissionSelector.mix64(immutable.asLong() ^ level.getSeed()));
@@ -325,7 +357,13 @@ public final class MountainMissionStructures {
      */
     public static BeaconBastionResult buildSummitBeaconBastionDetailed(
             ServerLevel level, BlockPos anchor, MissionSiteSnapshot snapshot) {
+        return buildSummitBeaconBastionDetailed(level, anchor, Rotation.NONE, snapshot);
+    }
 
+    public static BeaconBastionResult buildSummitBeaconBastionDetailed(
+            ServerLevel level, BlockPos anchor, Rotation rotation, MissionSiteSnapshot snapshot) {
+
+        Rotation rot = (rotation != null) ? rotation : Rotation.NONE;
         Set<BlockPos> allPlaced = new LinkedHashSet<>();
         List<BlockPos> corePositions = new ArrayList<>();
 
@@ -333,20 +371,25 @@ public final class MountainMissionStructures {
         int by = anchor.getY();
         int bz = anchor.getZ();
 
-        BlockPos fallbackMechanismCenter = new BlockPos(bx + 3, by + 21, bz - 2).immutable();
-        BlockPos commanderSpawn = new BlockPos(bx - 4, by + 1, bz - 2);
+        Vec3i fallbackSize = new Vec3i(17, 27, 15);
+        Vec3i fallbackRotSize = MissionTemplatePlacer.rotatedSize(fallbackSize, rot);
+        BlockPos fallbackMinCorner = new BlockPos(bx - (fallbackRotSize.getX() / 2), by, bz - (fallbackRotSize.getZ() / 2));
+        BlockPos fallbackPlaceOrigin = MissionTemplatePlacer.computeOriginForMinCorner(fallbackMinCorner, fallbackSize, rot);
+
+        BlockPos fallbackMechanismCenter = MissionTemplatePlacer.transformLocalPos(fallbackPlaceOrigin, 11, 21, 5, rot).immutable();
+        BlockPos commanderSpawn = MissionTemplatePlacer.transformLocalPos(fallbackPlaceOrigin, 4, 1, 5, rot);
         List<BlockPos> ironcladSpawns = List.of(
-                new BlockPos(bx + 1, by + 1, bz + 7),
-                new BlockPos(bx + 5, by + 1, bz + 7)
+                MissionTemplatePlacer.transformLocalPos(fallbackPlaceOrigin, 9, 1, 14, rot),
+                MissionTemplatePlacer.transformLocalPos(fallbackPlaceOrigin, 13, 1, 14, rot)
         );
         List<BlockPos> rapidbowSpawns = List.of(
-                new BlockPos(bx, by + 21, bz - 5),
-                new BlockPos(bx + 6, by + 21, bz + 1)
+                MissionTemplatePlacer.transformLocalPos(fallbackPlaceOrigin, 8, 21, 2, rot),
+                MissionTemplatePlacer.transformLocalPos(fallbackPlaceOrigin, 14, 21, 8, rot)
         );
         List<BlockPos> marksmanSpawns = List.of(
-                new BlockPos(bx + 1, by + 6, bz + 3),
-                new BlockPos(bx + 5, by + 6, bz + 3),
-                new BlockPos(bx + 6, by + 21, bz - 5)
+                MissionTemplatePlacer.transformLocalPos(fallbackPlaceOrigin, 9, 6, 10, rot),
+                MissionTemplatePlacer.transformLocalPos(fallbackPlaceOrigin, 13, 6, 10, rot),
+                MissionTemplatePlacer.transformLocalPos(fallbackPlaceOrigin, 14, 21, 2, rot)
         );
 
         Optional<StructureTemplate> templateOpt = MissionTemplatePlacer.loadTemplate(level, MOUNTAIN_BEACON_BASTION_TEMPLATE);
@@ -364,15 +407,34 @@ public final class MountainMissionStructures {
 
         StructureTemplate template = templateOpt.get();
         Vec3i size = template.getSize();
-        int sizeX = size.getX();
-        int sizeY = size.getY();
-        int sizeZ = size.getZ();
+        Vec3i rotSize = MissionTemplatePlacer.rotatedSize(size, rot);
+        int rotX = rotSize.getX();
+        int sizeY = rotSize.getY();
+        int rotZ = rotSize.getZ();
 
-        int halfX = sizeX / 2;
-        int halfZ = sizeZ / 2;
-        BlockPos origin = new BlockPos(bx - halfX, by, bz - halfZ);
+        int halfX = rotX / 2;
+        int halfZ = rotZ / 2;
+        BlockPos minCorner = new BlockPos(bx - halfX, by, bz - halfZ);
+        BlockPos placeOrigin = MissionTemplatePlacer.computeOriginForMinCorner(minCorner, size, rot);
 
-        if (!MissionTemplatePlacer.placeUnrotatedTemplate(level, template, origin, snapshot, false)) {
+        fallbackMechanismCenter = MissionTemplatePlacer.transformLocalPos(placeOrigin, 11, 21, 5, rot).immutable();
+        commanderSpawn = MissionTemplatePlacer.transformLocalPos(placeOrigin, 4, 1, 5, rot);
+        ironcladSpawns = List.of(
+                MissionTemplatePlacer.transformLocalPos(placeOrigin, 9, 1, 14, rot),
+                MissionTemplatePlacer.transformLocalPos(placeOrigin, 13, 1, 14, rot)
+        );
+        rapidbowSpawns = List.of(
+                MissionTemplatePlacer.transformLocalPos(placeOrigin, 8, 21, 2, rot),
+                MissionTemplatePlacer.transformLocalPos(placeOrigin, 14, 21, 8, rot)
+        );
+        marksmanSpawns = List.of(
+                MissionTemplatePlacer.transformLocalPos(placeOrigin, 9, 6, 10, rot),
+                MissionTemplatePlacer.transformLocalPos(placeOrigin, 13, 6, 10, rot),
+                MissionTemplatePlacer.transformLocalPos(placeOrigin, 14, 21, 2, rot)
+        );
+
+        BoundingBox placedBox = MissionTemplatePlacer.placeRotatedTemplate(level, template, placeOrigin, rot, snapshot, false);
+        if (placedBox == null) {
             return new BeaconBastionResult(
                     new ArrayList<>(allPlaced),
                     corePositions,
@@ -387,10 +449,10 @@ public final class MountainMissionStructures {
         BlockState cobble = Blocks.COBBLESTONE.defaultBlockState();
         BlockState stone = Blocks.STONE_BRICKS.defaultBlockState();
 
-        for (int x = 0; x < sizeX; x++) {
+        for (int rx = 0; rx < rotX; rx++) {
             for (int y = 0; y < sizeY; y++) {
-                for (int z = 0; z < sizeZ; z++) {
-                    BlockPos p = origin.offset(x, y, z);
+                for (int rz = 0; rz < rotZ; rz++) {
+                    BlockPos p = minCorner.offset(rx, y, rz);
                     BlockState state = level.getBlockState(p);
                     if (!state.isAir()) {
                         BlockPos immutable = p.immutable();
@@ -412,7 +474,7 @@ public final class MountainMissionStructures {
         corePositions.sort(Comparator.comparingInt(BlockPos::getY));
         BlockPos mechanismCenter = corePositions.isEmpty() ? fallbackMechanismCenter : corePositions.get(0);
 
-        buildBeaconPerimeterFences(level, anchor, halfX, halfZ, snapshot, allPlaced);
+        buildBeaconPerimeterFences(level, anchor, halfX, halfZ, rot, snapshot, allPlaced);
 
         return new BeaconBastionResult(
                 new ArrayList<>(allPlaced),
@@ -431,10 +493,17 @@ public final class MountainMissionStructures {
      */
     public static void buildBeaconPerimeterFences(
             ServerLevel level, BlockPos anchor, int halfX, int halfZ, MissionSiteSnapshot snapshot, Set<BlockPos> allPlaced) {
+        buildBeaconPerimeterFences(level, anchor, halfX, halfZ, Rotation.NONE, snapshot, allPlaced);
+    }
+
+    public static void buildBeaconPerimeterFences(
+            ServerLevel level, BlockPos anchor, int halfX, int halfZ, Rotation rotation, MissionSiteSnapshot snapshot, Set<BlockPos> allPlaced) {
+        Rotation rot = (rotation != null) ? rotation : Rotation.NONE;
         int bx = anchor.getX();
         int bz = anchor.getZ();
         int radiusX = halfX + 4;
         int radiusZ = halfZ + 4;
+        int unrotHalfZ = (rot == Rotation.CLOCKWISE_90 || rot == Rotation.COUNTERCLOCKWISE_90) ? halfX : halfZ;
         BlockState stoneWall = Blocks.STONE_BRICK_WALL.defaultBlockState();
         BlockState cobble = Blocks.COBBLESTONE.defaultBlockState();
         BlockState lantern = Blocks.LANTERN.defaultBlockState().setValue(LanternBlock.HANGING, false);
@@ -449,7 +518,27 @@ public final class MountainMissionStructures {
             int dz = (int) Math.round(Math.sin(theta) * radiusZ);
 
             if (Math.abs(dx) <= halfX && Math.abs(dz) <= halfZ) continue;
-            if (dz > halfZ - 1 && dx >= 1 && dx <= 5) continue;
+            int unrotDx;
+            int unrotDz;
+            switch (rot) {
+                case CLOCKWISE_90 -> {
+                    unrotDx = dz;
+                    unrotDz = -dx;
+                }
+                case CLOCKWISE_180 -> {
+                    unrotDx = -dx;
+                    unrotDz = -dz;
+                }
+                case COUNTERCLOCKWISE_90 -> {
+                    unrotDx = -dz;
+                    unrotDz = dx;
+                }
+                default -> {
+                    unrotDx = dx;
+                    unrotDz = dz;
+                }
+            }
+            if (unrotDz > unrotHalfZ - 1 && unrotDx >= 1 && unrotDx <= 5) continue;
 
             long key = (((long) (bx + dx)) << 32) ^ ((bz + dz) & 0xFFFFFFFFL);
             if (!visited.add(key)) continue;

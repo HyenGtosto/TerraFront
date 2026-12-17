@@ -1,5 +1,6 @@
 package com.warfront.map;
 
+import com.warfront.region.terrain.TerrainType;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.core.Holder;
@@ -9,6 +10,7 @@ import net.minecraft.world.level.biome.Biome;
 public final class BiomeMapColors {
     public static final int DEFAULT_COLOR = 0x666666;
     private static volatile Map<ResourceLocation, Integer> colors = Map.of();
+    private static volatile Map<ResourceLocation, TerrainType> terrainClasses = Map.of();
     private static final Map<Holder<Biome>, Integer> holderCache = new ConcurrentHashMap<>();
 
     private BiomeMapColors() {
@@ -30,8 +32,16 @@ public final class BiomeMapColors {
         return colors.getOrDefault(id, DEFAULT_COLOR);
     }
 
-    static void replace(Map<ResourceLocation, Integer> loadedColors) {
+    public static TerrainType terrainClassForId(ResourceLocation id) {
+        if (id == null) {
+            return null;
+        }
+        return terrainClasses.get(id);
+    }
+
+    static void replace(Map<ResourceLocation, Integer> loadedColors, Map<ResourceLocation, TerrainType> loadedClasses) {
         colors = Map.copyOf(loadedColors);
+        terrainClasses = Map.copyOf(loadedClasses);
         holderCache.clear();
     }
 }

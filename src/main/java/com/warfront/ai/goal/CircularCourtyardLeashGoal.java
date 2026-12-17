@@ -49,6 +49,10 @@ public class CircularCourtyardLeashGoal extends Goal {
         return true;
     }
 
+    public boolean isRetreating() {
+        return this.isRetreating;
+    }
+
     static boolean isPosInsideCircle(double x, double y, double z, BlockPos centerPos, double maxRadius, int minY, int maxY) {
         if (centerPos == null) {
             return false;

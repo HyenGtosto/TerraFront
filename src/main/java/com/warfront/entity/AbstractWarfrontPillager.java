@@ -18,6 +18,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.MobSpawnType;
 import net.minecraft.world.entity.SpawnGroupData;
+import net.minecraft.world.entity.ai.goal.OpenDoorGoal;
 import net.minecraft.world.entity.ai.navigation.GroundPathNavigation;
 import net.minecraft.world.entity.ai.navigation.PathNavigation;
 import net.minecraft.world.entity.monster.AbstractIllager;
@@ -56,6 +57,11 @@ public abstract class AbstractWarfrontPillager extends AbstractIllager implement
     @Nullable
     private UUID lastPlayerTargetUuid = null;
     private long lastPlayerTargetGameTime = -1L;
+    @Nullable
+    private UUID garrisonAlertTargetUuid = null;
+    private long garrisonAlertExpiryGameTime = 0L;
+    private long lastDirectContactGameTime = -1L;
+    private boolean settingIndirectGarrisonTarget = false;
 
     protected AbstractWarfrontPillager(EntityType<? extends AbstractIllager> entityType, Level level) {
         super(entityType, level);
@@ -79,6 +85,7 @@ public abstract class AbstractWarfrontPillager extends AbstractIllager implement
                     }
                 };
                 this.nodeEvaluator.setCanPassDoors(true);
+                this.nodeEvaluator.setCanOpenDoors(true);
                 return new PathFinder(this.nodeEvaluator, maxVisitedNodes);
             }
         };
@@ -92,6 +99,21 @@ public abstract class AbstractWarfrontPillager extends AbstractIllager implement
     protected void registerGoals() {
         super.registerGoals();
         this.goalSelector.addGoal(0, new com.warfront.ai.goal.EvacuateBlastZoneGoal(this));
+        this.goalSelector.addGoal(1, new OpenDoorGoal(this, false) {
+            @Override
+            public boolean canUse() {
+                if (AbstractWarfrontPillager.this instanceof PillagerRapidbowEntity rapidbow && rapidbow.isDeployed()) {
+                    return false;
+                }
+                if (AbstractWarfrontPillager.this instanceof PillagerAlchemistEntity alchemist && alchemist.isIndoorBoundsEnforced()) {
+                    return false;
+                }
+                if (AbstractWarfrontPillager.this.getTags().contains("warfront_no_garrison_alert")) {
+                    return false;
+                }
+                return super.canUse();
+            }
+        });
     }
 
     @Override
@@ -116,6 +138,51 @@ public abstract class AbstractWarfrontPillager extends AbstractIllager implement
             return CommanderOrder.NONE;
         }
         return CommanderOrder.byId(this.entityData.get(COMMANDER_ORDER));
+    }
+
+    public void applyGarrisonAlert(@Nullable ServerPlayer target, int durationTicks) {
+        if (target == null || !target.isAlive() || target.isCreative() || target.isSpectator() || durationTicks <= 0) {
+            return;
+        }
+        this.garrisonAlertTargetUuid = target.getUUID();
+        this.garrisonAlertExpiryGameTime = this.level().getGameTime() + durationTicks;
+        if (this.getTarget() == null || !this.getTarget().isAlive()) {
+            this.settingIndirectGarrisonTarget = true;
+            try {
+                this.setTarget(target);
+            } finally {
+                this.settingIndirectGarrisonTarget = false;
+            }
+        }
+    }
+
+    public boolean isGarrisonAlerted() {
+        return !this.level().isClientSide
+                && this.garrisonAlertTargetUuid != null
+                && this.level().getGameTime() < this.garrisonAlertExpiryGameTime;
+    }
+
+    @Nullable
+    public UUID getGarrisonAlertTargetUuid() {
+        return isGarrisonAlerted() ? this.garrisonAlertTargetUuid : null;
+    }
+
+    public void clearGarrisonAlert() {
+        this.garrisonAlertTargetUuid = null;
+        this.garrisonAlertExpiryGameTime = 0L;
+    }
+
+    public void recordDirectPlayerContact(@Nullable ServerPlayer player) {
+        if (player != null && !this.level().isClientSide && player.isAlive() && !player.isCreative() && !player.isSpectator()) {
+            this.lastDirectContactGameTime = this.level().getGameTime();
+        }
+    }
+
+    public boolean hasRecentDirectPlayerContact(ServerLevel level, long maxAgeTicks) {
+        if (level == null || this.lastDirectContactGameTime < 0L) {
+            return false;
+        }
+        return (level.getGameTime() - this.lastDirectContactGameTime) <= maxAgeTicks;
     }
 
     public boolean isUnderOffensiveOrder() {
@@ -154,9 +221,19 @@ public abstract class AbstractWarfrontPillager extends AbstractIllager implement
     public void aiStep() {
         super.aiStep();
         if (!this.level().isClientSide) {
+            long now = this.level().getGameTime();
             if (this.entityData.get(COMMANDER_ORDER) != CommanderOrder.NONE.id()
-                    && this.level().getGameTime() >= this.commanderOrderExpiryGameTime) {
+                    && now >= this.commanderOrderExpiryGameTime) {
                 this.entityData.set(COMMANDER_ORDER, CommanderOrder.NONE.id());
+            }
+            if (this.garrisonAlertTargetUuid != null && now >= this.garrisonAlertExpiryGameTime) {
+                clearGarrisonAlert();
+            }
+            if ((this.tickCount + this.getId()) % 10 == 0
+                    && this.getTarget() instanceof ServerPlayer sp
+                    && sp.isAlive() && !sp.isCreative() && !sp.isSpectator()
+                    && this.hasLineOfSight(sp)) {
+                recordDirectPlayerContact(sp);
             }
             if (usesTerrainVariant()
                     && !this.terrainVariantResolved
@@ -213,7 +290,19 @@ public abstract class AbstractWarfrontPillager extends AbstractIllager implement
         if (target instanceof ServerPlayer sp && !this.level().isClientSide) {
             this.lastPlayerTargetUuid = sp.getUUID();
             this.lastPlayerTargetGameTime = this.level().getGameTime();
+            if (!this.settingIndirectGarrisonTarget && this.hasLineOfSight(sp)) {
+                recordDirectPlayerContact(sp);
+            }
         }
+    }
+
+    @Override
+    public boolean hurt(DamageSource source, float amount) {
+        boolean hurt = super.hurt(source, amount);
+        if (hurt && amount > 0.0F && !this.level().isClientSide && source.getEntity() instanceof ServerPlayer sp) {
+            recordDirectPlayerContact(sp);
+        }
+        return hurt;
     }
 
     @Nullable

@@ -34,5 +34,7 @@ public class PillagerRapidbowModel extends DefaultedEntityGeoModel<PillagerRapid
             getBone("bow_body_carried").ifPresent(b -> b.setHidden(true));
             getBone("tripod_held").ifPresent(b -> b.setHidden(true));
         }
+
+        RiderSittingPoseHelper.apply(this, animatable, animatable.isPassenger() && !animatable.isDeployed());
     }
 }

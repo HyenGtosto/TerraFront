@@ -63,6 +63,10 @@ public class TrenchGarrisonLeashGoal extends Goal {
         return true;
     }
 
+    public boolean isRetreating() {
+        return this.isRetreating;
+    }
+
     static boolean isPosAllowed(BlockPos pos, BlockPos postPos, double maxLeashDistance, List<BoundingBox> allowedBoxes) {
         if (pos == null || postPos == null || allowedBoxes == null || allowedBoxes.isEmpty()) {
             return false;

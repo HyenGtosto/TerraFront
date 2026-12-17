@@ -37,7 +37,9 @@ import java.util.EnumSet;
  */
 public class ArcticSniperHuntGoal extends Goal {
 
-    private static final double ENGAGE_RANGE = 44.0D;
+    private static final double ENGAGE_RANGE = 48.0D;
+    private static final double MISSION_AWARENESS_RANGE = 80.0D;
+    private static final double MAX_RELOCATE_STEP_DIST = 36.0D;
     private static final double CROUCH_CANCEL_RANGE = 10.0D;
     private static final double RECROUCH_RANGE = 16.0D;
     private static final double SPOT_COS_THRESHOLD = 0.81915D; // cos(35 deg)
@@ -55,7 +57,7 @@ public class ArcticSniperHuntGoal extends Goal {
     private static final int FAST_RELOAD_TICKS = 90;
     private static final int[] BASE_BULLET_TICKS = {23, 43, 63, 83, 103};
     private static final int[] FAST_BULLET_TICKS = {17, 32, 47, 62, 77};
-    private static final int ANTI_STALL_OVERWATCH_TICKS = 240;
+    private static final int ANTI_STALL_OVERWATCH_TICKS = 60;
     private static final int STANDING_NO_LOS_RELOCATE_TICKS = 60;
     private static final int MAX_RELOCATE_MOVE_TICKS = 140;
     private static final int ESCAPE_RELOAD_DELAY_TICKS = 30;
@@ -346,6 +348,11 @@ public class ArcticSniperHuntGoal extends Goal {
             return;
         }
 
+        Player knownPlayer = findKnownMissionPlayer();
+        if (knownPlayer != null && cs == PillagerRiflemanEntity.STATE_CROUCH_STANCE) {
+            lockFacingToward(knownPlayer);
+        }
+
         Player target = findBestOverwatchTarget(true);
         if (target != null && this.settleTicks <= 0 && cs == PillagerRiflemanEntity.STATE_CROUCH_STANCE) {
             this.noActionTicks = 0;
@@ -353,15 +360,23 @@ public class ArcticSniperHuntGoal extends Goal {
             return;
         }
 
-        // Anti-stall: if a player is in the subregion and sniper hasn't had a shot for 12s, stand & seek LOS
-        if (hasAnySurvivalPlayerInSubregion()) {
-            this.noActionTicks++;
-            if (this.noActionTicks >= ANTI_STALL_OVERWATCH_TICKS && cs == PillagerRiflemanEntity.STATE_CROUCH_STANCE) {
+        // Anti-stall: actively reposition around a known player within 80m if LOS is blocked or perched too far from the player-facing edge
+        if (knownPlayer != null && cs == PillagerRiflemanEntity.STATE_CROUCH_STANCE) {
+            int clampedEdgeX = Mth.clamp(knownPlayer.getBlockX(), this.subMinX + 4, this.subMaxX - 4);
+            int clampedEdgeZ = Mth.clamp(knownPlayer.getBlockZ(), this.subMinZ + 4, this.subMaxZ - 4);
+            double edgeDistSq = this.mob.distanceToSqr(clampedEdgeX + 0.5D, this.mob.getY(), clampedEdgeZ + 0.5D);
+            boolean withinEngage = this.mob.distanceToSqr(knownPlayer) <= ENGAGE_RANGE * ENGAGE_RANGE;
+            if (withinEngage || edgeDistSq > 10.0D * 10.0D) {
+                this.noActionTicks++;
+                if (this.noActionTicks >= ANTI_STALL_OVERWATCH_TICKS) {
+                    this.noActionTicks = 0;
+                    this.seekLosBias = true;
+                    this.pendingEscapeFlag = false;
+                    this.escapeThreat = knownPlayer;
+                    beginCrouchExit(CrouchExitTarget.RELOCATE_ESCAPE);
+                }
+            } else {
                 this.noActionTicks = 0;
-                this.seekLosBias = true;
-                this.pendingEscapeFlag = false;
-                this.escapeThreat = findNearestSurvivalPlayer(64.0D);
-                beginCrouchExit(CrouchExitTarget.RELOCATE_ESCAPE);
             }
         } else {
             this.noActionTicks = 0;
@@ -392,6 +407,16 @@ public class ArcticSniperHuntGoal extends Goal {
 
         switch (cs) {
             case PillagerRiflemanEntity.STATE_CROUCH_STANCE -> {
+                if (isPlayerLookingAtMob(this.activeTarget)) {
+                    this.shotBudget = Math.min(this.shotBudget, 2);
+                }
+                if (this.shotsFiredFromPerch >= this.shotBudget) {
+                    this.pendingEscapeFlag = false;
+                    this.seekLosBias = false;
+                    this.escapeThreat = this.activeTarget;
+                    beginCrouchExit(CrouchExitTarget.RELOCATE_ESCAPE);
+                    return;
+                }
                 double distSq = this.mob.distanceToSqr(this.activeTarget);
                 if (distSq > ENGAGE_RANGE * ENGAGE_RANGE || !hasClearShot(level, this.activeTarget, true)) {
                     this.seekLosBias = true;
@@ -443,6 +468,9 @@ public class ArcticSniperHuntGoal extends Goal {
                 }
                 if (this.subPhaseTicks >= boltLen) {
                     this.subPhaseTicks = 0;
+                    if (isPlayerLookingAtMob(this.activeTarget)) {
+                        this.shotBudget = Math.min(this.shotBudget, 2);
+                    }
                     if (findNearestSurvivalPlayer(CROUCH_CANCEL_RANGE) != null) {
                         beginCrouchExit(CrouchExitTarget.STANDING_ENGAGE);
                     } else if (this.shotsFiredFromPerch >= this.shotBudget || this.mob.getAmmo() <= 0) {
@@ -566,9 +594,9 @@ public class ArcticSniperHuntGoal extends Goal {
             this.relocateWaypoint = findRelocateWaypoint(level, this.escapeThreat, this.seekLosBias);
         }
 
-        // Transition into reload ONLY during RELOCATE_ESCAPE (standing/moving), never crouched
+        // Transition into reload ONLY when magazine is completely empty (0/5), never mid-magazine
         if (!this.isActivelyReloading
-                && this.mob.getAmmo() < PillagerRiflemanEntity.MAX_AMMO
+                && this.mob.getAmmo() <= 0
                 && this.reloadDelayTicks <= 0) {
             this.isActivelyReloading = true;
             this.reloadTicks = 0;
@@ -707,7 +735,7 @@ public class ArcticSniperHuntGoal extends Goal {
         this.activeTarget = target;
         this.subPhaseTicks = 0;
         this.shotsFiredFromPerch = 0;
-        this.shotBudget = isPlayerLookingAtMob(target) ? 1 : 2;
+        this.shotBudget = isPlayerLookingAtMob(target) ? 2 : 3;
         this.mob.setTarget(target);
         this.mob.setAggressive(true);
         this.mob.setSprinting(false);
@@ -840,44 +868,52 @@ public class ArcticSniperHuntGoal extends Goal {
         return best;
     }
 
-    private boolean hasAnySurvivalPlayerInSubregion() {
-        for (Player player : this.mob.level().players()) {
-            if (!isValidSurvivalPlayer(player)) continue;
-            int px = player.getBlockX();
-            int pz = player.getBlockZ();
-            if (px >= this.subMinX - 8 && px <= this.subMaxX + 8
-                    && pz >= this.subMinZ - 8 && pz <= this.subMaxZ + 8) {
-                return true;
-            }
-        }
-        return false;
+    @Nullable
+    private Player findKnownMissionPlayer() {
+        return findNearestSurvivalPlayer(MISSION_AWARENESS_RANGE);
     }
 
-    private static boolean isValidSurvivalPlayer(@Nullable Player player) {
-        return player != null && player.isAlive() && !player.isCreative() && !player.isSpectator();
-    }
-
-    private boolean hasClearShot(ServerLevel level, Player player, boolean crouched) {
-        Vec3 origin = this.mob.getShotOriginEyePos(crouched);
-        Vec3 aimPoint = new Vec3(player.getX(), player.getY(0.5D), player.getZ());
+    private boolean hasClearShotFrom(ServerLevel level, BlockPos standPos, Player player, boolean crouched) {
+        Vec3 origin = new Vec3(standPos.getX() + 0.5D, standPos.getY() + (crouched ? 1.15D : 1.50D), standPos.getZ() + 0.5D);
         Vec3 eyePoint = player.getEyePosition();
-
+        Vec3 bodyPoint = new Vec3(player.getX(), player.getY(0.5D), player.getZ());
         if (SmokeScreenEntity.isObstructedBySmoke(origin, eyePoint)
-                || SmokeScreenEntity.isObstructedBySmoke(origin, aimPoint)) {
+                || SmokeScreenEntity.isObstructedBySmoke(origin, bodyPoint)) {
             return false;
         }
-
         HitResult visualHit = level.clip(new ClipContext(origin, eyePoint, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, this.mob));
         if (visualHit.getType() != HitResult.Type.MISS) {
             return false;
         }
+        HitResult bulletHit = level.clip(new ClipContext(origin, bodyPoint, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this.mob));
+        return bulletHit.getType() == HitResult.Type.MISS;
+    }
 
-        HitResult bulletHit = level.clip(new ClipContext(origin, aimPoint, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this.mob));
+    private boolean hasClearShot(ServerLevel level, Player player, boolean crouched) {
+        Vec3 originEye = this.mob.getShotOriginEyePos(crouched);
+        Vec3 aimPoint = new Vec3(player.getX(), player.getY(0.5D), player.getZ());
+        Vec3 eyePoint = player.getEyePosition();
+
+        if (SmokeScreenEntity.isObstructedBySmoke(originEye, eyePoint)
+                || SmokeScreenEntity.isObstructedBySmoke(originEye, aimPoint)) {
+            return false;
+        }
+
+        HitResult visualHit = level.clip(new ClipContext(originEye, eyePoint, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, this.mob));
+        if (visualHit.getType() != HitResult.Type.MISS) {
+            return false;
+        }
+
+        HitResult bulletHit = level.clip(new ClipContext(originEye, aimPoint, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this.mob));
         if (bulletHit.getType() != HitResult.Type.MISS) {
             return false;
         }
 
         return !this.mob.isRiflemanInLineOfSight(player, crouched);
+    }
+
+    private static boolean isValidSurvivalPlayer(@Nullable Player player) {
+        return player != null && player.isAlive() && !player.isCreative() && !player.isSpectator();
     }
 
     private boolean isOutsideSubregionLeash() {
@@ -888,6 +924,9 @@ public class ArcticSniperHuntGoal extends Goal {
 
     @Nullable
     private BlockPos findRelocateWaypoint(ServerLevel level, @Nullable LivingEntity threat, boolean seekLos) {
+        if (threat == null || !threat.isAlive()) {
+            threat = findKnownMissionPlayer();
+        }
         int minX = this.subMinX + 4;
         int maxX = this.subMaxX - 4;
         int minZ = this.subMinZ + 4;
@@ -895,9 +934,11 @@ public class ArcticSniperHuntGoal extends Goal {
 
         BlockPos origin = this.mob.blockPosition();
         Vec3 awayDir = null;
+        double currentThreatDist = 0.0D;
         if (threat != null) {
             Vec3 delta = this.mob.position().subtract(threat.position());
             Vec3 horiz = new Vec3(delta.x, 0.0D, delta.z);
+            currentThreatDist = horiz.length();
             if (horiz.lengthSqr() > 1.0E-4D) {
                 awayDir = horiz.normalize();
             }
@@ -905,19 +946,47 @@ public class ArcticSniperHuntGoal extends Goal {
 
         BlockPos best = null;
         double bestScore = -Double.MAX_VALUE;
-        for (int attempt = 0; attempt < 26; attempt++) {
-            double baseAngle = awayDir != null
-                    ? Math.atan2(awayDir.z, awayDir.x)
-                    : this.mob.getRandom().nextDouble() * Math.PI * 2.0D;
-            double flankSign = (attempt % 2 == 0) ? 1.0D : -1.0D;
-            double offsetAngle = seekLos
-                    ? (this.mob.getRandom().nextDouble() - 0.5D) * Math.PI * 1.4D
-                    : flankSign * (Math.PI * 0.35D + this.mob.getRandom().nextDouble() * Math.PI * 0.35D);
-            double angle = baseAngle + offsetAngle;
-            double dist = 16.0D + this.mob.getRandom().nextDouble() * 14.0D;
+        for (int attempt = 0; attempt < 28; attempt++) {
+            int tx;
+            int tz;
+            if (seekLos && threat != null && threat.isAlive() && currentThreatDist <= 40.0D) {
+                // Sample elevated flanking perches directly around the player (20..40m)
+                double baseAngle = awayDir != null
+                        ? Math.atan2(awayDir.z, awayDir.x)
+                        : this.mob.getRandom().nextDouble() * Math.PI * 2.0D;
+                double flankSign = (attempt % 2 == 0) ? 1.0D : -1.0D;
+                double angle = baseAngle + flankSign * (Math.PI * 0.25D + this.mob.getRandom().nextDouble() * Math.PI * 0.65D);
+                double ringDist = 20.0D + this.mob.getRandom().nextDouble() * 20.0D;
+                tx = Mth.clamp((int) Math.round(threat.getX() + Math.cos(angle) * ringDist), minX, maxX);
+                tz = Mth.clamp((int) Math.round(threat.getZ() + Math.sin(angle) * ringDist), minZ, maxZ);
+            } else if (seekLos && threat != null && threat.isAlive()) {
+                // Player is > 40m away: step 18..34m toward player's flank within A* FOLLOW_RANGE (48m)
+                Vec3 toward = new Vec3(threat.getX() - this.mob.getX(), 0.0D, threat.getZ() - this.mob.getZ()).normalize();
+                double baseAngle = Math.atan2(toward.z, toward.x);
+                double flankSign = (attempt % 2 == 0) ? 1.0D : -1.0D;
+                double angle = baseAngle + flankSign * (0.20D + this.mob.getRandom().nextDouble() * 0.55D);
+                double stepDist = 18.0D + this.mob.getRandom().nextDouble() * 16.0D;
+                tx = Mth.clamp((int) Math.round(origin.getX() + Math.cos(angle) * stepDist), minX, maxX);
+                tz = Mth.clamp((int) Math.round(origin.getZ() + Math.sin(angle) * stepDist), minZ, maxZ);
+            } else {
+                double baseAngle = awayDir != null
+                        ? Math.atan2(awayDir.z, awayDir.x)
+                        : this.mob.getRandom().nextDouble() * Math.PI * 2.0D;
+                double flankSign = (attempt % 2 == 0) ? 1.0D : -1.0D;
+                double offsetAngle = flankSign * (Math.PI * 0.35D + this.mob.getRandom().nextDouble() * Math.PI * 0.35D);
+                double angle = baseAngle + offsetAngle;
+                double dist = 16.0D + this.mob.getRandom().nextDouble() * 14.0D;
+                tx = Mth.clamp((int) Math.round(origin.getX() + Math.cos(angle) * dist), minX, maxX);
+                tz = Mth.clamp((int) Math.round(origin.getZ() + Math.sin(angle) * dist), minZ, maxZ);
+            }
 
-            int tx = Mth.clamp((int) Math.round(origin.getX() + Math.cos(angle) * dist), minX, maxX);
-            int tz = Mth.clamp((int) Math.round(origin.getZ() + Math.sin(angle) * dist), minZ, maxZ);
+            // Reject waypoints exceeding SNIPER_FOLLOW_RANGE-safe A* budget
+            double dxMove = tx + 0.5D - this.mob.getX();
+            double dzMove = tz + 0.5D - this.mob.getZ();
+            double moveDist = Math.sqrt(dxMove * dxMove + dzMove * dzMove);
+            if (moveDist > MAX_RELOCATE_STEP_DIST) {
+                continue;
+            }
 
             // Use ignoreIceBlocks = false so frozen rivers are skipped and ice peaks keep open-air surface
             int groundY = MissionSiteAnchorResolver.findBareTerrainSurfaceY(level, tx, tz, false);
@@ -926,7 +995,6 @@ public class ArcticSniperHuntGoal extends Goal {
             BlockPos candidate = new BlockPos(tx, groundY, tz);
             if (!isPassableStandSpot(level, candidate)) continue;
 
-            double moveDist = Math.sqrt(candidate.distSqr(origin));
             double score = 0.0D;
             if (moveDist >= 12.0D) {
                 score += 10.0D;
@@ -934,37 +1002,42 @@ public class ArcticSniperHuntGoal extends Goal {
                 score -= (12.0D - moveDist) * 1.5D;
             }
 
-            // Elevation advantage
-            score += (candidate.getY() - origin.getY()) * 2.0D;
-            // Nearby arctic cover bonus (spruce, snow hills, ice)
+            // Elevation advantage & nearby arctic cover (spruce, snow hills, ice)
+            if (threat != null && threat.isAlive()) {
+                score += (candidate.getY() - threat.getY()) * 2.0D;
+            } else {
+                score += (candidate.getY() - origin.getY()) * 2.0D;
+            }
             score += countNearbyArcticCover(level, candidate) * 2.0D;
 
             if (threat != null && threat.isAlive()) {
                 double threatDist = Math.sqrt(candidate.distToCenterSqr(threat.getX(), candidate.getY(), threat.getZ()));
-                if (threatDist >= 22.0D && threatDist <= 38.0D) {
+                if (threatDist >= 22.0D && threatDist <= 40.0D) {
                     score += 18.0D;
-                } else if (threatDist >= 14.0D && threatDist <= 38.0D) {
+                } else if (threatDist >= 15.0D && threatDist <= 44.0D) {
                     score += 8.0D;
                 } else {
                     score -= Math.abs(threatDist - 28.0D) * 0.9D;
                 }
 
-                // Flank angle relative to threat-to-mob axis
-                if (awayDir != null) {
-                    Vec3 candVec = new Vec3(candidate.getX() + 0.5D - threat.getX(), 0.0D, candidate.getZ() + 0.5D - threat.getZ());
-                    if (candVec.lengthSqr() > 1.0E-4D) {
-                        double dot = candVec.normalize().dot(awayDir);
-                        if (dot >= -0.45D && dot <= 0.55D) {
-                            score += 12.0D; // ~60-115 deg flank
-                        }
+                // Reward off-axis flanking angle relative to player's look direction
+                Vec3 look = threat.getLookAngle();
+                Vec3 horizLook = new Vec3(look.x, 0.0D, look.z);
+                Vec3 candVec = new Vec3(candidate.getX() + 0.5D - threat.getX(), 0.0D, candidate.getZ() + 0.5D - threat.getZ());
+                if (horizLook.lengthSqr() > 1.0E-4D && candVec.lengthSqr() > 1.0E-4D) {
+                    double lookDot = horizLook.normalize().dot(candVec.normalize());
+                    if (lookDot < 0.35D) {
+                        score += 12.0D;
+                    } else {
+                        score -= lookDot * 8.0D;
                     }
                 }
 
-                boolean losBlocked = isLosBlockedFrom(level, candidate, threat);
-                if (seekLos) {
-                    score += losBlocked ? -10.0D : 22.0D;
+                if (seekLos && threat instanceof Player tp) {
+                    score += hasClearShotFrom(level, candidate, tp, true) ? 28.0D : -12.0D;
                 } else {
-                    score += losBlocked ? 14.0D : -4.0D;
+                    boolean losBlocked = isLosBlockedFrom(level, candidate, threat);
+                    score += seekLos ? (losBlocked ? -10.0D : 22.0D) : (losBlocked ? 14.0D : -4.0D);
                 }
             }
 

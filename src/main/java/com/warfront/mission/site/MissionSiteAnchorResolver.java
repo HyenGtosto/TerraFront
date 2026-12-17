@@ -11,6 +11,7 @@ import net.minecraft.core.Vec3i;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.util.Mth;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.state.BlockState;
@@ -1027,6 +1028,117 @@ public final class MissionSiteAnchorResolver {
         }
 
         return new FootprintEvaluation(true, maxY - minY, medianY, roughness, maxLocalStep);
+    }
+
+    public record RotatedBunkerPlacement(BlockPos anchor, Rotation rotation) {}
+
+    /**
+     * Resolves an entrance-mound-first placement for the 37x17x40 Forest Underground Bunker,
+     * testing all 4 cardinal rotations so the full bunker fits inside the 64x64 subregion while
+     * scoring flatness & dryness strictly on the 15x14 surface entrance mound (Y >= 10) and only
+     * applying a soft penalty if terrain over underground rooms dips low enough to expose roofs.
+     */
+    public static RotatedBunkerPlacement resolveUndergroundBunkerPlacement(
+            ServerLevel level,
+            int regionX, int regionZ,
+            int subX, int subZ,
+            long missionSeed,
+            Set<TerrainType> preferredTerrains
+    ) {
+        int subMinX = regionX * RegionData.REGION_SIZE_BLOCKS + subX * SUBREGION_SIZE;
+        int subMinZ = regionZ * RegionData.REGION_SIZE_BLOCKS + subZ * SUBREGION_SIZE;
+        Vec3i templateSize = new Vec3i(37, 17, 40);
+
+        int[][] surfaceCache = new int[SUBREGION_SIZE][SUBREGION_SIZE];
+        for (int[] row : surfaceCache) {
+            Arrays.fill(row, Integer.MAX_VALUE);
+        }
+
+        RotatedBunkerPlacement best = null;
+        int bestPenalty = Integer.MAX_VALUE;
+        long bestTieHash = Long.MIN_VALUE;
+
+        for (Rotation rot : Rotation.values()) {
+            Vec3i rotSize = MissionTemplatePlacer.rotatedSize(templateSize, rot);
+            int rotW = rotSize.getX();
+            int rotD = rotSize.getZ();
+            int halfW = rotW / 2;
+            int halfD = rotD / 2;
+            int minLbx = halfW + 2;
+            int maxLbx = SUBREGION_SIZE - 3 - (rotW - 1 - halfW);
+            int minLbz = halfD + 2;
+            int maxLbz = SUBREGION_SIZE - 3 - (rotD - 1 - halfD);
+
+            for (int lbx = minLbx; lbx <= maxLbx; lbx += 2) {
+                for (int lbz = minLbz; lbz <= maxLbz; lbz += 2) {
+                    int bx = subMinX + lbx;
+                    int bz = subMinZ + lbz;
+                    if (isCollidingWithBase(level, regionX, regionZ, bx, bz, halfW, halfD)) {
+                        continue;
+                    }
+
+                    BlockPos minCorner = new BlockPos(bx - halfW, 0, bz - halfD);
+                    BlockPos placeOrigin = MissionTemplatePlacer.computeOriginForMinCorner(minCorner, templateSize, rot);
+                    // Entrance mound (y >= 10, local X=[11..25], Z=[26..39]) is centered at local (18, 10, 32)
+                    BlockPos moundCenter = MissionTemplatePlacer.transformLocalPos(placeOrigin, 18, 10, 32, rot);
+                    DenseFootprintEvaluation moundEval = evaluateFootprintDense(
+                            level, subMinX, subMinZ, surfaceCache, moundCenter.getX(), moundCenter.getZ(), 7, 7, false);
+                    if (!moundEval.centerDry() || moundEval.coreWetCount() > 0 || moundEval.outerWetCount() > 0
+                            || moundEval.medianY() == Integer.MIN_VALUE) {
+                        continue;
+                    }
+
+                    int surfaceY = moundEval.medianY();
+                    // Only penalize if valley dips low enough over underground rooms (local Z=[3..22]) to expose roofs
+                    int exposurePenalty = 0;
+                    int[][] roomProbes = { { 18, 6 }, { 5, 18 }, { 31, 18 }, { 18, 18 }, { 18, 2 } };
+                    for (int[] rp : roomProbes) {
+                        BlockPos probe = MissionTemplatePlacer.transformLocalPos(placeOrigin, rp[0], 0, rp[1], rot);
+                        int sy = cachedBareSurfaceY(level, subMinX, subMinZ, surfaceCache, probe.getX(), probe.getZ(), false);
+                        if (sy == Integer.MIN_VALUE) {
+                            exposurePenalty += 120;
+                        } else if (sy < surfaceY - 4) {
+                            exposurePenalty += ((surfaceY - 4) - sy) * 35;
+                        }
+                    }
+
+                    boolean terrainMatches = matchesPreferredTerrain(level, moundCenter.getX(), moundCenter.getZ(), preferredTerrains);
+                    double distFromCenter = Math.hypot((moundCenter.getX() - subMinX) - 32.0, (moundCenter.getZ() - subMinZ) - 32.0);
+                    int penalty = moundEval.variance() * 100
+                            + moundEval.roughness() * 10
+                            + moundEval.maxLocalStep() * 40
+                            + exposurePenalty
+                            + (int) Math.round(distFromCenter * 2.5)
+                            + (terrainMatches ? 0 : GENTLE_BIOME_MISMATCH_PENALTY);
+
+                    long siteSeed = missionSeed ^ (subX * 104729L) ^ (subZ * 224737L);
+                    long tieHash = WeightedMissionSelector.mix64(siteSeed ^ (bx * 7919L) ^ (bz * 104729L) ^ (rot.ordinal() * 31L));
+
+                    if (penalty < bestPenalty || (penalty == bestPenalty && tieHash > bestTieHash)) {
+                        bestPenalty = penalty;
+                        bestTieHash = tieHash;
+                        best = new RotatedBunkerPlacement(new BlockPos(bx, surfaceY, bz), rot);
+                    }
+                }
+            }
+        }
+
+        if (best != null) {
+            return best;
+        }
+
+        Rotation fallbackRot = MissionTemplatePlacer.pickSeededRotation(missionSeed ^ (subX * 104729L) ^ (subZ * 224737L));
+        Vec3i rotSize = MissionTemplatePlacer.rotatedSize(templateSize, fallbackRot);
+        int bx = Mth.clamp(subMinX + 32, subMinX + rotSize.getX() / 2 + 2, subMinX + SUBREGION_SIZE - 3 - (rotSize.getX() - 1 - rotSize.getX() / 2));
+        int bz = Mth.clamp(subMinZ + 32, subMinZ + rotSize.getZ() / 2 + 2, subMinZ + SUBREGION_SIZE - 3 - (rotSize.getZ() - 1 - rotSize.getZ() / 2));
+        BlockPos placeOrigin = MissionTemplatePlacer.computeOriginForMinCorner(
+                new BlockPos(bx - rotSize.getX() / 2, 0, bz - rotSize.getZ() / 2), templateSize, fallbackRot);
+        BlockPos moundCenter = MissionTemplatePlacer.transformLocalPos(placeOrigin, 18, 10, 32, fallbackRot);
+        int sy = findBareTerrainSurfaceY(level, moundCenter.getX(), moundCenter.getZ());
+        if (sy == Integer.MIN_VALUE) {
+            sy = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, moundCenter.getX(), moundCenter.getZ());
+        }
+        return new RotatedBunkerPlacement(new BlockPos(bx, Math.max(level.getMinBuildHeight() + 12, sy), bz), fallbackRot);
     }
 
     public static boolean isCollidingWithBase(ServerLevel level, int regionX, int regionZ, int worldX, int worldZ, int halfW, int halfL) {

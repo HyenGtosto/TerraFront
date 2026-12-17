@@ -833,7 +833,7 @@ public class PillagerLegionnaireEntity extends AbstractWarfrontPillager {
     protected void dropCustomDeathLoot(ServerLevel level, DamageSource damageSource, boolean recentlyHit) {
         super.dropCustomDeathLoot(level, damageSource, recentlyHit);
         if (this.hasSpearInHand()) {
-            this.spawnAtLocation(new ItemStack(com.warfront.block.WarfrontBlocks.PILLAGER_JAVELIN.get()));
+            this.spawnAtLocation(new ItemStack(com.warfront.item.WarfrontItems.PILLAGER_JAVELIN.get()));
         }
     }
 

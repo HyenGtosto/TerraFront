@@ -81,6 +81,10 @@ public class CampPerimeterPatrolGoal extends Goal {
         return true;
     }
 
+    public boolean isRetreating() {
+        return this.isRetreating;
+    }
+
     @Override
     public boolean canUse() {
         if (!this.mob.isAlive()) {

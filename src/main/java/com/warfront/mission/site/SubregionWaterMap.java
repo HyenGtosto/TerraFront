@@ -54,6 +54,7 @@ public final class SubregionWaterMap {
     private final int[][] shoreDist;
     private final boolean[][] frozenSurface;
     private final int[][] compId;
+    private final int dominantCompId;
     private final int[] compWaterY;
     private final boolean[] compHasShore;
     private final int[] compCoreArea;
@@ -91,20 +92,24 @@ public final class SubregionWaterMap {
         this.compCoreArea = new int[nComps];
         int domY = 62;
         int bestCore = -1;
+        int bestComp = -1;
         for (int c = 0; c < nComps; c++) {
             this.compWaterY[c] = cWaterY.get(c);
             this.compCoreArea[c] = cCoreArea.get(c);
             if (this.compCoreArea[c] > bestCore) {
                 bestCore = this.compCoreArea[c];
+                bestComp = c;
                 domY = this.compWaterY[c];
             }
         }
+        this.dominantCompId = bestComp;
         this.canonicalWaterY = domY;
         this.shoreDist = computePerComponentShoreDistanceBfs(types, compId, compHasShore);
     }
 
     public int subMinX() { return subMinX; }
     public int subMinZ() { return subMinZ; }
+    public int dominantCompId() { return dominantCompId; }
     public int canonicalWaterY() { return canonicalWaterY; }
 
     public static boolean areAllSubregionChunksLoaded(ServerLevel level, int rx, int rz, int sx, int sz) {

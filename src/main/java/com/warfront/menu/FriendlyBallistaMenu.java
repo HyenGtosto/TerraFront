@@ -1,6 +1,6 @@
 package com.warfront.menu;
 
-import com.warfront.block.WarfrontBlocks;
+import com.warfront.item.WarfrontItems;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.world.Container;
 import net.minecraft.world.entity.player.Inventory;
@@ -23,7 +23,7 @@ public class FriendlyBallistaMenu extends AbstractFortificationMenu {
 
     @Override
     protected boolean isValidAmmo(ItemStack stack) {
-        return stack.is(WarfrontBlocks.BALLISTA_BOLT_ITEM.get());
+        return stack.is(WarfrontItems.BALLISTA_BOLT_ITEM.get());
     }
 
     public boolean isBoltChambered() {
