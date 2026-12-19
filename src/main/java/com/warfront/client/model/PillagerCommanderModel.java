@@ -1,7 +1,7 @@
 package com.warfront.client.model;
 
 import com.warfront.Warfront;
-import com.warfront.entity.PillagerCommanderEntity;
+import com.warfront.entity.pillager.PillagerCommanderEntity;
 import net.minecraft.resources.ResourceLocation;
 import software.bernie.geckolib.animation.AnimationState;
 import software.bernie.geckolib.model.DefaultedEntityGeoModel;

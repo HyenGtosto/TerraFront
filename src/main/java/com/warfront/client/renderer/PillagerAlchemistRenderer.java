@@ -1,7 +1,7 @@
 package com.warfront.client.renderer;
 
 import com.warfront.client.model.PillagerAlchemistModel;
-import com.warfront.entity.PillagerAlchemistEntity;
+import com.warfront.entity.pillager.PillagerAlchemistEntity;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 
 public class PillagerAlchemistRenderer extends WarfrontGeoEntityRenderer<PillagerAlchemistEntity> {

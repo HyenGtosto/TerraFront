@@ -109,7 +109,7 @@ public final class ActiveCampaignMissionManager {
                 }
             }
         }
-        return com.warfront.mission.site.PendingSalvageManager.isInsideAnyPendingSalvageFootprint(blockX, blockZ);
+        return com.warfront.mission.site.snapshot.PendingSalvageManager.isInsideAnyPendingSalvageFootprint(blockX, blockZ);
     }
 
     /**
@@ -292,33 +292,6 @@ public final class ActiveCampaignMissionManager {
     }
 
     /**
-     * Replaces an active subregion progress descriptor in-place (used when a river structure
-     * falls back to Fishing Vessel or Eliminate Hostiles before any structure has been built).
-     */
-    public static ActiveSubRegionProgress replaceActiveProgress(
-            ServerLevel level,
-            int regionX, int regionZ,
-            int subX, int subZ,
-            ActiveSubRegionProgress replacement
-    ) {
-        if (replacement == null) {
-            return null;
-        }
-        long regionKey = ChunkPos.asLong(regionX, regionZ);
-        Map<Integer, ActiveSubRegionProgress> subMissions = ACTIVE_CAMPAIGN_MISSIONS.computeIfAbsent(regionKey, k -> new HashMap<>());
-        int bit = subZ * 2 + subX;
-        subMissions.put(bit, replacement);
-        RegionData regions = (level != null) ? RegionData.get(level) : null;
-        if (regions != null) {
-            regions.setDirty();
-        }
-        if (level != null) {
-            broadcastHudUpdate(level, regionX, regionZ, subX, subZ, replacement);
-        }
-        return replacement;
-    }
-
-    /**
      * Ends active campaign progress in a region according to the 3 decay scenarios.
      */
     public static void endCampaignWithScenario(
@@ -360,13 +333,13 @@ public final class ActiveCampaignMissionManager {
             if (progress.temporaryStructuresBuilt()) {
                 if (isWarVictory && wasCompleted) {
                     // Scenario 3 (completed subregions): Keep builds until player harvests remaining salvage blocks.
-                    com.warfront.mission.site.PendingSalvageManager.registerPostWarStructure(level, progress);
+                    com.warfront.mission.site.snapshot.PendingSalvageManager.registerPostWarStructure(level, progress);
                 } else {
                     // Incomplete missions or Scenario 1/2 expiration: Restore and remove immediately.
-                    com.warfront.mission.site.MissionSiteSnapshotManager.restoreAndRemove(
+                    com.warfront.mission.site.snapshot.MissionSiteSnapshotManager.restoreAndRemove(
                             level, progress.missionInstanceId(), progress.effectiveStructureBlocks(), progress.missionSiteAnchor(),
-                            com.warfront.mission.site.PendingSalvageManager.readWaterRestoreY(progress),
-                            com.warfront.mission.site.PendingSalvageManager.readDryLandBox(progress));
+                            com.warfront.mission.site.snapshot.PendingSalvageManager.readWaterRestoreY(progress),
+                            com.warfront.mission.site.snapshot.PendingSalvageManager.readDryLandBox(progress));
                 }
             }
         }
@@ -503,7 +476,7 @@ public final class ActiveCampaignMissionManager {
         }
 
         // Periodic salvage verification (Scenario 3 — must run even when no regional campaign remains active)
-        com.warfront.mission.site.PendingSalvageManager.tick(level);
+        com.warfront.mission.site.snapshot.PendingSalvageManager.tick(level);
 
         if (ACTIVE_CAMPAIGN_MISSIONS.isEmpty()) {
             return;
@@ -648,7 +621,7 @@ public final class ActiveCampaignMissionManager {
                 .onCleanup(level, regionX, regionZ, subX, subZ, progress);
 
         // Disarm any salvage machinery blocks in the structure for post-capture harvesting (Scenario 2 & 3)
-        com.warfront.mission.site.PendingSalvageManager.findRemainingSalvageBlocks(level, progress);
+        com.warfront.mission.site.snapshot.PendingSalvageManager.findRemainingSalvageBlocks(level, progress);
 
         RegionData regions = RegionData.get(level);
         if (regions != null) {

@@ -45,12 +45,17 @@ public record ClusterArmy(
         return new ClusterArmy(parentHqKey, clusterId, faction, currentRegionX, currentRegionZ, ordinalIndex, epithetIndex, destroyed);
     }
 
+    public static final float INTACT_RESISTANCE_BOOST = 45.0F;
+    public static final float INTACT_STABILITY_BOOST = 10.0F;
+    public static final float DECAPITATED_RESISTANCE_BOOST = 15.0F;
+    public static final float DECAPITATED_STABILITY_BOOST = 5.0F;
+
     public float getResistanceBoost() {
-        return hqDestroyed ? 15.0F : 45.0F;
+        return hqDestroyed ? DECAPITATED_RESISTANCE_BOOST : INTACT_RESISTANCE_BOOST;
     }
 
     public float getStabilityBoost() {
-        return hqDestroyed ? 5.0F : 10.0F;
+        return hqDestroyed ? DECAPITATED_STABILITY_BOOST : INTACT_STABILITY_BOOST;
     }
 
     public Component getDisplayName() {

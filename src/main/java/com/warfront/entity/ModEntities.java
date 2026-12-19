@@ -1,5 +1,28 @@
 package com.warfront.entity;
 
+import com.warfront.entity.pillager.PillagerAlchemistEntity;
+import com.warfront.entity.pillager.PillagerCannoneerEntity;
+import com.warfront.entity.pillager.PillagerCommanderEntity;
+import com.warfront.entity.pillager.PillagerEliteEntity;
+import com.warfront.entity.pillager.PillagerIroncladEntity;
+import com.warfront.entity.pillager.PillagerLegionnaireEntity;
+import com.warfront.entity.pillager.PillagerMarksmanEntity;
+import com.warfront.entity.pillager.PillagerRapidbowEntity;
+import com.warfront.entity.pillager.PillagerRiflemanEntity;
+import com.warfront.entity.pillager.PillagerScoutEntity;
+import com.warfront.entity.pillager.PillagerWarriorEntity;
+import com.warfront.entity.projectile.ArtilleryShellEntity;
+import com.warfront.entity.projectile.BallistaBoltEntity;
+import com.warfront.entity.projectile.CannonBombEntity;
+import com.warfront.entity.projectile.FriendlyArtilleryShellEntity;
+import com.warfront.entity.projectile.FriendlyClusterBombletEntity;
+import com.warfront.entity.projectile.JavelinProjectileEntity;
+import com.warfront.entity.projectile.RifleBulletEntity;
+import com.warfront.entity.vehicle.PillagerAssaultBoatEntity;
+import com.warfront.entity.vehicle.PillagerPatrolBoatEntity;
+import com.warfront.entity.vehicle.SupplyWagonCartEntity;
+import com.warfront.entity.vehicle.SupplyWagonExtensionEntity;
+
 import com.warfront.Warfront;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.entity.EntityType;

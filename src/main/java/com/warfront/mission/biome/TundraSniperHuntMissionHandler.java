@@ -1,14 +1,14 @@
 package com.warfront.mission.biome;
 
-import com.warfront.ai.goal.ArcticSniperHuntGoal;
+import com.warfront.ai.goal.combat.ArcticSniperHuntGoal;
 import com.warfront.entity.EntityTerrainVariant;
 import com.warfront.entity.ModEntities;
-import com.warfront.entity.PillagerRiflemanEntity;
+import com.warfront.entity.pillager.PillagerRiflemanEntity;
 import com.warfront.mission.ActiveCampaignMissionManager;
 import com.warfront.mission.ActiveSubRegionProgress;
 import com.warfront.mission.MissionObjectiveHandler;
 import com.warfront.mission.MissionType;
-import com.warfront.mission.site.MissionSiteAnchorResolver;
+import com.warfront.mission.site.anchor.MissionSiteAnchorResolver;
 import com.warfront.region.Faction;
 import com.warfront.region.RegionData;
 import com.warfront.region.SubRegionPos;

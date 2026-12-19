@@ -2,7 +2,7 @@ package com.warfront.client.model;
 
 import com.warfront.Warfront;
 import com.warfront.entity.EntityTerrainVariant;
-import com.warfront.entity.PillagerRiflemanEntity;
+import com.warfront.entity.pillager.PillagerRiflemanEntity;
 import net.minecraft.resources.ResourceLocation;
 import software.bernie.geckolib.animation.AnimationState;
 import software.bernie.geckolib.cache.GeckoLibCache;

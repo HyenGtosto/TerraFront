@@ -7,11 +7,11 @@ package com.warfront.spawn;
  * enemy roles are unlocked and what encounter size range applies.
  *
  * Tier boundaries:
- * MINIMAL : 0–19
- * LOW : 20–39
- * MODERATE : 40–59
- * HIGH : 60–79
- * EXTREME : 80–100
+ * MINIMAL  : 0–24.9
+ * LOW      : 25–44.9
+ * MODERATE : 45–64.9
+ * HIGH     : 65–84.9
+ * EXTREME  : 85–100
  */
 public enum EnemyResistanceTier {
 

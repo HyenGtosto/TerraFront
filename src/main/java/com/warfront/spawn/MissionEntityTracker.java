@@ -239,7 +239,8 @@ public final class MissionEntityTracker {
             return;
         }
 
-        List<ServerPlayer> players = event.getServer().getPlayerList().getPlayers();
+        // Use Overworld players so brief Nether/End visits do not discard active Overworld mission mobs
+        List<ServerPlayer> players = level.players();
         if (players.isEmpty()) {
             return;
         }

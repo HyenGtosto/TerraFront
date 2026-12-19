@@ -1,20 +1,20 @@
 package com.warfront.spawn;
 
 import com.warfront.Warfront;
-import com.warfront.entity.AbstractPillagerBoatEntity;
+import com.warfront.entity.vehicle.AbstractPillagerBoatEntity;
 import com.warfront.entity.ModEntities;
-import com.warfront.entity.PillagerAssaultBoatEntity;
-import com.warfront.entity.PillagerCannoneerEntity;
-import com.warfront.entity.PillagerMarksmanEntity;
-import com.warfront.entity.PillagerPatrolBoatEntity;
-import com.warfront.entity.PillagerRapidbowEntity;
+import com.warfront.entity.vehicle.PillagerAssaultBoatEntity;
+import com.warfront.entity.pillager.PillagerCannoneerEntity;
+import com.warfront.entity.pillager.PillagerMarksmanEntity;
+import com.warfront.entity.vehicle.PillagerPatrolBoatEntity;
+import com.warfront.entity.pillager.PillagerRapidbowEntity;
 import com.warfront.mission.ActiveSubRegionProgress;
-import com.warfront.mission.site.SubregionWaterMap;
-import com.warfront.mission.site.WaterSurfacePathfinder;
+import com.warfront.mission.site.water.SubregionWaterMap;
+import com.warfront.mission.site.water.WaterSurfacePathfinder;
 import com.warfront.region.Faction;
 import com.warfront.region.RegionData;
 import com.warfront.region.SubRegionPos;
-import com.warfront.region.WarfrontDifficultyHelper;
+import com.warfront.core.WarfrontDifficultyHelper;
 import com.warfront.region.terrain.TerrainClassifier;
 import com.warfront.region.terrain.TerrainType;
 import net.minecraft.core.BlockPos;
@@ -72,7 +72,13 @@ public final class RiverBoatPatrolManager {
     }
 
     public static void tickActiveBoats(ServerLevel level, long gameTime) {
-        if (level == null || ACTIVE_BOATS.isEmpty()) {
+        if (level == null) {
+            return;
+        }
+        if (!SUBREGION_WATER_CACHE.isEmpty() && gameTime % 200L == 0L) {
+            SUBREGION_WATER_CACHE.entrySet().removeIf(e -> gameTime - e.getValue().capturedAtTick > WATER_CACHE_TTL_TICKS);
+        }
+        if (ACTIVE_BOATS.isEmpty()) {
             return;
         }
         for (BoatPatrolEntry entry : List.copyOf(ACTIVE_BOATS.values())) {
@@ -156,6 +162,9 @@ public final class RiverBoatPatrolManager {
     }
 
     public static void onEntityRemoved(ServerLevel level, UUID mobId) {
+        if (ENTRY_BY_ID.isEmpty()) {
+            return;
+        }
         for (BoatPatrolEntry entry : ENTRY_BY_ID.values()) {
             if (entry.boatId.equals(mobId)) {
                 retireEntry(level, entry, false);
@@ -261,9 +270,22 @@ public final class RiverBoatPatrolManager {
 
     private static boolean validateOrRetireActiveBoat(ServerLevel level, BoatPatrolEntry entry, long gameTime) {
         Entity boatEntity = level.getEntity(entry.boatId);
-        if (!(boatEntity instanceof AbstractPillagerBoatEntity boat) || !boat.isAlive()) {
+        if (!(boatEntity instanceof AbstractPillagerBoatEntity boat)) {
+            if (entry.unloadedSinceTick < 0L) {
+                entry.unloadedSinceTick = gameTime;
+            } else if (ManagedSquadLifecycle.isUnloadExpired(entry.unloadedSinceTick, gameTime)) {
+                retireEntry(level, entry, !entry.engagedInCombat);
+                return false;
+            }
+            return true;
+        }
+        if (!boat.isAlive()) {
             retireEntry(level, entry, false);
             return false;
+        }
+        entry.unloadedSinceTick = -1L;
+        if (boat.getTarget() != null) {
+            entry.engagedInCombat = true;
         }
 
         boolean anyPlayerNear = false;
@@ -470,7 +492,7 @@ public final class RiverBoatPatrolManager {
             Mob entity, UUID entryId, Faction faction, int rx, int rz, int sx, int sz
     ) {
         entity.addTag("warfront_boat_patrol");
-        entity.setPersistenceRequired();
+        // Controlled 160m MobDespawnEvent protection instead of permanent setPersistenceRequired()
         CompoundTag data = entity.getPersistentData();
         data.putBoolean("warfront_roaming", true);
         data.putBoolean("isMissionMob", false);
@@ -501,6 +523,8 @@ public final class RiverBoatPatrolManager {
         final UUID boatId;
         final List<UUID> crewIds;
         final long spawnTick;
+        long unloadedSinceTick = -1L;
+        boolean engagedInCombat = false;
         boolean retired = false;
 
         BoatPatrolEntry(UUID entryId, long subKey, UUID boatId, List<UUID> crewIds, long spawnTick) {

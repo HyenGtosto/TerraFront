@@ -1,15 +1,15 @@
 package com.warfront.mission.biome;
 
-import com.warfront.ai.goal.AdvanceToLocationGoal;
-import com.warfront.ai.goal.TrenchGarrisonLeashGoal;
+import com.warfront.ai.goal.combat.AdvanceToLocationGoal;
+import com.warfront.ai.goal.patrol.TrenchGarrisonLeashGoal;
 import com.warfront.block.WarfrontBlocks;
 import com.warfront.entity.ModEntities;
 import com.warfront.mission.ActiveCampaignMissionManager;
 import com.warfront.mission.ActiveSubRegionProgress;
 import com.warfront.mission.MissionObjectiveHandler;
-import com.warfront.mission.site.MissionSiteSnapshot;
-import com.warfront.mission.site.MissionSiteSnapshotManager;
-import com.warfront.mission.site.PlainsTrenchRedoubtBuilder;
+import com.warfront.mission.site.snapshot.MissionSiteSnapshot;
+import com.warfront.mission.site.snapshot.MissionSiteSnapshotManager;
+import com.warfront.mission.site.builder.PlainsTrenchRedoubtBuilder;
 import com.warfront.region.Faction;
 import com.warfront.region.RegionData;
 import com.warfront.spawn.EnemyEncounterSpawner;

@@ -316,6 +316,8 @@ public record LaunchAttackPayload(int regionX, int regionZ, int subX, int subZ, 
             durationTicks = existingSiege.durationTicks(); // preserve remaining campaign timer
             if (sources.isEmpty() && existingSiege.sources() != null && !existingSiege.sources().isEmpty()) {
                 sources.addAll(existingSiege.sources());
+            } else if (existingSiege.sources() != null && sources.size() != existingSiege.sources().size()) {
+                durationTicks = regions.calculateAttackDurationTicks(payload.regionX(), payload.regionZ(), sources);
             }
         }
 

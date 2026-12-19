@@ -1,9 +1,9 @@
 package com.warfront.spawn;
 
 import com.warfront.Warfront;
-import com.warfront.ai.goal.PatrolNavigationHelper;
-import com.warfront.ai.goal.SubregionPatrolGoal;
-import com.warfront.entity.PillagerRapidbowEntity;
+import com.warfront.ai.goal.patrol.PatrolNavigationHelper;
+import com.warfront.ai.goal.patrol.SubregionPatrolGoal;
+import com.warfront.entity.pillager.PillagerRapidbowEntity;
 import com.warfront.mission.ActiveCampaignMissionManager;
 import com.warfront.mission.ActiveSubRegionProgress;
 import com.warfront.mission.CampaignPresenceTracker;
@@ -38,6 +38,7 @@ import net.neoforged.neoforge.event.entity.living.MobDespawnEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -229,7 +230,7 @@ public final class SubregionPatrolManager {
                 onSubregionCaptured(level, rx, rz, sx, sz);
             }
         }
-        RegionScoutManager.retireRegionScout(rx, rz);
+        RegionScoutManager.retireRegionScout(level, rx, rz);
     }
 
     public static void onMobDespawn(MobDespawnEvent event) {
@@ -267,7 +268,9 @@ public final class SubregionPatrolManager {
 
         UUID mobId = mob.getUUID();
         RoamingEntityTracker.unregister(mobId);
-        RiverBoatPatrolManager.onEntityRemoved(level, mobId);
+        if (mob.getPersistentData().getBoolean("isBoatPatrol")) {
+            RiverBoatPatrolManager.onEntityRemoved(level, mobId);
+        }
 
         boolean killed = (mob.getRemovalReason() == Entity.RemovalReason.KILLED) || !mob.isAlive();
         PatrolSquad squad = MOB_TO_SQUAD.remove(mobId);
@@ -402,6 +405,7 @@ public final class SubregionPatrolManager {
             if (!ACTIVE_PATROLS.isEmpty()) ACTIVE_PATROLS.clear();
             if (!SQUAD_BY_ID.isEmpty()) SQUAD_BY_ID.clear();
             if (!MOB_TO_SQUAD.isEmpty()) MOB_TO_SQUAD.clear();
+            if (!OCCUPATION_HUBS.isEmpty()) OCCUPATION_HUBS.clear();
             RegionScoutManager.clearOnPeaceful();
             RiverBoatPatrolManager.clearOnPeaceful(level);
             if (!TERMINAL_PATROL_MOBS.isEmpty()) TERMINAL_PATROL_MOBS.clear();
@@ -410,7 +414,6 @@ public final class SubregionPatrolManager {
 
         long gameTime = level.getGameTime();
         List<ServerPlayer> players = level.players();
-        if (players.isEmpty()) return;
 
         if (!TERMINAL_PATROL_MOBS.isEmpty() && (gameTime - lastTerminalDespawnTick >= TERMINAL_DESPAWN_INTERVAL_TICKS)) {
             lastTerminalDespawnTick = gameTime;
@@ -487,7 +490,12 @@ public final class SubregionPatrolManager {
             }
         }
 
-        Map<Long, int[]> nearbySubRegions = new ConcurrentHashMap<>();
+        ACTIVE_PATROLS.entrySet().removeIf(e -> e.getValue() == null || e.getValue().isEmpty());
+        if (players.isEmpty()) {
+            return;
+        }
+
+        Map<Long, int[]> nearbySubRegions = new HashMap<>();
         for (ServerPlayer player : players) {
             int px = player.getBlockX();
             int pz = player.getBlockZ();
@@ -582,7 +590,7 @@ public final class SubregionPatrolManager {
                 cooldownTicks = SPAWN_COOLDOWN_TICKS;
             }
 
-            cooldownTicks = com.warfront.region.WarfrontDifficultyHelper.scalePatrolCooldownTicks(level, cooldownTicks);
+            cooldownTicks = com.warfront.core.WarfrontDifficultyHelper.scalePatrolCooldownTicks(level, cooldownTicks);
 
             boolean allowLandPatrol = RiverBoatPatrolManager.tickSubregionAndEvaluateLandPatrol(
                     level, regions, rx, rz, sx, sz, targetFaction, gameTime, progress);
@@ -633,7 +641,7 @@ public final class SubregionPatrolManager {
 
         // Size matches resistance tier scaled by Warfront difficulty modifier
         int rawSize = tier.minSpawn() + level.getRandom().nextInt(Math.max(1, tier.maxSpawn() - tier.minSpawn() + 1));
-        int squadSize = com.warfront.region.WarfrontDifficultyHelper.scaleSquadSize(level, rawSize);
+        int squadSize = com.warfront.core.WarfrontDifficultyHelper.scaleSquadSize(level, rawSize);
 
         com.warfront.region.terrain.TerrainClassifier.SubRegionTerrainData subTerrain =
                 com.warfront.region.terrain.TerrainClassifier.getSubRegionTerrain(level, rx, rz, sx, sz);
@@ -687,10 +695,12 @@ public final class SubregionPatrolManager {
                 }
             }
 
-            // Cap Ranged units to preserve melee infantry core
+            // Cap Ranged units to preserve melee infantry core (only swap to FIGHTER when tier allows it)
             if (role == PillagerEnemyRole.RANGED) {
                 if (rangedCount >= maxRanged) {
-                    role = PillagerEnemyRole.FIGHTER;
+                    if (tier.ordinal() >= PillagerEnemyRole.FIGHTER.minimumTier().ordinal()) {
+                        role = PillagerEnemyRole.FIGHTER;
+                    }
                 } else {
                     rangedCount++;
                 }
@@ -991,7 +1001,7 @@ public final class SubregionPatrolManager {
      * Directs an entire patrol squad to track and converge directly upon the player's position.
      */
     public static void dispatchSquadHoming(ServerLevel level, PatrolSquad squad, Player player) {
-        if (squad == null || player == null || !player.isAlive()) return;
+        if (squad == null || player == null || !player.isAlive() || player.isCreative() || player.isSpectator()) return;
         squad.enableHoming(player.getUUID());
         squad.alertSquadToTarget(level, player);
         for (Mob mob : squad.getLivingMembers(level)) {

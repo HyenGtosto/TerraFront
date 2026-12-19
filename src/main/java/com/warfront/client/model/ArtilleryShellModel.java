@@ -1,7 +1,7 @@
 package com.warfront.client.model;
 
 import com.warfront.Warfront;
-import com.warfront.entity.ArtilleryShellEntity;
+import com.warfront.entity.projectile.ArtilleryShellEntity;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.Vec3;
 import software.bernie.geckolib.animation.AnimationState;

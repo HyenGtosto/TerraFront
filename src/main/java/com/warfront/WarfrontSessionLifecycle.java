@@ -10,11 +10,11 @@ import com.warfront.event.RegionTriggerEvents;
 import com.warfront.mission.ActiveCampaignMissionManager;
 import com.warfront.mission.FieldBattleManager;
 import com.warfront.mission.QuickRespawnManager;
-import com.warfront.mission.site.MissionSiteSnapshotManager;
-import com.warfront.mission.site.PendingSalvageManager;
+import com.warfront.mission.site.snapshot.MissionSiteSnapshotManager;
+import com.warfront.mission.site.snapshot.PendingSalvageManager;
 import com.warfront.network.RequestRegionMapPayload;
 import com.warfront.region.RegionData;
-import com.warfront.region.WarfrontWorldLogger;
+import com.warfront.core.WarfrontWorldLogger;
 import com.warfront.region.base.PersistentBaseProtectionManager;
 import com.warfront.region.base.hq.HQGatePortcullisController;
 import com.warfront.region.base.hq.HQSquadPatrolManager;
@@ -79,6 +79,7 @@ public final class WarfrontSessionLifecycle {
         MissionSiteSnapshotManager.clearAll();
         ActiveCampaignMissionManager.clearAll();
         PendingSalvageManager.clearAll();
+        com.warfront.claim.PlayerConstructionTracker.getInstance().clear();
         WarfrontWorldLogger.flushAndShutdown();
         resetTransientSessionCaches();
     }
@@ -92,5 +93,6 @@ public final class WarfrontSessionLifecycle {
         RegionTriggerEvents.removePlayer(player.getUUID());
         FieldBattleManager.removePlayer(player.getUUID());
         QuickRespawnManager.removePlayer(player.getUUID());
+        MeleeEngagementManager.removePlayer(player.getUUID());
     }
 }

@@ -42,6 +42,9 @@ public final class WarfrontClientPayloadHandlers {
                 WarfrontClientPayloadHandlers::handleSyncFactionData);
         registrar.playToClient(FactionActionFeedbackPayload.TYPE, FactionActionFeedbackPayload.STREAM_CODEC,
                 WarfrontClientPayloadHandlers::handleFactionActionFeedback);
+        registrar.playToClient(com.warfront.network.stim.SyncStimStatePayload.TYPE,
+                com.warfront.network.stim.SyncStimStatePayload.STREAM_CODEC,
+                WarfrontClientPayloadHandlers::handleSyncStimState);
     }
 
     public static void handleRegionMap(RegionMapPayload payload, IPayloadContext context) {
@@ -85,5 +88,15 @@ public final class WarfrontClientPayloadHandlers {
 
     public static void handleFactionActionFeedback(FactionActionFeedbackPayload payload, IPayloadContext context) {
         context.enqueueWork(() -> FactionClientState.get().setFeedback(payload.success(), payload.message()));
+    }
+
+    public static void handleSyncStimState(com.warfront.network.stim.SyncStimStatePayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> com.warfront.client.stim.StimClientState.update(
+                payload.recentStimCount(),
+                payload.decayTicksRemaining(),
+                payload.overdoseLocked(),
+                payload.doubleJumpCooldownTicks(),
+                payload.dashCooldownTicks()
+        ));
     }
 }

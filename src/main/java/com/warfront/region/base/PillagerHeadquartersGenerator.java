@@ -158,7 +158,7 @@ public class PillagerHeadquartersGenerator implements BaseBuildingGenerator {
         for (int x = interiorMinX; x <= interiorMaxX; x++) {
             for (int z = interiorMinZ; z <= interiorMaxZ; z++) {
                 int surfaceY = level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z);
-                int clearMaxY = Math.max(surfaceY, baseY + 20);
+                int clearMaxY = Math.max(surfaceY, baseY + 30);
                 for (int y = baseY + 1; y <= clearMaxY; y++) {
                     mpos.set(x, y, z);
                     BlockState state = level.getBlockState(mpos);

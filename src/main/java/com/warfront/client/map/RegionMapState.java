@@ -241,37 +241,35 @@ public final class RegionMapState {
         return changed;
     }
 
-    public TickAction tickTimer() {
-        long currentTimeMs = System.currentTimeMillis();
-        if (lastTickTimeMs == 0L) {
-            lastTickTimeMs = currentTimeMs;
+    private int clientTickCounter = 0;
+
+    public TickAction tickOneClientTick() {
+        clientTickCounter++;
+        if (clientTickCounter < 20) {
+            return TickAction.NONE;
+        }
+        clientTickCounter = 0;
+
+        if (selectedRegion != null && selectedRegion.remainingSiegeTicks() > 0) {
+            long newTicks = Math.max(0L, selectedRegion.remainingSiegeTicks() - 20L);
+            selectedRegion = selectedRegion.withRemainingSiegeTicks(newTicks);
+            if (newTicks == 0L) {
+                return TickAction.REFRESH_ALL;
+            }
         }
 
-        if (currentTimeMs - lastTickTimeMs >= 1000L) {
-            long secondsElapsed = (currentTimeMs - lastTickTimeMs) / 1000L;
-            lastTickTimeMs = currentTimeMs;
-
-            if (selectedRegion != null && selectedRegion.remainingSiegeTicks() > 0) {
-                long newTicks = Math.max(0L, selectedRegion.remainingSiegeTicks() - (secondsElapsed * 20L));
-                selectedRegion = selectedRegion.withRemainingSiegeTicks(newTicks);
-                if (newTicks == 0L) {
-                    return TickAction.REFRESH_ALL;
-                }
+        if (selectedRegion != null && selectedRegion.isAwaitingReinforcements() && !selectedRegion.isEncircled() && selectedRegion.reinforcementRemainingTicks() > 0) {
+            long newReinfTicks = Math.max(0L, selectedRegion.reinforcementRemainingTicks() - 20L);
+            selectedRegion = selectedRegion.withReinforcementRemainingTicks(newReinfTicks);
+            if (newReinfTicks == 0L) {
+                return TickAction.REFRESH_ALL;
             }
+        }
 
-            if (selectedRegion != null && selectedRegion.isAwaitingReinforcements() && !selectedRegion.isEncircled() && selectedRegion.reinforcementRemainingTicks() > 0) {
-                long newReinfTicks = Math.max(0L, selectedRegion.reinforcementRemainingTicks() - (secondsElapsed * 20L));
-                selectedRegion = selectedRegion.withReinforcementRemainingTicks(newReinfTicks);
-                if (newReinfTicks == 0L) {
-                    return TickAction.REFRESH_ALL;
-                }
-            }
-
-            syncTimerTicks++;
-            if (syncTimerTicks >= 4 && selectedRegion != null && (!viewType.hasFogOfWar() || selectedRegion.isVisited())) {
-                syncTimerTicks = 0;
-                return TickAction.SYNC_DETAILS;
-            }
+        syncTimerTicks++;
+        if (syncTimerTicks >= 4 && selectedRegion != null && (!viewType.hasFogOfWar() || selectedRegion.isVisited())) {
+            syncTimerTicks = 0;
+            return TickAction.SYNC_DETAILS;
         }
 
         return TickAction.NONE;

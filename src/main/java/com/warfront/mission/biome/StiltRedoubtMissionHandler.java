@@ -1,14 +1,14 @@
 package com.warfront.mission.biome;
 
-import com.warfront.ai.goal.MissionPostGuardGoal;
+import com.warfront.ai.goal.mission.MissionPostGuardGoal;
 import com.warfront.entity.ModEntities;
 import com.warfront.mission.ActiveCampaignMissionManager;
 import com.warfront.mission.ActiveSubRegionProgress;
 import com.warfront.mission.MissionObjectiveHandler;
-import com.warfront.mission.site.MissionSiteAnchorResolver;
-import com.warfront.mission.site.MissionSiteSnapshot;
-import com.warfront.mission.site.MissionSiteSnapshotManager;
-import com.warfront.mission.site.WetlandMissionStructures;
+import com.warfront.mission.site.anchor.MissionSiteAnchorResolver;
+import com.warfront.mission.site.snapshot.MissionSiteSnapshot;
+import com.warfront.mission.site.snapshot.MissionSiteSnapshotManager;
+import com.warfront.mission.site.builder.WetlandMissionStructures;
 import com.warfront.region.Faction;
 import com.warfront.region.RegionData;
 import net.minecraft.core.BlockPos;

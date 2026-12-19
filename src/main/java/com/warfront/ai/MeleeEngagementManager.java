@@ -1,8 +1,8 @@
 package com.warfront.ai;
 
-import com.warfront.entity.PillagerEliteEntity;
-import com.warfront.entity.PillagerLegionnaireEntity;
-import com.warfront.entity.PillagerWarriorEntity;
+import com.warfront.entity.pillager.PillagerEliteEntity;
+import com.warfront.entity.pillager.PillagerLegionnaireEntity;
+import com.warfront.entity.pillager.PillagerWarriorEntity;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
@@ -586,10 +586,8 @@ public class MeleeEngagementManager {
                             targetSlotIdx = i;
                         }
                     }
-                    // Because eligibleReserves is sorted by effDist, once effDist cannot beat even max incumbent we can stop if already found
-                    if (bestChallengerIdx == 0) {
-                        break;
-                    }
+                    // Keep evaluating later challengers in case a close-threat bonus applies
+                    // (do not break solely on bestChallengerIdx == 0)
                 }
 
                 if (bestChallengerIdx == -1 || targetSlotIdx == -1) {
@@ -660,8 +658,7 @@ public class MeleeEngagementManager {
             for (int i = 0; i < maxSlots; i++) {
                 UUID incId = activeSlots[i];
                 if (incId == null) continue;
-                Mob inc = (Mob) sl.getEntity(incId);
-                if (inc == null) continue;
+                if (!(sl.getEntity(incId) instanceof Mob inc)) continue;
 
                 double eff = computeEffectiveDistance(inc, player, isEliteMob(inc));
                 if (!isBusyAttacking(inc)) {
@@ -678,7 +675,7 @@ public class MeleeEngagementManager {
             int replaceIdx = (worstIdx != -1) ? worstIdx : fallbackFarIdx;
             if (replaceIdx != -1) {
                 UUID oldId = activeSlots[replaceIdx];
-                Mob oldMob = (Mob) sl.getEntity(oldId);
+                Mob oldMob = (sl.getEntity(oldId) instanceof Mob m) ? m : null;
                 activeTrackers.remove(oldId);
                 if (oldMob != null && isValidTargetingPlayer(oldMob) && oldMob.distanceToSqr(player) <= MAX_RESERVE_TRACK_DISTANCE_SQ) {
                     reserveMobs.put(oldId, isEliteMob(oldMob));
@@ -697,8 +694,6 @@ public class MeleeEngagementManager {
             this.orderExpiryGameTime = (nextOrder == CommanderOrder.NONE) ? 0L : (level.getGameTime() + durationTicks);
             if (level instanceof ServerLevel sl) {
                 rebalance(sl);
-            } else {
-                promoteReserve(level);
             }
         }
     }
@@ -810,6 +805,12 @@ public class MeleeEngagementManager {
      */
     public static void onMobDied(LivingEntity target, Mob mob) {
         releaseSlot(target, mob);
+    }
+
+    public static void removePlayer(UUID playerUuid) {
+        if (playerUuid != null) {
+            GROUPS.remove(playerUuid);
+        }
     }
 
     public static void clearAll() {

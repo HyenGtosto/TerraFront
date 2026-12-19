@@ -1,6 +1,6 @@
 package com.warfront.client.sound;
 
-import com.warfront.block.entity.MortarAudioSource;
+import com.warfront.sound.MortarAudioSource;
 import net.minecraft.client.resources.sounds.AbstractTickableSoundInstance;
 import net.minecraft.client.resources.sounds.SoundInstance;
 import net.minecraft.core.BlockPos;

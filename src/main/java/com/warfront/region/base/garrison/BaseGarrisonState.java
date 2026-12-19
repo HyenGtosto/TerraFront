@@ -67,8 +67,10 @@ public final class BaseGarrisonState {
 
     @Nullable
     public GarrisonSlot getSlot(int slotIndex) {
-        if (slotIndex >= 0 && slotIndex < slots.size()) {
-            return slots.get(slotIndex);
+        for (GarrisonSlot slot : slots) {
+            if (slot.slotIndex() == slotIndex) {
+                return slot;
+            }
         }
         return null;
     }

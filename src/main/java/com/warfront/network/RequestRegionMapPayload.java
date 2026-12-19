@@ -242,8 +242,7 @@ public record RequestRegionMapPayload(MapViewType viewType) implements CustomPac
                 if (arrowPermitted) {
                     siegeArrows.add(new RegionMapPayload.SiegeArrowData(
                             src.x(), src.z(),
-                            trx, trz,
-                            campaign.encircled()
+                            trx, trz
                     ));
                 }
             }

@@ -92,12 +92,8 @@ public final class EnemyEntityResolver {
         return switch (role) {
             case ARMORED_ELITE ->
                     ModEntities.PILLAGER_ELITE.get().create(level);
-            case FIGHTER ->
-                    ModEntities.PILLAGER_WARRIOR.get().create(level);
             case SCOUT ->
                     ModEntities.PILLAGER_SCOUT.get().create(level);
-            case RANGED ->
-                    ModEntities.PILLAGER_MARKSMAN.get().create(level);
             case COMMANDER -> level.getRandom().nextBoolean()
                     ? ModEntities.PILLAGER_ALCHEMIST.get().create(level)
                     : ModEntities.PILLAGER_COMMANDER.get().create(level);
@@ -107,6 +103,7 @@ public final class EnemyEntityResolver {
                     ModEntities.PILLAGER_RAPIDBOW.get().create(level);
             case IRONCLAD ->
                     ModEntities.PILLAGER_IRONCLAD.get().create(level);
+            case FIGHTER, RANGED -> throw new IllegalStateException("Handled above: " + role);
         };
     }
 

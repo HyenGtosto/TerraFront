@@ -9,8 +9,6 @@ import net.minecraft.server.level.ServerLevel;
 public interface FactionGenerator {
     Faction getFaction();
 
-    FactionGeneratorConfig getConfig();
-
     /**
      * Evaluates whether this faction controls the region at (regionX, regionZ).
      *

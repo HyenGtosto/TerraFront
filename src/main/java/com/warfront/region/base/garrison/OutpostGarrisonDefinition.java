@@ -1,11 +1,11 @@
 package com.warfront.region.base.garrison;
 
 import com.warfront.entity.ModEntities;
-import com.warfront.entity.PillagerCommanderEntity;
-import com.warfront.entity.PillagerMarksmanEntity;
-import com.warfront.entity.PillagerWarriorEntity;
-import com.warfront.ai.goal.MissionPostGuardGoal;
-import com.warfront.ai.goal.OutpostMarksmanPatrolGoal;
+import com.warfront.entity.pillager.PillagerCommanderEntity;
+import com.warfront.entity.pillager.PillagerMarksmanEntity;
+import com.warfront.entity.pillager.PillagerWarriorEntity;
+import com.warfront.ai.goal.mission.MissionPostGuardGoal;
+import com.warfront.ai.goal.patrol.OutpostMarksmanPatrolGoal;
 import com.warfront.loot.OutpostLootManager;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;

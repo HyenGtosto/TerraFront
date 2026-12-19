@@ -1,20 +1,20 @@
 package com.warfront.mission.universal;
 
-import com.warfront.ai.goal.MissionPostGuardGoal;
+import com.warfront.ai.goal.mission.MissionPostGuardGoal;
 import com.warfront.block.SalvageMachineryBlock;
 import com.warfront.block.WarfrontBlocks;
 import com.warfront.entity.ModEntities;
-import com.warfront.entity.PillagerCommanderEntity;
+import com.warfront.entity.pillager.PillagerCommanderEntity;
 import com.warfront.mission.ActiveCampaignMissionManager;
 import com.warfront.mission.ActiveSubRegionProgress;
 import com.warfront.mission.MissionObjectiveHandler;
 import com.warfront.mission.WeightedMissionSelector;
 import com.warfront.mission.biome.BiomeMissionSiteHelper;
-import com.warfront.mission.site.HardMissionStructures;
-import com.warfront.mission.site.MissionSiteAnchorResolver;
-import com.warfront.mission.site.MissionSiteSnapshot;
-import com.warfront.mission.site.MissionSiteSnapshotManager;
-import com.warfront.mission.site.MissionTemplatePlacer;
+import com.warfront.mission.site.builder.HardMissionStructures;
+import com.warfront.mission.site.anchor.MissionSiteAnchorResolver;
+import com.warfront.mission.site.snapshot.MissionSiteSnapshot;
+import com.warfront.mission.site.snapshot.MissionSiteSnapshotManager;
+import com.warfront.mission.site.builder.MissionTemplatePlacer;
 import com.warfront.region.Faction;
 import com.warfront.region.RegionData;
 import com.warfront.spawn.EnemyEntityResolver;
@@ -78,6 +78,7 @@ public final class OfficerHuntMissionHandler implements MissionObjectiveHandler 
         int responseKills = 0;
         final int targetResponseKills = TARGET_RESPONSE_KILLS;
         long lastTickTime = 0;
+        long rehydratedAtTick = 0;
         boolean victorious = false;
 
         OfficerHuntData(
@@ -192,7 +193,8 @@ public final class OfficerHuntMissionHandler implements MissionObjectiveHandler 
                 data.survivalTicks += 1;
             }
 
-            if (now % 20L == 0L && !data.responseSquadUuids.isEmpty()) {
+            if (now % 20L == 0L && !data.responseSquadUuids.isEmpty()
+                    && level.hasChunkAt(data.anchor) && now - data.rehydratedAtTick >= 40L) {
                 boolean swept = false;
                 Iterator<UUID> it = data.responseSquadUuids.iterator();
                 while (it.hasNext()) {
@@ -205,14 +207,28 @@ public final class OfficerHuntMissionHandler implements MissionObjectiveHandler 
                         swept = true;
                     }
                 }
-                if (swept && data.responseKills >= data.targetResponseKills) {
-                    triggerVictory(level, regionX, regionZ, subX, subZ, progress, data, player);
-                    return;
+                if (swept) {
+                    progress.setSecondaryCurrentProgress(data.responseKills);
+                    RegionData regions = RegionData.get(level);
+                    if (regions != null) {
+                        regions.setDirty();
+                    }
+                    if (data.responseKills >= data.targetResponseKills) {
+                        triggerVictory(level, regionX, regionZ, subX, subZ, progress, data, player);
+                        return;
+                    }
                 }
             }
 
             int remainingSeconds = Math.max(0, 45 - (data.survivalTicks / 20));
-            progress.setCurrentProgress(45 - remainingSeconds);
+            int newProg = 45 - remainingSeconds;
+            if (newProg != progress.currentProgress()) {
+                progress.setCurrentProgress(newProg);
+                RegionData regions = RegionData.get(level);
+                if (regions != null) {
+                    regions.setDirty();
+                }
+            }
 
             if (data.survivalTicks % 20 == 0 && remainingSeconds > 0) {
                 if (player != null) {
@@ -342,13 +358,23 @@ public final class OfficerHuntMissionHandler implements MissionObjectiveHandler 
                         warDeskPositions.stream().mapToInt(BlockPos::getZ).sum() / warDeskPositions.size());
 
         OfficerHuntData data = new OfficerHuntData(anchor, warDeskMid, warDeskPositions, chestPositions);
+        data.rehydratedAtTick = level.getGameTime();
         if (progress.phaseIndex() == 2) {
             data.survivalTicks = Math.max(0, progress.currentProgress()) * 20;
+            data.responseKills = Math.max(0, progress.secondaryCurrentProgress());
             data.lastTickTime = level.getGameTime();
         }
 
         for (UUID uuid : progress.trackedEntityUuids()) {
-            if (!(level.getEntity(uuid) instanceof Mob mob) || !mob.isAlive()) {
+            Entity ent = level.getEntity(uuid);
+            if (ent == null) {
+                // Chunk/entity not yet loaded during rehydration: keep UUID tracked as responder in Phase 2
+                if (progress.phaseIndex() == 2) {
+                    data.responseSquadUuids.add(uuid);
+                }
+                continue;
+            }
+            if (!(ent instanceof Mob mob) || !mob.isAlive()) {
                 continue;
             }
             BiomeMissionSiteHelper.stripWanderGoals(mob);
@@ -365,10 +391,6 @@ public final class OfficerHuntMissionHandler implements MissionObjectiveHandler 
                 double radius = mob.getPersistentData().getBoolean("isOfficerResponse") ? 20.0D : 18.0D;
                 mob.goalSelector.addGoal(1, new MissionPostGuardGoal(mob, guardPost, radius, 1.15D));
             }
-        }
-
-        if (progress.phaseIndex() == 2) {
-            data.responseKills = Math.max(0, TARGET_RESPONSE_KILLS - data.responseSquadUuids.size());
         }
         return data;
     }

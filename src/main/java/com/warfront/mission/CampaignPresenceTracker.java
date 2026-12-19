@@ -296,6 +296,9 @@ public final class CampaignPresenceTracker {
     public static void tickPresence(
             ServerLevel level,
             Map<Long, Map<Integer, ActiveSubRegionProgress>> activeCampaignMissions) {
+        if (level == null || level.players().isEmpty()) {
+            return;
+        }
         for (Map.Entry<Long, Map<Integer, ActiveSubRegionProgress>> entry : activeCampaignMissions.entrySet()) {
             long regionKey = entry.getKey();
             Map<Integer, ActiveSubRegionProgress> subMissions = entry.getValue();

@@ -1,5 +1,10 @@
 package com.warfront.entity;
 
+import com.warfront.entity.pillager.PillagerIroncladEntity;
+import com.warfront.entity.pillager.PillagerMarksmanEntity;
+import com.warfront.entity.projectile.RifleBulletEntity;
+import com.warfront.entity.vehicle.AbstractPillagerBoatEntity;
+
 import it.unimi.dsi.fastutil.ints.Int2LongOpenHashMap;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
@@ -116,10 +121,11 @@ public final class AlliedFactionHelper {
                 return;
             }
 
-            // Smoke Screen: Blocks target acquisition if either entity is inside smoke or line of sight is obstructed
-            if (SmokeScreenEntity.isInsideSmoke(entity.position())
+            // Smoke Screen: skip smoke checks completely when no active smoke screens exist
+            if (SmokeScreenEntity.hasAnyActiveClouds()
+                    && (SmokeScreenEntity.isInsideSmoke(entity.position())
                     || SmokeScreenEntity.isInsideSmoke(newTarget.position())
-                    || SmokeScreenEntity.isObstructedBySmoke(entity.getEyePosition(), newTarget.getEyePosition())) {
+                    || SmokeScreenEntity.isObstructedBySmoke(entity.getEyePosition(), newTarget.getEyePosition()))) {
                 event.setNewAboutToBeSetTarget(null);
                 event.setCanceled(true);
             }

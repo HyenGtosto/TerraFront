@@ -3,7 +3,7 @@ package com.warfront.client.renderer;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import com.warfront.client.model.BallistaBoltModel;
-import com.warfront.entity.BallistaBoltEntity;
+import com.warfront.entity.projectile.BallistaBoltEntity;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.world.phys.Vec3;
 import software.bernie.geckolib.renderer.GeoEntityRenderer;

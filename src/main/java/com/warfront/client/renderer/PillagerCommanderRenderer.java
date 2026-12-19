@@ -1,7 +1,7 @@
 package com.warfront.client.renderer;
 
 import com.warfront.client.model.PillagerCommanderModel;
-import com.warfront.entity.PillagerCommanderEntity;
+import com.warfront.entity.pillager.PillagerCommanderEntity;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 
 public class PillagerCommanderRenderer extends WarfrontGeoEntityRenderer<PillagerCommanderEntity> {

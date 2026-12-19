@@ -3,14 +3,14 @@ package com.warfront.mission.biome;
 import com.warfront.Warfront;
 import com.warfront.mission.ActiveCampaignMissionManager;
 import com.warfront.mission.ActiveSubRegionProgress;
-import com.warfront.mission.site.MissionSiteSnapshot;
-import com.warfront.mission.site.MissionSiteSnapshotManager;
-import com.warfront.mission.site.PendingSalvageManager;
-import com.warfront.mission.site.RiverMissionStructures;
-import com.warfront.mission.site.RiverMissionStructures.GarrisonSpawn;
-import com.warfront.mission.site.SubregionWaterMap;
-import com.warfront.mission.site.WaterSiteAnchorResolver;
-import com.warfront.mission.site.WaterSiteAnchorResolver.DamPlacement;
+import com.warfront.mission.site.snapshot.MissionSiteSnapshot;
+import com.warfront.mission.site.snapshot.MissionSiteSnapshotManager;
+import com.warfront.mission.site.snapshot.PendingSalvageManager;
+import com.warfront.mission.site.builder.RiverMissionStructures;
+import com.warfront.mission.site.builder.RiverMissionStructures.GarrisonSpawn;
+import com.warfront.mission.site.water.SubregionWaterMap;
+import com.warfront.mission.site.anchor.WaterSiteAnchorResolver;
+import com.warfront.mission.site.anchor.WaterSiteAnchorResolver.DamPlacement;
 import com.warfront.region.Faction;
 import com.warfront.region.RegionData;
 import net.minecraft.core.BlockPos;
@@ -43,7 +43,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * Objective handler for RIVER_DAM_DESTRUCTION (River Hard #1).
  * Dual concurrent objectives:
  * 1) Eliminate all defenders across the bridgeheads, open watchtowers, bridge span, and control room.
- * 2) Destroy >= 35% of the water-blocking dam masonry at or below water level across the river span.
+ * 2) Destroy >= 35% of the water-blocking dam masonry across the upper 3 masonry layers of the dam wall.
  */
 public final class RiverDamDestructionMissionHandler extends AbstractRiverMissionHandler {
 

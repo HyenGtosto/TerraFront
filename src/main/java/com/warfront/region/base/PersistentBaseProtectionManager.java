@@ -159,7 +159,7 @@ public final class PersistentBaseProtectionManager {
             // Scenario 4: Player won the war on region -> base remains decay
             if (reg.owner() == com.warfront.region.Faction.HUMANITY) {
                 // If there is an active pending salvage site waiting for loot collection in this region, defer decay
-                if (com.warfront.mission.site.PendingSalvageManager.hasPendingSiteForRegion(rx, rz)) {
+                if (com.warfront.mission.site.snapshot.PendingSalvageManager.hasPendingSiteForRegion(rx, rz)) {
                     continue;
                 }
                 decayBaseRemainsIfPresent(level, rx, rz, reg, anchor, regions);
@@ -262,7 +262,7 @@ public final class PersistentBaseProtectionManager {
         }
 
         if (!remainingBlocks.isEmpty()) {
-            com.warfront.mission.site.MissionSiteSnapshotManager.queueGradualDemolition(level, remainingBlocks, anchor);
+            com.warfront.mission.site.snapshot.MissionSiteSnapshotManager.queueGradualDemolition(level, remainingBlocks, anchor);
             Warfront.LOGGER.info("[Warfront] Queued {} remaining base blocks in Humanity-captured Region ({}, {}) for gradual decay.",
                     remainingBlocks.size(), rx, rz);
         }
@@ -350,7 +350,7 @@ public final class PersistentBaseProtectionManager {
             if (!level.hasChunkAt(pos)) continue;
             net.minecraft.world.Clearable.tryClear(level.getBlockEntity(pos));
             BlockState targetState = (pos.getY() == floorY - 1)
-                    ? com.warfront.mission.site.MissionSiteSnapshotManager.resolveFallbackSurfaceBlock(level, pos, clearingSet)
+                    ? com.warfront.mission.site.snapshot.MissionSiteSnapshotManager.resolveFallbackSurfaceBlock(level, pos, clearingSet)
                     : Blocks.AIR.defaultBlockState();
             if (!level.getBlockState(pos).is(targetState.getBlock())) {
                 level.setBlock(pos, targetState, 3);
@@ -388,6 +388,15 @@ public final class PersistentBaseProtectionManager {
         boolean anySubregionAtWar = false;
         List<Map.Entry<BlockPos, BlockState>> damagedEntries = new ArrayList<>();
         RegionData.SiegeCampaign siege = (regions != null) ? regions.getSiege(rx, rz) : null;
+        // Precompute 4-bit active war mask once instead of calling hasActiveMission per block (~20k blocks on HQ)
+        int warSubMask = (siege != null) ? (siege.activeSubRegionsMask() & 0xF) : 0;
+        for (int bit = 0; bit < 4; bit++) {
+            if ((warSubMask & (1 << bit)) == 0
+                    && ActiveCampaignMissionManager.hasActiveMission(rx, rz, bit & 1, (bit >> 1) & 1)) {
+                warSubMask |= (1 << bit);
+            }
+        }
+        anySubregionAtWar = (warSubMask != 0);
 
         for (Map.Entry<BlockPos, BlockState> entry : blueprint.entrySet()) {
             BlockPos pos = entry.getKey();
@@ -407,22 +416,12 @@ public final class PersistentBaseProtectionManager {
                 continue;
             }
 
-            // Subregion-Aware Repair Partitioning:
-            // Evaluate which subregion this block belongs to
+            // Subregion-Aware Repair Partitioning
             int localX = Math.floorMod(pos.getX(), RegionData.REGION_SIZE_BLOCKS);
             int localZ = Math.floorMod(pos.getZ(), RegionData.REGION_SIZE_BLOCKS);
-            int sx = localX / 64;
-            int sz = localZ / 64;
-            int subBit = sz * 2 + sx;
+            int subBit = ((localZ >> 6) << 1) | (localX >> 6);
 
-            boolean subregionAtWar = ActiveCampaignMissionManager.hasActiveMission(rx, rz, sx, sz);
-            if (!subregionAtWar && siege != null) {
-                subregionAtWar = (siege.activeSubRegionsMask() & (1 << subBit)) != 0;
-            }
-
-            if (subregionAtWar) {
-                // Active combat mission on this side of the base: skip repair so destruction persists!
-                anySubregionAtWar = true;
+            if ((warSubMask & (1 << subBit)) != 0) {
                 continue;
             }
 

@@ -8,7 +8,7 @@ import com.warfront.Warfront;
 import com.warfront.region.BaseTier;
 import com.warfront.region.Faction;
 import com.warfront.region.RegionData;
-import com.warfront.region.WarfrontDifficulty;
+import com.warfront.core.WarfrontDifficulty;
 import java.util.Arrays;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -370,6 +370,10 @@ public final class RegionCommands {
     private static int setupStructureBlock(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         ServerPlayer player = context.getSource().getPlayerOrException();
         ServerLevel level = player.serverLevel();
+        if (level.dimension() != net.minecraft.world.level.Level.OVERWORLD) {
+            context.getSource().sendFailure(Component.translatable("command.warfront.overworld_only"));
+            return 0;
+        }
         RegionData regions = RegionData.get(level);
         RegionData.Region region = regions.regionAt(player.blockPosition());
 
@@ -421,6 +425,10 @@ public final class RegionCommands {
     private static int spawnMissionStructureForExport(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         ServerPlayer player = context.getSource().getPlayerOrException();
         ServerLevel level = player.serverLevel();
+        if (level.dimension() != net.minecraft.world.level.Level.OVERWORLD) {
+            context.getSource().sendFailure(Component.translatable("command.warfront.overworld_only"));
+            return 0;
+        }
         String typeArg = StringArgumentType.getString(context, "type").toLowerCase(java.util.Locale.ROOT);
 
         int sizeX;
@@ -473,7 +481,7 @@ public final class RegionCommands {
 
         net.minecraft.core.Direction facing = player.getDirection();
         BlockPos forward = player.blockPosition().relative(facing, 12);
-        int surfaceY = com.warfront.mission.site.MissionSiteAnchorResolver.findBareTerrainSurfaceY(level, forward.getX(), forward.getZ());
+        int surfaceY = com.warfront.mission.site.anchor.MissionSiteAnchorResolver.findBareTerrainSurfaceY(level, forward.getX(), forward.getZ());
         if (surfaceY == Integer.MIN_VALUE) {
             surfaceY = level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, forward.getX(), forward.getZ());
         }
@@ -481,32 +489,32 @@ public final class RegionCommands {
 
         int minY = anchor.getY();
         if ("mountain_lookout_post".equals(typeArg)) {
-            com.warfront.mission.site.MountainMissionStructures.buildMountainLookoutPostDetailed(level, anchor, null);
+            com.warfront.mission.site.builder.MountainMissionStructures.buildMountainLookoutPostDetailed(level, anchor, null);
         } else if ("mountain_ridge_camp".equals(typeArg)) {
-            com.warfront.mission.site.MountainMissionStructures.buildMountainRidgeCampDetailed(level, anchor, null);
+            com.warfront.mission.site.builder.MountainMissionStructures.buildMountainRidgeCampDetailed(level, anchor, null);
             minY = anchor.getY() - 1;
         } else if ("mountain_beacon_bastion".equals(typeArg)) {
-            com.warfront.mission.site.MountainMissionStructures.buildSummitBeaconBastionDetailed(level, anchor, null);
+            com.warfront.mission.site.builder.MountainMissionStructures.buildSummitBeaconBastionDetailed(level, anchor, null);
         } else if ("forest_logging_depot".equals(typeArg)) {
-            com.warfront.mission.site.ForestMissionStructures.buildForestLoggingDepotDetailed(level, anchor, null);
+            com.warfront.mission.site.builder.ForestMissionStructures.buildForestLoggingDepotDetailed(level, anchor, null);
             minY = anchor.getY() - 1;
         } else if ("forest_hunting_stash_shack".equals(typeArg)) {
-            com.warfront.mission.site.ForestMissionStructures.buildForestHuntingStashShackSingle(level, anchor, null);
+            com.warfront.mission.site.builder.ForestMissionStructures.buildForestHuntingStashShackSingle(level, anchor, null);
             minY = anchor.getY() - 1;
         } else if ("forest_hunting_stash".equals(typeArg)) {
-            com.warfront.mission.site.ForestMissionStructures.buildForestHuntingStashDetailed(level, anchor, null);
+            com.warfront.mission.site.builder.ForestMissionStructures.buildForestHuntingStashDetailed(level, anchor, null);
             minY = anchor.getY() - 1;
         } else if ("forest_sniping_blind_tower".equals(typeArg)) {
-            com.warfront.mission.site.ForestMissionStructures.buildForestSnipingBlindTowerSingle(level, anchor, null);
+            com.warfront.mission.site.builder.ForestMissionStructures.buildForestSnipingBlindTowerSingle(level, anchor, null);
             minY = anchor.getY() - 1;
         } else if ("forest_sniping_blinds".equals(typeArg)) {
-            com.warfront.mission.site.ForestMissionStructures.buildForestCanopyBlindsDetailed(level, anchor, null);
+            com.warfront.mission.site.builder.ForestMissionStructures.buildForestCanopyBlindsDetailed(level, anchor, null);
             minY = anchor.getY() - 1;
         } else if ("forest_underground_bunker".equals(typeArg)) {
-            com.warfront.mission.site.ForestMissionStructures.buildForestUndergroundBunkerDetailed(level, anchor, null);
+            com.warfront.mission.site.builder.ForestMissionStructures.buildForestUndergroundBunkerDetailed(level, anchor, null);
             minY = anchor.getY() - 11;
         } else {
-            com.warfront.mission.site.MountainMissionStructures.buildMountainRidgeBatteryDetailed(level, anchor, null);
+            com.warfront.mission.site.builder.MountainMissionStructures.buildMountainRidgeBatteryDetailed(level, anchor, null);
             minY = anchor.getY() - 5;
         }
 
@@ -579,7 +587,9 @@ public final class RegionCommands {
         RegionData.Region updatedCenter = regions.regionAt(centerRX, centerRZ);
 
         if (centerPlaced) {
-            String anchorText = updatedCenter.baseAnchor() != null ? updatedCenter.baseAnchor().toShortString() : "anchor";
+            Component anchorText = updatedCenter.baseAnchor() != null
+                    ? Component.literal(updatedCenter.baseAnchor().toShortString())
+                    : Component.translatable("screen.warfront.unknown");
             context.getSource().sendSuccess(
                     () -> Component.translatable("command.warfront.cluster.spawn_success",
                             tier.displayName(), faction.displayName(), updatedRegions, centerRX, centerRZ, anchorText),

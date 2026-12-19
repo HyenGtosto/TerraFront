@@ -392,9 +392,29 @@ public class HQGatePortcullisController {
                     requestClose(level, state.id, null);
                 }
             } else if (gameTime % 40L == 0L && areAllBarChunksLoaded(level, state)) {
-                // Ensure closed, unbreached gates always remain completely intact atomically (never half-repaired)
-                restoreAllBarsAtomically(level, state);
+                int hqRX = Math.floorDiv(hqAnchor.getX(), com.warfront.region.RegionData.REGION_SIZE_BLOCKS);
+                int hqRZ = Math.floorDiv(hqAnchor.getZ(), com.warfront.region.RegionData.REGION_SIZE_BLOCKS);
+                boolean atWar = com.warfront.mission.ActiveCampaignMissionManager.hasAnyActiveMissionInRegion(hqRX, hqRZ)
+                        || com.warfront.region.base.PersistentBaseProtectionManager.isBaseAtWar(
+                                level, hqRX, hqRZ, hqAnchor, com.warfront.region.RegionData.get(level));
+                // Do not rebuild partially damaged gate bars mid-assault
+                if (!atWar) {
+                    restoreAllBarsAtomically(level, state);
+                }
             }
+        }
+    }
+
+    public static void removeForHq(BlockPos anchor) {
+        if (anchor != null) {
+            CONTROLLERS.remove(anchor);
+        }
+    }
+
+    public void releaseAllLeasesForHolder(java.util.UUID holderId) {
+        if (holderId == null) return;
+        for (GateState state : gates.values()) {
+            state.openLeases.remove(holderId);
         }
     }
 }

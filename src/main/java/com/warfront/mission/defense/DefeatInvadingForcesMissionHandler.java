@@ -1,6 +1,6 @@
 package com.warfront.mission.defense;
 
-import com.warfront.ai.goal.AdvanceToLocationGoal;
+import com.warfront.ai.goal.combat.AdvanceToLocationGoal;
 import com.warfront.mission.ActiveCampaignMissionManager;
 import com.warfront.mission.ActiveSubRegionProgress;
 import com.warfront.mission.CampaignPresenceTracker;
@@ -220,6 +220,11 @@ public final class DefeatInvadingForcesMissionHandler implements MissionObjectiv
                 progress.setPhaseIndex(0);
             }
 
+            RegionData regions = RegionData.get(level);
+            if (regions != null) {
+                regions.setDirty();
+            }
+
             ActiveCampaignMissionManager.broadcastHudUpdate(level, regionX, regionZ, subX, subZ, progress);
         }
 
@@ -285,7 +290,7 @@ public final class DefeatInvadingForcesMissionHandler implements MissionObjectiv
     private static void pruneDeadInvaders(ServerLevel level, InvasionState state, ActiveSubRegionProgress progress) {
         state.activeInvaders.removeIf(uuid -> {
             Entity e = level.getEntity(uuid);
-            if (e instanceof com.warfront.entity.PillagerCannoneerEntity c && c.isWallBreaker()) {
+            if (e instanceof com.warfront.entity.pillager.PillagerCannoneerEntity c && c.isWallBreaker()) {
                 return true;
             }
             boolean dead = (e == null || !e.isAlive());

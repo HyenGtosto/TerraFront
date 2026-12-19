@@ -1,7 +1,7 @@
 package com.warfront.client.model;
 
 import com.warfront.Warfront;
-import com.warfront.entity.BallistaBoltEntity;
+import com.warfront.entity.projectile.BallistaBoltEntity;
 import net.minecraft.resources.ResourceLocation;
 import software.bernie.geckolib.model.DefaultedEntityGeoModel;
 

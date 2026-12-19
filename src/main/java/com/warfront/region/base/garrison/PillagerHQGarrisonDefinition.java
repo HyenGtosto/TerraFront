@@ -1,10 +1,11 @@
 package com.warfront.region.base.garrison;
 
-import com.warfront.ai.goal.MissionPostGuardGoal;
+import com.warfront.ai.goal.mission.MissionPostGuardGoal;
 import com.warfront.entity.*;
-import com.warfront.ai.goal.HQStablesScoutGuardGoal;
-import com.warfront.ai.goal.HQWallIroncladPatrolGoal;
-import com.warfront.ai.goal.HQWallSentryGuardGoal;
+import com.warfront.entity.pillager.*;
+import com.warfront.ai.goal.hq.HQStablesScoutGuardGoal;
+import com.warfront.ai.goal.hq.HQWallIroncladPatrolGoal;
+import com.warfront.ai.goal.hq.HQWallSentryGuardGoal;
 import com.warfront.region.RegionData;
 import com.warfront.region.base.HQLayoutGeometry;
 import net.minecraft.core.BlockPos;
@@ -348,7 +349,7 @@ public final class PillagerHQGarrisonDefinition implements BaseGarrisonDefinitio
         mob.goalSelector.getAvailableGoals().removeIf(w ->
                 w.getGoal() instanceof WaterAvoidingRandomStrollGoal
                         || w.getGoal() instanceof RandomStrollGoal
-                        || w.getGoal() instanceof com.warfront.ai.goal.ScoutReconGoal);
+                        || w.getGoal() instanceof com.warfront.ai.goal.combat.ScoutReconGoal);
 
         BlockPos pos = getSlotSpawnPos(level, anchor, slotIndex);
         Direction facing = getSlotFacing(level, anchor, slotIndex);

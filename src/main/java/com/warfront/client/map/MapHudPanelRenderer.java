@@ -83,7 +83,7 @@ public final class MapHudPanelRenderer {
         if (selectedRegion == null) {
             renderInfoBox(graphics, font, left, top, width, boxHeight,
                     Component.translatable("screen.warfront.region_coordinates"),
-                    Component.literal("--, --"));
+                    Component.translatable("screen.warfront.coords_placeholder"));
             return;
         }
 

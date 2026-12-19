@@ -325,8 +325,8 @@
   "mission.warfront.outpost_destroy.desc": "Fiziksel karakol kulesine sızın ve tahkimatı yerle bir edin.",
   "mission.warfront.base_commander.name": "Garnizon Komutanını Ortadan Kaldır",
   "mission.warfront.base_commander.desc": "Karargahta konuşlanmış üst düzey komutanı ortadan kaldırın.",
-  "mission.warfront.base_command_center.name": "Taktik Harp Odasını Yok Et",
-  "mission.warfront.base_command_center.desc": "Karargah komuta odasına sızın ve stratejik harp haritalarını imha edin.",
+  "mission.warfront.base_command_center.name": "İstihbarat Merkezini Yok Et",
+  "mission.warfront.base_command_center.desc": "Karargah istihbarat merkezine sızın ve stratejik harp istihbaratını imha edin.",
   "mission.warfront.base_storage.name": "İkmal Deposunu Havaya Uçur",
   "mission.warfront.base_storage.desc": "Üs depo kanadına sızın ve ağır mühimmat stoklarını patlatın.",
   "mission.warfront.command_bunker.name": "Komuta Sığınağı",
@@ -749,7 +749,7 @@
   "mission.warfront.river_cargo_barge.name": "Yük Gemisi",
   "mission.warfront.river_cargo_barge.desc": "Ahşap Yağmacı yük gemisine çıkın, 13 muhafızı öldürün ve 5 yük sandığını yok edin.",
   "mission.warfront.river_dam_destruction.name": "Baraj Yıkımı",
-  "mission.warfront.river_dam_destruction.desc": "Tahkim edilmiş Yağmacı nehir barajına saldırın, köprü başı Demir Zırhlılarını, kule nişancılarını ve Kontrol Odası subaylarını temizleyin ve su seviyesi ile altındaki baraj duvarının %35'ini yıkın.",
+  "mission.warfront.river_dam_destruction.desc": "Tahkim edilmiş Yağmacı nehir barajına saldırın, köprü başı Demir Zırhlılarını, kule nişancılarını ve Kontrol Odası subaylarını temizleyin ve baraj duvarının üst 3 taş katmanının %35'ini yıkın.",
   "mission.warfront.river_shipyard.name": "Nehir Tersanesi",
   "mission.warfront.river_shipyard.desc": "Yağmacı nehir tersanesine saldırın, iskelelerde ve yarı yapılmış gövdedeki 13 muhafızı temizleyin ve inşaat vinçlerinin %50'sini yıkın.",
   "hud.warfront.mission.river_crates_destroyed": "§7İkmal Sandıkları: §f%d§7/§f%d",
@@ -768,5 +768,6 @@
   "chat.warfront.attack.no_subregions_selected": "§e[Warfront] Onaylamadan önce en az bir geçerli alt bölge seçmelisiniz.",
   "chat.warfront.attack.region_not_scouted": "§c[Warfront] Bu bölgede harekat başlatmadan önce bölgeyi keşfetmelisiniz.",
   "chat.warfront.attack.unclaimed_region": "§c[Warfront] Aktif bir kuşatma olmadan sahipsiz vahşi doğaya saldırı başlatamazsınız.",
-  "chat.warfront.attack.no_valid_subregions": "§c[Warfront] Seçilen alt bölgelerin hiçbiri şu anda ulaşılabilir veya saldırıya açık değil."
+  "chat.warfront.attack.no_valid_subregions": "§c[Warfront] Seçilen alt bölgelerin hiçbiri şu anda ulaşılabilir veya saldırıya açık değil.",
+  "screen.warfront.coords_placeholder": "--, --"
 }

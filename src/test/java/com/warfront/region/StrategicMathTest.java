@@ -1,5 +1,7 @@
 package com.warfront.region;
 
+import com.warfront.core.WarfrontDifficultyHelper;
+
 import com.warfront.region.RegionData.SiegeCampaign;
 import com.warfront.region.RegionData.SourcePos;
 import net.minecraft.world.level.ChunkPos;

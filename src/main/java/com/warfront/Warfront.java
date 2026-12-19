@@ -67,11 +67,10 @@ public final class Warfront {
         NeoForge.EVENT_BUS.addListener(com.warfront.event.MissionDeathEventHandler::onLivingDeath);
         NeoForge.EVENT_BUS.addListener(com.warfront.mission.QuickRespawnManager::onPlayerDeath);
         NeoForge.EVENT_BUS.addListener(com.warfront.mission.QuickRespawnManager::onPlayerRespawn);
-        NeoForge.EVENT_BUS.addListener(com.warfront.mission.QuickRespawnManager::onPlayerLoggedOut);
         NeoForge.EVENT_BUS.addListener(com.warfront.event.MissionBlockEventHandler::onBlockBreak);
         NeoForge.EVENT_BUS.addListener(com.warfront.event.MissionBlockEventHandler::onExplosionDetonate);
         NeoForge.EVENT_BUS.addListener(com.warfront.event.MissionBlockEventHandler::onPistonPre);
-        NeoForge.EVENT_BUS.addListener(com.warfront.mission.site.PendingSalvageManager::onContainerClose);
+        NeoForge.EVENT_BUS.addListener(com.warfront.mission.site.snapshot.PendingSalvageManager::onContainerClose);
         NeoForge.EVENT_BUS.addListener(com.warfront.ai.AIAttackManager::onServerTick);
         NeoForge.EVENT_BUS.addListener(com.warfront.ai.GarrisonAlertManager::onServerTick);
         NeoForge.EVENT_BUS.addListener(com.warfront.ai.WallBreakerDistressManager::onServerTick);
@@ -79,7 +78,7 @@ public final class Warfront {
         NeoForge.EVENT_BUS.addListener(com.warfront.mission.ActiveCampaignMissionManager::onServerTick);
         NeoForge.EVENT_BUS.addListener(com.warfront.spawn.RoamingEntityTracker::onServerTick);
         NeoForge.EVENT_BUS.addListener(com.warfront.spawn.MissionEntityTracker::onServerTick);
-        NeoForge.EVENT_BUS.addListener(com.warfront.mission.site.MissionSiteSnapshotManager::onServerTick);
+        NeoForge.EVENT_BUS.addListener(com.warfront.mission.site.snapshot.MissionSiteSnapshotManager::onServerTick);
         NeoForge.EVENT_BUS.addListener(com.warfront.spawn.AttackRoamerManager::onServerTick);
         NeoForge.EVENT_BUS.addListener(com.warfront.spawn.AttackRoamerManager::onLivingChangeTarget);
         NeoForge.EVENT_BUS.addListener(com.warfront.spawn.AttackRoamerManager::onMobDespawn);
@@ -101,7 +100,7 @@ public final class Warfront {
         com.warfront.mission.biome.SupplyConvoyMissionHandler.registerCartCallbacks();
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.entity.player.AttackEntityEvent event) -> {
             net.minecraft.world.entity.Entity target = event.getTarget();
-            if (target instanceof com.warfront.entity.PillagerLegionnaireEntity legionnaire) {
+            if (target instanceof com.warfront.entity.pillager.PillagerLegionnaireEntity legionnaire) {
                 legionnaire.recordPlayerAttackAttempt(event.getEntity());
             } else if (target instanceof com.warfront.entity.part.LegionnaireShieldPart shieldPart) {
                 shieldPart.getParent().recordPlayerAttackAttempt(event.getEntity());
@@ -137,22 +136,26 @@ public final class Warfront {
                         centerRegionX - regionRadius, centerRegionX + regionRadius,
                         centerRegionZ - regionRadius, centerRegionZ + regionRadius);
 
-                // Pass 1: Pre-bake raw procedural region states, initialize HQ armies, and warm terrain classification
+                // Pass 1: Pre-bake raw procedural region states and warm terrain classification
                 for (int rx = centerRegionX - regionRadius; rx <= centerRegionX + regionRadius; rx++) {
                     for (int rz = centerRegionZ - regionRadius; rz <= centerRegionZ + regionRadius; rz++) {
-                        com.warfront.region.RegionData.RegionState rawState = regionData.getRawOrSavedRegionState(rx, rz);
-                        if (rawState.baseTier() == com.warfront.region.BaseTier.BASE_TIER_2
-                                && rawState.owner() != null && rawState.owner().isAI()) {
-                            com.warfront.region.army.ClusterArmyManager.ensureBaseTier2ArmyInitialized(overworld, regionData, rx, rz, rawState);
-                        }
+                        regionData.getRawOrSavedRegionState(rx, rz);
                         com.warfront.region.terrain.TerrainClassifier.getRegionTerrainName(overworld, rx, rz);
                     }
                 }
 
-                // Pass 2: Pre-bake full region states (including regional strength & bordering boosts)
+                // Pass 2: Pre-bake full region states (validated base anchors & bordering boosts),
+                // then initialize HQ armies strictly for terrain-validated BASE_TIER_2 regions.
                 for (int rx = centerRegionX - regionRadius; rx <= centerRegionX + regionRadius; rx++) {
                     for (int rz = centerRegionZ - regionRadius; rz <= centerRegionZ + regionRadius; rz++) {
-                        regionData.regionAt(rx, rz);
+                        com.warfront.region.RegionData.Region reg = regionData.regionAt(rx, rz);
+                        if (reg.baseTier() == com.warfront.region.BaseTier.BASE_TIER_2
+                                && reg.owner() != null && reg.owner().isAI()) {
+                            com.warfront.region.RegionData.RegionState state = regionData.getSavedRegionState(rx, rz);
+                            if (state != null) {
+                                com.warfront.region.army.ClusterArmyManager.ensureBaseTier2ArmyInitialized(overworld, regionData, rx, rz, state);
+                            }
+                        }
                     }
                 }
 
@@ -161,7 +164,7 @@ public final class Warfront {
                         ownerCenter.x, ownerCenter.z, elapsedMs);
             }
         });
-        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.server.ServerStoppingEvent event) -> {
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.server.ServerStoppedEvent event) -> {
             WarfrontSessionLifecycle.onServerStoppingOrUnload();
         });
     }

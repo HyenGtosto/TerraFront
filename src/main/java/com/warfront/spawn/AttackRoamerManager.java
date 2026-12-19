@@ -1,8 +1,8 @@
 package com.warfront.spawn;
 
 import com.warfront.Warfront;
-import com.warfront.ai.goal.AdvanceToLocationGoal;
-import com.warfront.ai.goal.HoldGroundGoal;
+import com.warfront.ai.goal.combat.AdvanceToLocationGoal;
+import com.warfront.ai.goal.combat.HoldGroundGoal;
 import com.warfront.ai.strategy.FrontlineShape;
 import com.warfront.entity.AlliedFactionHelper;
 import com.warfront.region.Faction;
@@ -202,7 +202,20 @@ public final class AttackRoamerManager {
         }
 
         public boolean isWiped(ServerLevel level) {
-            int living = countLiving(level);
+            boolean anyChunkLoaded = false;
+            int living = 0;
+            for (UUID id : memberUuids) {
+                Entity entity = level.getEntity(id);
+                if (entity instanceof Mob mob) {
+                    anyChunkLoaded = true;
+                    if (mob.isAlive()) {
+                        living++;
+                    }
+                }
+            }
+            if (!anyChunkLoaded) {
+                return false;
+            }
             int threshold = Math.max(1, (int) Math.floor(initialSize * 0.25D));
             return living <= threshold;
         }
@@ -304,7 +317,11 @@ public final class AttackRoamerManager {
     public static void onEntityLeaveLevel(EntityLeaveLevelEvent event) {
         if (event.getLevel().isClientSide() || !(event.getEntity() instanceof Mob mob)) return;
         if (!ManagedSquadLifecycle.shouldDestroyRemoval(mob)) return;
-        MOB_TO_SQUAD.remove(mob.getUUID());
+        UUID removedId = mob.getUUID();
+        ActiveSquad squad = MOB_TO_SQUAD.remove(removedId);
+        if (squad != null) {
+            squad.memberUuids().remove(removedId);
+        }
     }
 
     public static void onMobDespawn(MobDespawnEvent event) {
@@ -323,8 +340,11 @@ public final class AttackRoamerManager {
         }
 
         if (level.getDifficulty() == Difficulty.PEACEFUL) {
-            if (!ACTIVE_SQUADS_BY_REGION.isEmpty()) ACTIVE_SQUADS_BY_REGION.clear();
-            if (!TERMINAL_SQUADS_BY_REGION.isEmpty()) TERMINAL_SQUADS_BY_REGION.clear();
+            ACTIVE_SQUADS_BY_REGION.clear();
+            TERMINAL_SQUADS_BY_REGION.clear();
+            SQUAD_BY_ID.clear();
+            MOB_TO_SQUAD.clear();
+            LAST_SPAWN_TIME_BY_REGION.clear();
             return;
         }
 
@@ -349,6 +369,13 @@ public final class AttackRoamerManager {
             List<ActiveSquad> squads = ACTIVE_SQUADS_BY_REGION.remove(regionKey);
             LAST_SPAWN_TIME_BY_REGION.remove(regionKey);
             if (squads != null && !squads.isEmpty()) {
+                for (ActiveSquad s : squads) {
+                    s.markRetired();
+                    SQUAD_BY_ID.remove(s.squadId(), s);
+                    for (UUID id : s.memberUuids()) {
+                        MOB_TO_SQUAD.remove(id, s);
+                    }
+                }
                 TERMINAL_SQUADS_BY_REGION.computeIfAbsent(regionKey, k -> new CopyOnWriteArrayList<>()).addAll(squads);
                 Warfront.LOGGER.info("Siege concluded for region key {}. {} Attack Roamer squad(s) entered terminal dispersal.",
                         regionKey, squads.size());
@@ -440,11 +467,16 @@ public final class AttackRoamerManager {
                     squad.enforceChaseLeash(level, gameTime);
                 }
             }
-            int maxSquads = com.warfront.region.WarfrontDifficultyHelper.getRoamerMaxSquads(level, MAX_CONCURRENT_SQUADS);
-            long spawnInterval = com.warfront.region.WarfrontDifficultyHelper.getRoamerSpawnIntervalTicks(level, SQUAD_SPAWN_INTERVAL_TICKS);
+            int maxSquads = com.warfront.core.WarfrontDifficultyHelper.getRoamerMaxSquads(level, MAX_CONCURRENT_SQUADS);
+            long spawnInterval = com.warfront.core.WarfrontDifficultyHelper.getRoamerSpawnIntervalTicks(level, SQUAD_SPAWN_INTERVAL_TICKS);
 
             if (!wipedSquads.isEmpty()) {
                 squads.removeAll(wipedSquads);
+                // Move surviving <= 25% members to terminal dispersal so they don't become unprotected orphans
+                TERMINAL_SQUADS_BY_REGION.computeIfAbsent(regionKey, k -> new CopyOnWriteArrayList<>()).addAll(wipedSquads);
+                if (squads.isEmpty()) {
+                    ACTIVE_SQUADS_BY_REGION.remove(regionKey, squads);
+                }
                 Warfront.LOGGER.debug("Region ({}, {}) eliminated {} Attack Roamer squad(s). Active squads now: {}/{}",
                         rx, rz, wipedSquads.size(), squads.size(), maxSquads);
             }

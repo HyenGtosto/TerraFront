@@ -66,7 +66,7 @@ public final class MissionBlockEventHandler {
                 player.getMainHandItem().mineBlock(level, state, pos, player);
             }
             ActiveCampaignMissionManager.onBlockBroken(level, rx, rz, sx, sz, pos, state, player);
-            com.warfront.mission.site.PendingSalvageManager.onBlockBroken(level, pos, player);
+            com.warfront.mission.site.snapshot.PendingSalvageManager.onBlockBroken(level, pos, player);
             com.warfront.claim.PlayerConstructionTracker.getInstance().onBlockBroken(level, pos, state);
             return;
         }
@@ -76,7 +76,7 @@ public final class MissionBlockEventHandler {
         }
 
         // Post-war salvage tracking (Scenario 3)
-        com.warfront.mission.site.PendingSalvageManager.onBlockBroken(level, pos, player);
+        com.warfront.mission.site.snapshot.PendingSalvageManager.onBlockBroken(level, pos, player);
 
         // Tracked player construction cleanup
         com.warfront.claim.PlayerConstructionTracker.getInstance().onBlockBroken(level, pos, state);
@@ -114,7 +114,7 @@ public final class MissionBlockEventHandler {
                 level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
                 level.levelEvent(null, 2001, pos, Block.getId(state));
                 ActiveCampaignMissionManager.onBlockBroken(level, rx, rz, sx, sz, pos, state, null);
-                com.warfront.mission.site.PendingSalvageManager.onBlockBroken(level, pos, null);
+                com.warfront.mission.site.snapshot.PendingSalvageManager.onBlockBroken(level, pos, null);
                 com.warfront.claim.PlayerConstructionTracker.getInstance().onBlockBroken(level, pos, state);
                 continue;
             }
@@ -123,7 +123,7 @@ public final class MissionBlockEventHandler {
                 ActiveCampaignMissionManager.onBlockBroken(level, rx, rz, sx, sz, pos, state, null);
             }
 
-            com.warfront.mission.site.PendingSalvageManager.onBlockBroken(level, pos, null);
+            com.warfront.mission.site.snapshot.PendingSalvageManager.onBlockBroken(level, pos, null);
             com.warfront.claim.PlayerConstructionTracker.getInstance().onBlockBroken(level, pos, state);
         }
     }

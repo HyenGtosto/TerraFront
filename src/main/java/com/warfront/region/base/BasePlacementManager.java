@@ -58,19 +58,20 @@ public final class BasePlacementManager {
             boolean placedAny = false;
 
             // Scan 7x7 regions around player (-3..+3)
-            for (int drx = -SCAN_REGION_RADIUS; drx <= SCAN_REGION_RADIUS && !placedAny; drx++) {
-                for (int drz = -SCAN_REGION_RADIUS; drz <= SCAN_REGION_RADIUS && !placedAny; drz++) {
+            for (int drx = -SCAN_REGION_RADIUS; drx <= SCAN_REGION_RADIUS; drx++) {
+                for (int drz = -SCAN_REGION_RADIUS; drz <= SCAN_REGION_RADIUS; drz++) {
                     int rx = playerRX + drx;
                     int rz = playerRZ + drz;
                     if (evaluateUpgrades && (drx != 0 || drz != 0)) {
-                        RegionData.RegionState saved = regions.getSavedRegionState(rx, rz);
-                        if (saved != null && saved.baseTier() == BaseTier.BASE_TIER_1) {
+                        RegionData.RegionState rawOrSaved = regions.getRawOrSavedRegionState(rx, rz);
+                        if (rawOrSaved != null && rawOrSaved.owner() != null && rawOrSaved.owner().isAI()
+                                && rawOrSaved.baseTier() == BaseTier.BASE_TIER_1) {
                             if (regions.tryUpgradeBaseTier1ToTier2(level, rx, rz)) {
                                 com.warfront.network.RequestRegionMapPayload.notifyActiveMapTerminals(level);
                             }
                         }
                     }
-                    if (tryPlaceBase(level, regions, rx, rz, false, player.blockPosition())) {
+                    if (!placedAny && tryPlaceBase(level, regions, rx, rz, false, player.blockPosition())) {
                         placedAny = true; // Rate-limit to max 1 base placement per tick per player for silky performance
                     }
                 }
@@ -151,8 +152,16 @@ public final class BasePlacementManager {
         }
 
         int perimeterMargin = generator.getPerimeterMargin();
-        int halfX = generator.getSizeX() / 2 + perimeterMargin;
-        int halfZ = generator.getSizeZ() / 2 + perimeterMargin;
+        int halfX;
+        int halfZ;
+        if (baseTier == BaseTier.BASE_TIER_2 && owner == Faction.PILLAGER_CONQUERORS) {
+            boolean isEastWest = HQLayoutGeometry.isEastWest(anchor);
+            halfX = (isEastWest ? 26 : 46) + perimeterMargin;
+            halfZ = (isEastWest ? 46 : 26) + perimeterMargin;
+        } else {
+            halfX = generator.getSizeX() / 2 + perimeterMargin;
+            halfZ = generator.getSizeZ() / 2 + perimeterMargin;
+        }
         int minChunkX = (anchor.getX() - halfX) >> 4;
         int maxChunkX = (anchor.getX() + halfX) >> 4;
         int minChunkZ = (anchor.getZ() - halfZ) >> 4;
@@ -211,14 +220,6 @@ public final class BasePlacementManager {
             surfaceY--;
             scanPos.setY(surfaceY);
         }
-        // Prevent building on top of an existing monolith or cobblestone structure (unless forced)
-        BlockPos checkGround = new BlockPos(anchor.getX(), surfaceY, anchor.getZ());
-        if (!force && level.getBlockState(checkGround).is(net.minecraft.world.level.block.Blocks.COBBLESTONE)) {
-            Warfront.LOGGER.warn("[Warfront] Structure ground check found cobblestone at {} in region ({}, {}). Aborting placement to prevent double height stacking.",
-                    checkGround, regionX, regionZ);
-            return false;
-        }
-
         if (surfaceY > level.getMinBuildHeight() && surfaceY < level.getMaxBuildHeight()) {
             anchor = new BlockPos(anchor.getX(), surfaceY, anchor.getZ());
         }

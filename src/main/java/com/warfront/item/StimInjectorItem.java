@@ -2,7 +2,7 @@ package com.warfront.item;
 
 import com.warfront.item.WarfrontItems;
 import com.warfront.effect.WarfrontMobEffects;
-import com.warfront.stim.StimClientState;
+import com.warfront.client.stim.StimClientState;
 import com.warfront.stim.StimConstants;
 import com.warfront.stim.StimServerEvents;
 import com.warfront.stim.StimState;

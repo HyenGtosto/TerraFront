@@ -1,18 +1,18 @@
 package com.warfront.mission.biome;
 
-import com.warfront.ai.goal.AdvanceToLocationGoal;
-import com.warfront.ai.goal.MissionPostGuardGoal;
+import com.warfront.ai.goal.combat.AdvanceToLocationGoal;
+import com.warfront.ai.goal.mission.MissionPostGuardGoal;
 import com.warfront.entity.ModEntities;
-import com.warfront.entity.SupplyWagonCartEntity;
-import com.warfront.entity.SupplyWagonExtensionEntity;
+import com.warfront.entity.vehicle.SupplyWagonCartEntity;
+import com.warfront.entity.vehicle.SupplyWagonExtensionEntity;
 import com.warfront.mission.ActiveCampaignMissionManager;
 import com.warfront.mission.ActiveSubRegionProgress;
 import com.warfront.mission.MissionObjectiveHandler;
-import com.warfront.mission.site.AridMissionStructures;
-import com.warfront.mission.site.MissionSiteAnchorResolver;
-import com.warfront.mission.site.MissionSiteSnapshot;
-import com.warfront.mission.site.MissionSiteSnapshotManager;
-import com.warfront.mission.site.MissionTemplatePlacer;
+import com.warfront.mission.site.builder.AridMissionStructures;
+import com.warfront.mission.site.anchor.MissionSiteAnchorResolver;
+import com.warfront.mission.site.snapshot.MissionSiteSnapshot;
+import com.warfront.mission.site.snapshot.MissionSiteSnapshotManager;
+import com.warfront.mission.site.builder.MissionTemplatePlacer;
 import com.warfront.region.Faction;
 import com.warfront.region.RegionData;
 import com.warfront.region.SubRegionPos;
@@ -93,6 +93,7 @@ public final class AridExcavationSiteMissionHandler implements MissionObjectiveH
         int defenseIntegrity = 100;
         int assaultWaveCount = 0;
         long lastWaveSpawnTick = 0L;
+        long rehydratedAtTick = 0L;
         boolean victorious;
 
         ExcavationSiteData(
@@ -187,7 +188,7 @@ public final class AridExcavationSiteMissionHandler implements MissionObjectiveH
         }
 
         if (progress.phaseIndex() <= 1) {
-            if (now % 20L == 0L) {
+            if (now % 20L == 0L && level.hasChunkAt(data.anchor) && (now - data.rehydratedAtTick >= 40L)) {
                 boolean hasLivingPhase1 = false;
                 var it = progress.trackedEntityUuids().iterator();
                 while (it.hasNext()) {
@@ -195,7 +196,7 @@ public final class AridExcavationSiteMissionHandler implements MissionObjectiveH
                     Entity ent = level.getEntity(uuid);
                     if (ent != null && ent.isAlive()) {
                         hasLivingPhase1 = true;
-                    } else if (level.hasChunkAt(data.anchor)) {
+                    } else if (ent != null) {
                         it.remove();
                     }
                 }
@@ -227,9 +228,13 @@ public final class AridExcavationSiteMissionHandler implements MissionObjectiveH
         }
 
         // Phase 3: 120s Hold Ground with abstract defense integrity + all-around counter-assault
+        boolean canPurgeMissingAssault = level.hasChunkAt(data.anchor) && (now - data.rehydratedAtTick >= 40L);
         data.activeAssaultMobs.removeIf(uuid -> {
             Entity e = level.getEntity(uuid);
-            return e == null || !e.isAlive();
+            if (e == null) {
+                return canPurgeMissingAssault;
+            }
+            return !e.isAlive();
         });
 
         long waveInterval = data.convoyEscaped ? 350L : 500L;
@@ -918,6 +923,7 @@ public final class AridExcavationSiteMissionHandler implements MissionObjectiveH
             break;
         }
 
+        data.rehydratedAtTick = level.getGameTime();
         if (progress.phaseIndex() == 2) {
             data.graceRemainingSeconds = Math.max(1, progress.currentProgress());
         } else if (progress.phaseIndex() >= 3) {
@@ -929,6 +935,12 @@ public final class AridExcavationSiteMissionHandler implements MissionObjectiveH
 
         for (UUID uuid : progress.trackedEntityUuids()) {
             Entity entity = level.getEntity(uuid);
+            if (entity == null) {
+                if (progress.phaseIndex() >= 3) {
+                    data.activeAssaultMobs.add(uuid);
+                }
+                continue;
+            }
             if (!(entity instanceof Mob mob) || !mob.isAlive()) {
                 continue;
             }

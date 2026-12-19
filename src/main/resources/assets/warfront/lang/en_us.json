@@ -325,8 +325,8 @@
   "mission.warfront.outpost_destroy.desc": "Infiltrate and demolish the physical outpost watchtower fortification.",
   "mission.warfront.base_commander.name": "Eliminate Garrison Commander",
   "mission.warfront.base_commander.desc": "Assassinate the high-ranking commanding officer stationed in the headquarters.",
-  "mission.warfront.base_command_center.name": "Destroy Tactical War Room",
-  "mission.warfront.base_command_center.desc": "Infiltrate the headquarters command room and destroy strategic war charts.",
+  "mission.warfront.base_command_center.name": "Destroy Intelligence Center",
+  "mission.warfront.base_command_center.desc": "Infiltrate the headquarters intelligence center and destroy strategic war intel.",
   "mission.warfront.base_storage.name": "Obliterate Supply Vault",
   "mission.warfront.base_storage.desc": "Infiltrate the base storage wing and detonate heavy ammunition stockpiles.",
   "mission.warfront.command_bunker.name": "Command Bunker",
@@ -749,7 +749,7 @@
   "mission.warfront.river_cargo_barge.name": "Cargo Ship",
   "mission.warfront.river_cargo_barge.desc": "Board the Pillager wooden cargo ship, eliminate its 13 guards, and destroy all 5 cargo chests.",
   "mission.warfront.river_dam_destruction.name": "Dam Destruction",
-  "mission.warfront.river_dam_destruction.desc": "Assault the fortified Pillager river dam, eliminate the bridgehead Ironclads, watchtower Marksmen, and Control Room officers, and destroy 35% of the dam masonry at or below water level.",
+  "mission.warfront.river_dam_destruction.desc": "Assault the fortified Pillager river dam, eliminate the bridgehead Ironclads, watchtower Marksmen, and Control Room officers, and destroy 35% of the upper 3 masonry layers of the dam wall.",
   "mission.warfront.river_shipyard.name": "Naval Shipyard",
   "mission.warfront.river_shipyard.desc": "Attack the Pillager river shipyard, eliminate all 13 defenders across the piers and unfinished hull, and destroy 50% of the construction cranes.",
   "hud.warfront.mission.river_crates_destroyed": "§7Supply Crates: §f%d§7/§f%d",
@@ -768,5 +768,6 @@
   "chat.warfront.attack.no_subregions_selected": "§e[Warfront] Select at least one valid subregion before confirming.",
   "chat.warfront.attack.region_not_scouted": "§c[Warfront] You must scout this region before launching a campaign there.",
   "chat.warfront.attack.unclaimed_region": "§c[Warfront] You cannot launch an attack on unclaimed wilderness without an active siege.",
-  "chat.warfront.attack.no_valid_subregions": "§c[Warfront] None of the selected subregions are currently reachable or available to attack."
+  "chat.warfront.attack.no_valid_subregions": "§c[Warfront] None of the selected subregions are currently reachable or available to attack.",
+  "screen.warfront.coords_placeholder": "--, --"
 }

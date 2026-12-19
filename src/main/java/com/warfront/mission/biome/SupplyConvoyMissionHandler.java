@@ -1,9 +1,9 @@
 package com.warfront.mission.biome;
 
-import com.warfront.ai.goal.ConvoyEscortGoal;
+import com.warfront.ai.goal.mission.ConvoyEscortGoal;
 import com.warfront.entity.ModEntities;
-import com.warfront.entity.SupplyWagonCartEntity;
-import com.warfront.entity.SupplyWagonExtensionEntity;
+import com.warfront.entity.vehicle.SupplyWagonCartEntity;
+import com.warfront.entity.vehicle.SupplyWagonExtensionEntity;
 import com.warfront.mission.ActiveCampaignMissionManager;
 import com.warfront.mission.ActiveSubRegionProgress;
 import com.warfront.mission.MissionObjectiveHandler;
@@ -12,7 +12,7 @@ import com.warfront.region.RegionData;
 import com.warfront.spawn.EnemyEncounterSpawner;
 import com.warfront.region.SubRegionPos;
 import com.warfront.spawn.MissionEntityTracker;
-import com.warfront.ai.goal.PatrolNavigationHelper;
+import com.warfront.ai.goal.patrol.PatrolNavigationHelper;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;

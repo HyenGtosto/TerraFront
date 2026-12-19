@@ -298,8 +298,9 @@ public final class ClusterArmyManager {
             // If current region somehow upgraded to a base (e.g. Outpost/HQ), immediately relocate to a connected NONE region if possible
             boolean mustEvacuateBase = (curState.baseTier() != BaseTier.BASE_TIER_0);
 
-            // Siege Lock: Do not move if the army's current region is under siege or actively staging an attack
-            if (!mustEvacuateBase && isRegionLockedBySiege(regions, curX, curZ)) {
+            // Siege Lock or Player Encirclement: Do not move if under siege, staging an attack, or encircled by players
+            if (!mustEvacuateBase && (isRegionLockedBySiege(regions, curX, curZ)
+                    || regions.isEncircledByPlayer(curX, curZ, army.faction()))) {
                 continue;
             }
 
@@ -427,6 +428,32 @@ public final class ClusterArmyManager {
         }
 
         return new ArrayList<>(candidateKeys);
+    }
+
+    /**
+     * Targeted evacuation for a single army whose occupied region upgraded off BASE_TIER_0,
+     * without triggering a global movement tick for unrelated armies.
+     */
+    public static boolean evacuateArmyFromRegion(ServerLevel level, RegionData regions, ClusterArmy army, Random random) {
+        if (regions == null || army == null) {
+            return false;
+        }
+        int curX = army.currentRegionX();
+        int curZ = army.currentRegionZ();
+        if (regions.isEncircledByPlayer(curX, curZ, army.faction())) {
+            return false;
+        }
+        List<Long> stepCandidates = findValidNextStepRegions(level, regions, army);
+        if (stepCandidates.isEmpty()) {
+            return false;
+        }
+        long nextKey = stepCandidates.get(random.nextInt(stepCandidates.size()));
+        int nextX = ChunkPos.getX(nextKey);
+        int nextZ = ChunkPos.getZ(nextKey);
+        regions.putClusterArmy(army.withPosition(nextX, nextZ));
+        ProceduralRegionGenerator.getInstance().invalidateFullStateCacheAround(curX, curZ);
+        ProceduralRegionGenerator.getInstance().invalidateFullStateCacheAround(nextX, nextZ);
+        return true;
     }
 
     private static List<Long> findConnectedNoneRegionsFromHQ(ServerLevel level, RegionData regions, int hqRX, int hqRZ, Faction faction, long clusterId) {

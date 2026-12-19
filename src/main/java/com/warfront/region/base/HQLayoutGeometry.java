@@ -26,7 +26,7 @@ public final class HQLayoutGeometry {
 
     public static final int SIZE_X = 93;
     public static final int SIZE_Z = 93;
-    public static final int HEIGHT = 26;
+    public static final int HEIGHT = 30;
     public static final int MAX_FOUNDATION_DEPTH = 36;
 
     public static final ResourceLocation TEMPLATE_SHELL = ResourceLocation.fromNamespaceAndPath(
@@ -34,7 +34,7 @@ public final class HQLayoutGeometry {
     public static final ResourceLocation TEMPLATE_KEEP = ResourceLocation.fromNamespaceAndPath(
             Warfront.MOD_ID, "base/headquarters/pillager_hq_commander_keep");
     public static final ResourceLocation TEMPLATE_INTEL = ResourceLocation.fromNamespaceAndPath(
-            Warfront.MOD_ID, "base/headquarters/pillager_hq_intel_bunker");
+            Warfront.MOD_ID, "base/headquarters/pillager_hq_intelligence_center");
     public static final ResourceLocation TEMPLATE_SUPPLY = ResourceLocation.fromNamespaceAndPath(
             Warfront.MOD_ID, "base/headquarters/pillager_hq_supply_depot");
 

@@ -1,5 +1,7 @@
 package com.warfront.entity;
 
+import com.warfront.entity.pillager.PillagerScoutEntity;
+
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
@@ -85,6 +87,10 @@ public class SmokeScreenEntity extends Entity {
 
     public void setOwnerUuid(UUID ownerUuid) {
         this.ownerUuid = ownerUuid;
+    }
+
+    public static boolean hasAnyActiveClouds() {
+        return !ACTIVE_SMOKE_SCREENS.isEmpty();
     }
 
     public static void clearAll() {

@@ -16,18 +16,10 @@ import java.util.Random;
 /**
  * Faction-specific mission generator for Pillager Conquerors.
  *
- * Implements:
- * - 4 Easy missions (Resistance < 50%)
- * - 4 Hard missions (Resistance >= 50%)
- * - Mandatory base missions for Outpost (1 variant), Headquarters (3 variants), and Mega Base (6 variants)
- * - 4 Defense missions
- * - Deterministic rolls tied to world seed and reinforcement salt
- * - Preserves the signature base mission on the anchor subregion
+ * Implements S-curve Easy/Hard mission pools across 7 tactical biomes + Ocean (naval subset),
+ * universal missions, mandatory base missions (Outpost/HQ/Mega Base), and 2 defense missions.
  */
 public final class PillagerMissionGenerator implements FactionMissionGenerator {
-
-    /** Testing toggle: forces River subregions to roll Hard only (Dam Destruction & Shipyard). Flip to false to restore Easy River missions. */
-    private static final boolean DEBUG_FORCE_RIVER_HARD_ONLY = false;
 
     private static final List<MissionDefinition> EASY_DEFINITIONS = new ArrayList<>();
     private static final List<MissionDefinition> HARD_DEFINITIONS = new ArrayList<>();
@@ -781,12 +773,21 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
 
             com.warfront.region.terrain.TerrainClassifier.SubRegionMissionProfile subProfile = resolveSubProfile(subProfiles, subTerrains, i);
             boolean isRiverSub = subProfile != null && subProfile.primary() == com.warfront.region.terrain.TerrainType.RIVER;
-            boolean isHardTier = (DEBUG_FORCE_RIVER_HARD_ONLY && isRiverSub)
-                    || WeightedMissionSelector.rollHardTier(clampedRes, subSeed);
+            boolean isOceanSub = subProfile != null && subProfile.primary() == com.warfront.region.terrain.TerrainType.OCEAN;
+            boolean isHardTier = WeightedMissionSelector.rollHardTier(clampedRes, subSeed);
             List<MissionDefinition> candidatePool = isHardTier ? HARD_DEFINITIONS : EASY_DEFINITIONS;
-            MissionDefinition fallbackDef = isHardTier
-                    ? (isRiverSub ? HARD_DEFINITIONS.stream().filter(d -> d.type() == MissionType.RIVER_DAM_DESTRUCTION).findFirst().orElse(FALLBACK_HARD_DEF) : FALLBACK_HARD_DEF)
-                    : (isRiverSub ? EASY_DEFINITIONS.stream().filter(d -> d.type() == MissionType.RIVER_FISHING_VESSEL).findFirst().orElse(FALLBACK_EASY_DEF) : FALLBACK_EASY_DEF);
+            MissionDefinition fallbackDef;
+            if (isOceanSub) {
+                fallbackDef = isHardTier
+                        ? HARD_DEFINITIONS.stream().filter(d -> d.type() == MissionType.RIVER_SHIPYARD).findFirst().orElse(FALLBACK_HARD_DEF)
+                        : EASY_DEFINITIONS.stream().filter(d -> d.type() == MissionType.RIVER_FISHING_VESSEL).findFirst().orElse(FALLBACK_EASY_DEF);
+            } else if (isRiverSub) {
+                fallbackDef = isHardTier
+                        ? HARD_DEFINITIONS.stream().filter(d -> d.type() == MissionType.RIVER_DAM_DESTRUCTION).findFirst().orElse(FALLBACK_HARD_DEF)
+                        : EASY_DEFINITIONS.stream().filter(d -> d.type() == MissionType.RIVER_FISHING_VESSEL).findFirst().orElse(FALLBACK_EASY_DEF);
+            } else {
+                fallbackDef = isHardTier ? FALLBACK_HARD_DEF : FALLBACK_EASY_DEF;
+            }
             int subElevation = (subElevations != null && i < subElevations.length) ? subElevations[i] : 68;
 
             missions[i] = WeightedMissionSelector.selectAndGenerate(

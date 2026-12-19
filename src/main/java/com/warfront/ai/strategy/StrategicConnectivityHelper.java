@@ -62,7 +62,7 @@ public final class StrategicConnectivityHelper {
             RegionData.RegionState reg = getRawOrSavedRegionState(regions, rx, rz);
 
             if (reg.owner() == faction && (targetClusterId == 0L || reg.clusterId() == targetClusterId)) {
-                if (foundHQ.isEmpty() && (reg.baseTier() == BaseTier.BASE_TIER_2 || reg.baseTier() == BaseTier.BASE_TIER_3)) {
+                if (foundHQ.isEmpty() && reg.baseTier() != BaseTier.BASE_TIER_0) {
                     foundHQ = Optional.of(new HQPos(rx, rz));
                 }
 
@@ -82,11 +82,8 @@ public final class StrategicConnectivityHelper {
             }
         }
 
-        if (foundHQ.isEmpty() && !componentRegionKeys.isEmpty()) {
-            foundHQ = Optional.of(new HQPos(sourceRX, sourceRZ));
-        }
-
-        // Cache result for every region in this connected component
+        // Stranded BASE_TIER_0-only components (no connected BASE_TIER_1/2/3 base) return Optional.empty().
+        // Cache result for every region in this connected component.
         if (cache != null) {
             for (long key : componentRegionKeys) {
                 cache.put(key, foundHQ);

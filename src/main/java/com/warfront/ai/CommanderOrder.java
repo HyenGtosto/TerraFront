@@ -1,7 +1,7 @@
 package com.warfront.ai;
 
 /**
- * Tactical formation orders broadcast by {@link com.warfront.entity.PillagerCommanderEntity}
+ * Tactical formation orders broadcast by {@link com.warfront.entity.pillager.PillagerCommanderEntity}
  * to nearby allied Warfront Pillager units and applied to melee engagement caps.
  */
 public enum CommanderOrder {

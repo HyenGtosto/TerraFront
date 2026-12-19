@@ -1,9 +1,9 @@
 package com.warfront.spawn;
 
 import com.warfront.Warfront;
-import com.warfront.ai.goal.PatrolNavigationHelper;
+import com.warfront.ai.goal.patrol.PatrolNavigationHelper;
 import com.warfront.entity.ModEntities;
-import com.warfront.entity.PillagerScoutEntity;
+import com.warfront.entity.pillager.PillagerScoutEntity;
 import com.warfront.mission.MissionProfile;
 import com.warfront.region.BaseTier;
 import com.warfront.region.Faction;
@@ -132,22 +132,30 @@ public final class RegionScoutManager {
         return false;
     }
 
-    static void retireRegionScout(int rx, int rz) {
+    static void retireRegionScout(ServerLevel level, int rx, int rz) {
         long regionKey = SubregionPatrolManager.makeRegionKey(rx, rz);
         ScoutEntry scoutEntry = ACTIVE_SCOUTS.remove(regionKey);
         if (scoutEntry != null) {
             scoutEntry.retired = true;
             SCOUT_UUID_TO_REGION_KEY.remove(scoutEntry.scoutUuid, regionKey);
+            if (level != null) {
+                Entity e = level.getEntity(scoutEntry.scoutUuid);
+                if (e != null && e.isAlive()) {
+                    e.discard();
+                }
+            }
         }
         LAST_SCOUT_SPAWN_TIME.remove(regionKey);
+        LAST_REINFORCEMENT_HORN_TIME.remove(regionKey);
     }
 
     static void onSubregionCaptured(ServerLevel level, int rx, int rz, int sx, int sz) {
         long subKey = SubregionPatrolManager.makeSubKey(rx, rz, sx, sz);
         if (level == null || !hasAnyEligibleScoutSubRegion(RegionData.get(level), rx, rz)) {
-            retireRegionScout(rx, rz);
+            retireRegionScout(level, rx, rz);
         }
         NATURAL_SPAWN_SUPPRESSION_UNTIL.remove(subKey);
+        LAST_REINFORCEMENT_HORN_TIME.remove(subKey);
         PENDING_REINFORCEMENTS.removeIf(task -> task.rx == rx && task.rz == rz && task.sx == sx && task.sz == sz);
     }
 
@@ -206,10 +214,17 @@ public final class RegionScoutManager {
                 ready.add(task);
             }
         }
+        RegionData regions = RegionData.get(level);
         for (ScheduledReinforcementTask task : ready) {
             PENDING_REINFORCEMENTS.remove(task);
             ServerPlayer targetPlayer = level.getServer().getPlayerList().getPlayer(task.targetPlayerUuid);
-            if (targetPlayer == null || !targetPlayer.isAlive()) continue;
+            if (targetPlayer == null || !targetPlayer.isAlive() || targetPlayer.level() != level
+                    || targetPlayer.isCreative() || targetPlayer.isSpectator()) {
+                continue;
+            }
+            if (regions != null && regions.subRegionAt(task.rx, task.rz, task.sx, task.sz).owner() != Faction.PILLAGER_CONQUERORS) {
+                continue;
+            }
 
             if (task.isSpawn) {
                 SubregionPatrolManager.spawnReinforcementSquadAndHome(level, task.rx, task.rz, task.sx, task.sz, gameTime, targetPlayer);
@@ -277,11 +292,11 @@ public final class RegionScoutManager {
             int sz = chosenSub[3];
 
             Long lastSpawn = LAST_SCOUT_SPAWN_TIME.get(regionKey);
-            long minCooldown = com.warfront.region.WarfrontDifficultyHelper.scaleScoutCooldownTicks(level, 3L * 60L * 20L);
+            long minCooldown = com.warfront.core.WarfrontDifficultyHelper.scaleScoutCooldownTicks(level, 3L * 60L * 20L);
             if (lastSpawn != null && (gameTime - lastSpawn) < minCooldown) {
                 continue;
             }
-            long scoutCooldown = com.warfront.region.WarfrontDifficultyHelper.scaleScoutCooldownTicks(level, SCOUT_SPAWN_COOLDOWN_TICKS);
+            long scoutCooldown = com.warfront.core.WarfrontDifficultyHelper.scaleScoutCooldownTicks(level, SCOUT_SPAWN_COOLDOWN_TICKS);
             TerrainClassifier.SubRegionTerrainData subTerrain = TerrainClassifier.getSubRegionTerrain(level, rx, rz, sx, sz);
             int elevation = BiomeElevation.getSubRegionElevation(level, rx, rz, sx, sz);
             if (TerrainSpawnDoctrine.isScoutAcceleratedTerrain(subTerrain.primary(), elevation)) {
@@ -304,7 +319,7 @@ public final class RegionScoutManager {
     public static boolean isReinforcementOnCooldown(ServerLevel level, long gameTime, int rx, int rz, int sx, int sz) {
         long subKey = SubregionPatrolManager.makeSubKey(rx, rz, sx, sz);
         long lastHorn = LAST_REINFORCEMENT_HORN_TIME.getOrDefault(subKey, 0L);
-        long reinforcementCooldown = com.warfront.region.WarfrontDifficultyHelper.scaleScoutCooldownTicks(level, REINFORCEMENT_COOLDOWN_TICKS);
+        long reinforcementCooldown = com.warfront.core.WarfrontDifficultyHelper.scaleScoutCooldownTicks(level, REINFORCEMENT_COOLDOWN_TICKS);
         return gameTime < lastHorn + reinforcementCooldown;
     }
 
@@ -346,7 +361,7 @@ public final class RegionScoutManager {
         long gameTime = level.getGameTime();
         long subKey = SubregionPatrolManager.makeSubKey(rx, rz, sx, sz);
         long lastHorn = LAST_REINFORCEMENT_HORN_TIME.getOrDefault(subKey, 0L);
-        long reinforcementCooldown = com.warfront.region.WarfrontDifficultyHelper.scaleScoutCooldownTicks(level, REINFORCEMENT_COOLDOWN_TICKS);
+        long reinforcementCooldown = com.warfront.core.WarfrontDifficultyHelper.scaleScoutCooldownTicks(level, REINFORCEMENT_COOLDOWN_TICKS);
         if (gameTime < lastHorn + reinforcementCooldown) {
             Warfront.LOGGER.info("[SCOUT REINFORCE] Horn ignored in Subregion ({}, {} - {}, {}): On cooldown ({}s remaining).",
                     rx, rz, sx, sz, (lastHorn + reinforcementCooldown - gameTime) / 20L);

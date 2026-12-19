@@ -10,7 +10,7 @@ import com.mojang.blaze3d.vertex.VertexFormat;
 import com.warfront.effect.WarfrontMobEffects;
 import com.warfront.entity.AlliedFactionHelper;
 import com.warfront.network.stim.TriggerStimMobilityPayload;
-import com.warfront.stim.StimClientState;
+import com.warfront.client.stim.StimClientState;
 import com.warfront.stim.StimConstants;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;

@@ -2,8 +2,8 @@ package com.warfront.spawn;
 
 import com.warfront.region.SubRegionPos;
 
-import com.warfront.ai.goal.AdvanceToLocationGoal;
-import com.warfront.ai.goal.PatrolNavigationHelper;
+import com.warfront.ai.goal.combat.AdvanceToLocationGoal;
+import com.warfront.ai.goal.patrol.PatrolNavigationHelper;
 import com.warfront.region.Faction;
 import com.warfront.region.RegionData;
 import net.minecraft.core.BlockPos;
@@ -156,7 +156,9 @@ public final class EnemyEncounterSpawner {
                 }
             } else if (role == PillagerEnemyRole.RANGED) {
                 if (rangedCount >= maxRanged) {
-                    role = PillagerEnemyRole.FIGHTER;
+                    if (tier.ordinal() >= PillagerEnemyRole.FIGHTER.minimumTier().ordinal()) {
+                        role = PillagerEnemyRole.FIGHTER;
+                    }
                 } else {
                     rangedCount++;
                 }
@@ -303,7 +305,9 @@ public final class EnemyEncounterSpawner {
                 }
             } else if (role == PillagerEnemyRole.RANGED) {
                 if (rangedCount >= maxRanged) {
-                    role = PillagerEnemyRole.FIGHTER;
+                    if (tier.ordinal() >= PillagerEnemyRole.FIGHTER.minimumTier().ordinal()) {
+                        role = PillagerEnemyRole.FIGHTER;
+                    }
                 } else {
                     rangedCount++;
                 }
@@ -481,7 +485,7 @@ public final class EnemyEncounterSpawner {
     public static int getExpectedDefenseSquadSize(ServerLevel level, float resistance) {
         EnemyResistanceTier tier = EnemyResistanceTier.fromResistance(resistance);
         int rawMid = (tier.minSpawn() + tier.maxSpawn() + 1) / 2;
-        return Math.max(1, com.warfront.region.WarfrontDifficultyHelper.scaleSquadSize(level, rawMid));
+        return Math.max(1, com.warfront.core.WarfrontDifficultyHelper.scaleSquadSize(level, rawMid));
     }
 
     /**
@@ -627,7 +631,9 @@ public final class EnemyEncounterSpawner {
             }
             if (role == PillagerEnemyRole.RANGED) {
                 if (rangedCount >= maxRanged) {
-                    role = PillagerEnemyRole.FIGHTER;
+                    if (tier.ordinal() >= PillagerEnemyRole.FIGHTER.minimumTier().ordinal()) {
+                        role = PillagerEnemyRole.FIGHTER;
+                    }
                 } else {
                     rangedCount++;
                 }
@@ -652,7 +658,7 @@ public final class EnemyEncounterSpawner {
         int min = tier.minSpawn();
         int max = tier.maxSpawn();
         int raw = (min >= max) ? min : (min + random.nextInt(max - min + 1));
-        return com.warfront.region.WarfrontDifficultyHelper.scaleSquadSize(level, raw);
+        return com.warfront.core.WarfrontDifficultyHelper.scaleSquadSize(level, raw);
     }
 
     private static List<Object> buildZombiePool(EnemyResistanceTier tier) {
@@ -670,6 +676,10 @@ public final class EnemyEncounterSpawner {
     private static List<Object> buildPillagerPool(EnemyResistanceTier tier) {
         List<Object> pool = new ArrayList<>();
         for (PillagerEnemyRole role : PillagerEnemyRole.values()) {
+            // Never spawn SCOUT inside non-scout squads (wandering/mission/roamer/defense)
+            if (role == PillagerEnemyRole.SCOUT) {
+                continue;
+            }
             if (role.isAvailableForRoaming(tier)) {
                 for (int w = 0; w < role.weight(); w++) {
                     pool.add(role);

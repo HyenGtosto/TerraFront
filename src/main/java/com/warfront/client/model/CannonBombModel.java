@@ -1,7 +1,7 @@
 package com.warfront.client.model;
 
 import com.warfront.Warfront;
-import com.warfront.entity.CannonBombEntity;
+import com.warfront.entity.projectile.CannonBombEntity;
 import net.minecraft.resources.ResourceLocation;
 import software.bernie.geckolib.model.DefaultedEntityGeoModel;
 

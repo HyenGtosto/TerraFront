@@ -1,7 +1,7 @@
 package com.warfront.region.base.hq;
 
 import com.warfront.Warfront;
-import com.warfront.ai.goal.PatrolNavigationHelper;
+import com.warfront.ai.goal.patrol.PatrolNavigationHelper;
 import com.warfront.entity.AlliedFactionHelper;
 import com.warfront.region.base.HQLayoutGeometry;
 import com.warfront.spawn.ManagedSquadLifecycle;
@@ -360,7 +360,7 @@ public class HQSquad {
                 && leaderMob.getY() < (hqAnchor.getY() - 2.0D)
                 && (wp.getY() - leaderMob.getY()) > 4.0D) {
             if (distSq2D <= 25.0D || leaderMob.getNavigation().isDone()) {
-                cliffStallTicks += 20;
+                cliffStallTicks++;
                 if (cliffStallTicks >= 100) {
                     this.routeIndex = 0;
                     this.currentWaypoint = currentRoute.get(0);
@@ -591,6 +591,9 @@ public class HQSquad {
 
     public void disband(ServerLevel level) {
         this.retired = true;
+        if (controllerRef != null) {
+            controllerRef.releaseAllLeasesForHolder(this.squadId);
+        }
         HQSquadPatrolManager.unregisterSquadById(squadId, this);
         for (UUID id : memberUuids) {
             HQSquadPatrolManager.unregisterMobSquad(id, this);

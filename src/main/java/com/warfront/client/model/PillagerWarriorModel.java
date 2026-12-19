@@ -2,7 +2,7 @@ package com.warfront.client.model;
 
 import com.warfront.Warfront;
 import com.warfront.entity.EntityTerrainVariant;
-import com.warfront.entity.PillagerWarriorEntity;
+import com.warfront.entity.pillager.PillagerWarriorEntity;
 import net.minecraft.resources.ResourceLocation;
 import software.bernie.geckolib.model.DefaultedEntityGeoModel;
 

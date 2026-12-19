@@ -1,17 +1,17 @@
 package com.warfront.mission.biome;
 
-import com.warfront.ai.goal.MissionPostGuardGoal;
+import com.warfront.ai.goal.mission.MissionPostGuardGoal;
 import com.warfront.entity.ModEntities;
 import com.warfront.mission.ActiveCampaignMissionManager;
 import com.warfront.mission.ActiveSubRegionProgress;
 import com.warfront.mission.MissionObjectiveHandler;
 import com.warfront.mission.MissionType;
-import com.warfront.mission.site.BeaconMorseSignalHelper;
-import com.warfront.mission.site.MissionSiteAnchorResolver;
-import com.warfront.mission.site.MissionSiteSnapshot;
-import com.warfront.mission.site.MissionSiteSnapshotManager;
-import com.warfront.mission.site.MissionTemplatePlacer;
-import com.warfront.mission.site.MountainMissionStructures;
+import com.warfront.mission.site.builder.BeaconMorseSignalHelper;
+import com.warfront.mission.site.anchor.MissionSiteAnchorResolver;
+import com.warfront.mission.site.snapshot.MissionSiteSnapshot;
+import com.warfront.mission.site.snapshot.MissionSiteSnapshotManager;
+import com.warfront.mission.site.builder.MissionTemplatePlacer;
+import com.warfront.mission.site.builder.MountainMissionStructures;
 import com.warfront.network.SyncBeaconSignalsPayload;
 import com.warfront.region.Faction;
 import com.warfront.region.RegionData;

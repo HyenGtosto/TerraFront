@@ -1,5 +1,8 @@
 package com.warfront.region;
 
+import com.warfront.core.WarfrontWorldLogger;
+import com.warfront.core.WarfrontDifficulty;
+
 import com.warfront.mission.ActiveSubRegionProgress;
 
 import com.warfront.Warfront;
@@ -83,6 +86,8 @@ public final class RegionData extends SavedData {
     private int lastOwnerChunkX = Integer.MIN_VALUE;
     private int lastOwnerChunkZ = Integer.MIN_VALUE;
     private WarfrontDifficulty difficulty = WarfrontDifficulty.NORMAL;
+    private long lastAiEvaluationTick = -1L;
+    private long lastArmyMovementTick = -1L;
     private long worldSeed;
     private transient ServerLevel level;
     private transient boolean logsMigrated = false;
@@ -413,8 +418,14 @@ public final class RegionData extends SavedData {
                     com.warfront.mission.ActiveSubRegionProgress p =
                             com.warfront.mission.ActiveSubRegionProgress.fromCompoundTag(subList.getCompound(j));
                     if (p != null) {
-                        int bit = p.subZ() * 2 + p.subX();
-                        subMap.put(bit, p);
+                        if (p.missionType() == com.warfront.mission.MissionType.FIELD_BATTLE) {
+                            for (int bit = 0; bit < 4; bit++) {
+                                subMap.put(bit, p);
+                            }
+                        } else {
+                            int bit = p.subZ() * 2 + p.subX();
+                            subMap.put(bit, p);
+                        }
                     }
                 }
                 if (!subMap.isEmpty()) {
@@ -425,7 +436,7 @@ public final class RegionData extends SavedData {
         }
 
         if (tag.contains("pending_salvage_sites", Tag.TAG_LIST)) {
-            com.warfront.mission.site.PendingSalvageManager.load(tag.getList("pending_salvage_sites", Tag.TAG_COMPOUND));
+            com.warfront.mission.site.snapshot.PendingSalvageManager.load(tag.getList("pending_salvage_sites", Tag.TAG_COMPOUND));
         }
 
         if (tag.contains("player_constructions", Tag.TAG_COMPOUND)) {
@@ -483,6 +494,12 @@ public final class RegionData extends SavedData {
         }
         if (tag.contains(DIFFICULTY_TAG, Tag.TAG_INT)) {
             data.difficulty = WarfrontDifficulty.byId(tag.getInt(DIFFICULTY_TAG));
+        }
+        if (tag.contains("last_ai_eval_tick", Tag.TAG_LONG)) {
+            data.lastAiEvaluationTick = tag.getLong("last_ai_eval_tick");
+        }
+        if (tag.contains("last_army_move_tick", Tag.TAG_LONG)) {
+            data.lastArmyMovementTick = tag.getLong("last_army_move_tick");
         }
 
         return data;
@@ -656,15 +673,18 @@ public final class RegionData extends SavedData {
             CompoundTag regTag = new CompoundTag();
             regTag.putLong("region_key", regEntry.getKey());
             ListTag subList = new ListTag();
+            Set<com.warfront.mission.ActiveSubRegionProgress> savedUnique = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
             for (com.warfront.mission.ActiveSubRegionProgress progress : regEntry.getValue().values()) {
-                subList.add(progress.toCompoundTag());
+                if (progress != null && savedUnique.add(progress)) {
+                    subList.add(progress.toCompoundTag());
+                }
             }
             regTag.put("sub_missions", subList);
             activeMissionsTag.add(regTag);
         }
         tag.put("active_campaign_missions", activeMissionsTag);
 
-        tag.put("pending_salvage_sites", com.warfront.mission.site.PendingSalvageManager.save());
+        tag.put("pending_salvage_sites", com.warfront.mission.site.snapshot.PendingSalvageManager.save());
 
         tag.put("player_constructions", com.warfront.claim.PlayerConstructionTracker.getInstance().save(new CompoundTag()));
 
@@ -694,6 +714,8 @@ public final class RegionData extends SavedData {
             tag.putInt("last_owner_chunk_z", lastOwnerChunkZ);
         }
         tag.putInt(DIFFICULTY_TAG, difficulty.id());
+        tag.putLong("last_ai_eval_tick", lastAiEvaluationTick);
+        tag.putLong("last_army_move_tick", lastArmyMovementTick);
 
         return tag;
     }
@@ -726,6 +748,28 @@ public final class RegionData extends SavedData {
     public void setDifficulty(WarfrontDifficulty difficulty) {
         if (difficulty != null && this.difficulty != difficulty) {
             this.difficulty = difficulty;
+            setDirty();
+        }
+    }
+
+    public long getLastAiEvaluationTick() {
+        return lastAiEvaluationTick;
+    }
+
+    public void setLastAiEvaluationTick(long tick) {
+        if (this.lastAiEvaluationTick != tick) {
+            this.lastAiEvaluationTick = tick;
+            setDirty();
+        }
+    }
+
+    public long getLastArmyMovementTick() {
+        return lastArmyMovementTick;
+    }
+
+    public void setLastArmyMovementTick(long tick) {
+        if (this.lastArmyMovementTick != tick) {
+            this.lastArmyMovementTick = tick;
             setDirty();
         }
     }
@@ -1215,11 +1259,15 @@ public final class RegionData extends SavedData {
     }
 
     public BaseTier determineBaseTierForConqueredRegion(int regionX, int regionZ, Faction faction) {
-        return RegionBalanceCalculator.determineBaseTierForConqueredRegion(this, this.level, regionX, regionZ, faction);
+        return RegionBalanceCalculator.determineBaseTierForConqueredRegion(this, this.level, regionX, regionZ, faction, 0L);
     }
 
     public BaseTier determineBaseTierForConqueredRegion(ServerLevel level, int regionX, int regionZ, Faction faction) {
-        return RegionBalanceCalculator.determineBaseTierForConqueredRegion(this, level, regionX, regionZ, faction);
+        return RegionBalanceCalculator.determineBaseTierForConqueredRegion(this, level, regionX, regionZ, faction, 0L);
+    }
+
+    public BaseTier determineBaseTierForConqueredRegion(ServerLevel level, int regionX, int regionZ, Faction faction, long attackerClusterId) {
+        return RegionBalanceCalculator.determineBaseTierForConqueredRegion(this, level, regionX, regionZ, faction, attackerClusterId);
     }
 
     public Optional<BlockPos> getPhysicalBaseAnchor(int regionX, int regionZ) {
@@ -1250,8 +1298,8 @@ public final class RegionData extends SavedData {
         return RegionBalanceCalculator.calculateAttackDurationTicks(this, targetRX, targetRZ, sources);
     }
 
-    public long calculateDefenseDurationTicks(int targetRX, int targetRZ, boolean encircled, List<SourcePos> sources) {
-        return RegionBalanceCalculator.calculateDefenseDurationTicks(this, targetRX, targetRZ, encircled, sources);
+    public long calculateDefenseDurationTicks(int targetRX, int targetRZ, List<SourcePos> sources) {
+        return RegionBalanceCalculator.calculateDefenseDurationTicks(this, targetRX, targetRZ, sources);
     }
 
     public void claimSubRegion(int regionX, int regionZ, int subX, int subZ, Faction faction, float stability) {
@@ -1422,12 +1470,16 @@ public final class RegionData extends SavedData {
         return RegionTopologyService.isEncircled(this, regionX, regionZ, faction);
     }
 
-    public long calculateReinforcementDurationTicks(int regionX, int regionZ, Faction faction, BaseTier baseTier) {
-        return RegionBalanceCalculator.calculateReinforcementDurationTicks(this, regionX, regionZ, faction, baseTier);
+    public boolean isEncircledByPlayer(int regionX, int regionZ, Faction aiOwner) {
+        return RegionTopologyService.isEncircledByPlayer(this, regionX, regionZ, aiOwner);
     }
 
-    public float calculateSurroundingBaseBoost(int centerRX, int centerRZ, Faction faction) {
-        return RegionBalanceCalculator.calculateSurroundingBaseBoost(this, centerRX, centerRZ, faction);
+    public boolean isEncircledByAI(int regionX, int regionZ) {
+        return RegionTopologyService.isEncircledByAI(this, regionX, regionZ);
+    }
+
+    public long calculateReinforcementDurationTicks(int regionX, int regionZ, Faction faction, BaseTier baseTier) {
+        return RegionBalanceCalculator.calculateReinforcementDurationTicks(this, regionX, regionZ, faction, baseTier);
     }
 
     public float calculateEffectiveResistance(int regionX, int regionZ) {
@@ -1528,10 +1580,14 @@ public final class RegionData extends SavedData {
         }
 
         public SiegeCampaign withSources(List<SourcePos> newSources) {
+            return withSourcesEncircledAndDuration(newSources, encircled, durationTicks);
+        }
+
+        public SiegeCampaign withSourcesEncircledAndDuration(List<SourcePos> newSources, boolean newEncircled, long newDurationTicks) {
             return new SiegeCampaign(
                     attacker, targetRegionX, targetRegionZ,
-                    newSources, encircled,
-                    startTick, durationTicks, activeSubRegionsMask, attackerClusterId,
+                    newSources, newEncircled,
+                    startTick, newDurationTicks, activeSubRegionsMask, attackerClusterId,
                     attackerPlayerFactionId, defenderPlayerFactionId,
                     attackerProgress, defenderProgress, isFieldBattle,
                     defendedSubRegionsMask, lostSubRegionsMask

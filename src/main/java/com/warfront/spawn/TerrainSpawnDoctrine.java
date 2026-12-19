@@ -247,7 +247,7 @@ public final class TerrainSpawnDoctrine {
                     case BADLANDS -> 2.0;
                     case SWAMP -> 0.3;
                     case JUNGLE -> 0.4;
-                    case RIVER -> 0.0;
+                    case RIVER, OCEAN -> 0.0;
                     default -> 1.0;
                 };
             }
@@ -258,7 +258,7 @@ public final class TerrainSpawnDoctrine {
                     case SAVANNA -> 1.4;
                     case JUNGLE -> 0.2; // Canopy interferes with shells
                     case SWAMP -> 0.5;
-                    case RIVER -> 0.0;
+                    case RIVER, OCEAN -> 0.0;
                     default -> 1.0;
                 };
             }
@@ -268,7 +268,7 @@ public final class TerrainSpawnDoctrine {
                     case JUNGLE -> 1.6;
                     case FOREST -> 1.3;
                     case PLAINS -> 0.8;
-                    case RIVER -> 0.0;
+                    case RIVER, OCEAN -> 0.0;
                     default -> 1.0;
                 };
             }
@@ -282,7 +282,7 @@ public final class TerrainSpawnDoctrine {
                 };
             }
             case ELIMINATE_HOSTILES_EASY, ELIMINATE_HOSTILES_HARD -> {
-                terrainMult = (terrain == TerrainType.RIVER) ? 0.0 : 0.7;
+                terrainMult = (terrain == TerrainType.RIVER || terrain == TerrainType.OCEAN) ? 0.0 : 0.7;
             }
 
             // --- Biome-Specific Tactical Missions (Highlands, Woodlands, Wetlands, Arid, Plains, Arctic) ---
@@ -304,7 +304,10 @@ public final class TerrainSpawnDoctrine {
             case TUNDRA_SUPPLY_CACHE, TUNDRA_SNIPER_HUNT, TUNDRA_HEATING_FURNACE, TUNDRA_SNOW_MINEFIELD -> {
                 terrainMult = (terrain == TerrainType.TUNDRA) ? 2.5 : 0.0;
             }
-            case RIVER_FISHING_VESSEL, RIVER_CARGO_BARGE, RIVER_DAM_DESTRUCTION, RIVER_SHIPYARD -> {
+            case RIVER_FISHING_VESSEL, RIVER_CARGO_BARGE, RIVER_SHIPYARD -> {
+                terrainMult = (terrain == TerrainType.RIVER || terrain == TerrainType.OCEAN) ? 2.5 : 0.0;
+            }
+            case RIVER_DAM_DESTRUCTION -> {
                 terrainMult = (terrain == TerrainType.RIVER) ? 2.5 : 0.0;
             }
             default -> {

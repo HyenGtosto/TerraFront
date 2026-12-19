@@ -1,7 +1,7 @@
 package com.warfront.client.renderer;
 
 import com.warfront.client.model.SupplyWagonExtensionModel;
-import com.warfront.entity.SupplyWagonExtensionEntity;
+import com.warfront.entity.vehicle.SupplyWagonExtensionEntity;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import software.bernie.geckolib.renderer.GeoEntityRenderer;

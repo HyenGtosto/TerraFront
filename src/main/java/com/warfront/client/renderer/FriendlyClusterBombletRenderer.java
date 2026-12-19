@@ -1,7 +1,7 @@
 package com.warfront.client.renderer;
 
 import com.warfront.client.model.FriendlyClusterBombletModel;
-import com.warfront.entity.FriendlyClusterBombletEntity;
+import com.warfront.entity.projectile.FriendlyClusterBombletEntity;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import software.bernie.geckolib.renderer.GeoEntityRenderer;
 

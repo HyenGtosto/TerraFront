@@ -106,7 +106,6 @@ public record RegionMapPayload(
             ByteBufCodecs.VAR_INT, SiegeArrowData::sourceRegionZ,
             ByteBufCodecs.VAR_INT, SiegeArrowData::targetRegionX,
             ByteBufCodecs.VAR_INT, SiegeArrowData::targetRegionZ,
-            ByteBufCodecs.BOOL, SiegeArrowData::encircled,
             SiegeArrowData::new);
 
     private static final StreamCodec<RegistryFriendlyByteBuf, List<SiegeArrowData>> ARROWS_CODEC = ByteBufCodecs
@@ -323,7 +322,7 @@ public record RegionMapPayload(
     public record RegionMarkerData(int regionX, int regionZ, int factionId, int baseTierId, boolean hasArmy) {
     }
 
-    public record SiegeArrowData(int sourceRegionX, int sourceRegionZ, int targetRegionX, int targetRegionZ, boolean encircled) {
+    public record SiegeArrowData(int sourceRegionX, int sourceRegionZ, int targetRegionX, int targetRegionZ) {
     }
 
     public record ActiveWarData(int regionX, int regionZ, int attackerFactionId, boolean isDefense) {

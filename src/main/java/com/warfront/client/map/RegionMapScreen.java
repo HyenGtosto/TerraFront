@@ -123,8 +123,9 @@ public final class RegionMapScreen extends Screen {
     }
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        RegionMapState.TickAction tickAction = state.tickTimer();
+    public void tick() {
+        super.tick();
+        RegionMapState.TickAction tickAction = state.tickOneClientTick();
         if (tickAction == RegionMapState.TickAction.REFRESH_ALL && state.getSelectedRegion() != null) {
             SelectedRegion sel = state.getSelectedRegion();
             PacketDistributor.sendToServer(new RequestRegionMapPayload(state.getViewType()));
@@ -137,7 +138,10 @@ public final class RegionMapScreen extends Screen {
                     sel.regionX(), sel.regionZ(),
                     sel.subX(), sel.subZ(), state.getViewType()));
         }
+    }
 
+    @Override
+    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         this.renderBackground(graphics, mouseX, mouseY, partialTick);
         MapViewport viewport = viewport();
         camera.clampView(viewport, state.mapChunkDiameter(), state.getOriginChunkX(), state.getOriginChunkZ());

@@ -1,9 +1,9 @@
 package com.warfront.region.base.hq;
 
 import com.warfront.Warfront;
-import com.warfront.ai.goal.PatrolNavigationHelper;
+import com.warfront.ai.goal.patrol.PatrolNavigationHelper;
 import com.warfront.entity.AlliedFactionHelper;
-import com.warfront.ai.goal.HQGroundPatrolGoal;
+import com.warfront.ai.goal.hq.HQGroundPatrolGoal;
 import com.warfront.region.BaseTier;
 import com.warfront.region.Faction;
 import com.warfront.region.RegionData;
@@ -185,34 +185,26 @@ public final class HQSquadPatrolManager {
                 }
             }
 
+            // Keep activation strictly within PLAYER_SCAN_DIST_SQ (160m) matching ManagedSquadLifecycle despawn guard
             if (nearPlayer) {
                 activeHqAnchors.add(anchor.immutable());
             }
         }
 
-        // Fast O(1) 3x3 region neighborhood scan around each player for immediate discovery
-        for (ServerPlayer player : players) {
-            int prx = Math.floorDiv(player.getBlockX(), RegionData.REGION_SIZE_BLOCKS);
-            int prz = Math.floorDiv(player.getBlockZ(), RegionData.REGION_SIZE_BLOCKS);
-            for (int dx = -1; dx <= 1; dx++) {
-                for (int dz = -1; dz <= 1; dz++) {
-                    RegionData.Region nearReg = regions.regionAt(prx + dx, prz + dz);
-                    if (nearReg.baseTier() == BaseTier.BASE_TIER_2 && nearReg.owner() == Faction.PILLAGER_CONQUERORS) {
-                        BlockPos anchor = nearReg.baseAnchor();
-                        if (anchor != null && nearReg.basePlaced()) {
-                            activeHqAnchors.add(anchor.immutable());
-                        }
-                    }
-                }
-            }
-        }
-
-        // Clean up squads for HQs that are no longer active
+        // Clean up squads for HQs that are no longer active (and prune cooldowns for conquered HQs)
         ACTIVE_HQ_SQUADS.keySet().removeIf(anchor -> {
             if (!activeHqAnchors.contains(anchor)) {
                 List<HQSquad> squads = ACTIVE_HQ_SQUADS.get(anchor);
                 if (squads != null) {
                     for (HQSquad s : squads) s.disband(level);
+                }
+                int arx = Math.floorDiv(anchor.getX(), RegionData.REGION_SIZE_BLOCKS);
+                int arz = Math.floorDiv(anchor.getZ(), RegionData.REGION_SIZE_BLOCKS);
+                RegionData.Region reg = regions.regionAt(arx, arz);
+                if (reg.owner() != Faction.PILLAGER_CONQUERORS || reg.baseTier() != BaseTier.BASE_TIER_2) {
+                    SQUAD_COOLDOWNS.remove(anchor);
+                    NEXT_SPAWN_FLIP_CLOCKWISE.remove(anchor);
+                    HQGatePortcullisController.removeForHq(anchor);
                 }
                 return true;
             }
@@ -250,10 +242,12 @@ public final class HQSquadPatrolManager {
             if (squads.size() < MAX_SQUADS_PER_HQ) {
                 Long lastWipeout = SQUAD_COOLDOWNS.get(anchor);
                 if (lastWipeout == null || (gameTime - lastWipeout) >= SQUAD_RESPAWN_COOLDOWN_TICKS) {
-                    Boolean preferredClockwise = NEXT_SPAWN_FLIP_CLOCKWISE.remove(anchor);
+                    Boolean preferredClockwise = NEXT_SPAWN_FLIP_CLOCKWISE.get(anchor);
                     boolean clockwise = (preferredClockwise != null) ? preferredClockwise : squads.isEmpty();
                     HQSquad newSquad = spawnHQSquad(level, anchor, clockwise);
                     if (newSquad != null) {
+                        NEXT_SPAWN_FLIP_CLOCKWISE.remove(anchor);
+                        SQUAD_COOLDOWNS.put(anchor, gameTime);
                         newSquad.setControllerRef(controller);
                         squads.add(newSquad);
                         Warfront.LOGGER.info("[HQ SQUAD] Deployed HQ patrol squad {} ({} mode) at {}.",

@@ -219,7 +219,7 @@ public final class RegionTriggerEvents {
                     int factionId = mob.getPersistentData().getInt("faction");
                     com.warfront.region.Faction faction = com.warfront.region.Faction.byId(factionId);
                     com.warfront.spawn.MissionEntityTracker.registerMissionEntity(mob, missionId, rx, rz, sx, sz, faction);
-                } else if (mob instanceof com.warfront.entity.PillagerRiflemanEntity rifleman
+                } else if (mob instanceof com.warfront.entity.pillager.PillagerRiflemanEntity rifleman
                         && rifleman.isArcticHuntSniper()
                         && !rifleman.hasArcticSniperGoal()) {
                     com.warfront.mission.biome.TundraSniperHuntMissionHandler.configureArcticSniper(rifleman, rx, rz, sx, sz);
@@ -251,12 +251,12 @@ public final class RegionTriggerEvents {
                 Long lastAlert = LAST_PROJECTILE_ALERT_TICK.get(player.getUUID());
                 if (lastAlert == null || gameTime - lastAlert >= 10L) {
                     LAST_PROJECTILE_ALERT_TICK.put(player.getUUID(), gameTime);
-                    java.util.List<com.warfront.entity.PillagerWarriorEntity> warriors = event.getLevel().getEntitiesOfClass(
-                            com.warfront.entity.PillagerWarriorEntity.class,
+                    java.util.List<com.warfront.entity.pillager.PillagerWarriorEntity> warriors = event.getLevel().getEntitiesOfClass(
+                            com.warfront.entity.pillager.PillagerWarriorEntity.class,
                             projectile.getBoundingBox().inflate(24.0D),
                             w -> w.isAlive()
                     );
-                    for (com.warfront.entity.PillagerWarriorEntity warrior : warriors) {
+                    for (com.warfront.entity.pillager.PillagerWarriorEntity warrior : warriors) {
                         warrior.raiseShield(80);
                         if (warrior.getTarget() == null) {
                             warrior.setTarget(player);
@@ -270,8 +270,8 @@ public final class RegionTriggerEvents {
 
     public static void onLivingIncomingDamage(net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent event) {
         if (event.getEntity().getTags().contains("warfront_convoy_horse")
-                || event.getEntity() instanceof com.warfront.entity.SupplyWagonCartEntity
-                || event.getEntity() instanceof com.warfront.entity.SupplyWagonExtensionEntity) {
+                || event.getEntity() instanceof com.warfront.entity.vehicle.SupplyWagonCartEntity
+                || event.getEntity() instanceof com.warfront.entity.vehicle.SupplyWagonExtensionEntity) {
             net.minecraft.world.damagesource.DamageSource source = event.getSource();
             if (source.is(net.minecraft.world.damagesource.DamageTypes.FALL)
                     || source.is(net.minecraft.world.damagesource.DamageTypes.IN_WALL)

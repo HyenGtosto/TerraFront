@@ -1,16 +1,16 @@
 package com.warfront.mission.biome;
 
-import com.warfront.ai.goal.MissionPostGuardGoal;
+import com.warfront.ai.goal.mission.MissionPostGuardGoal;
 import com.warfront.block.WarfrontBlocks;
 import com.warfront.entity.ModEntities;
-import com.warfront.entity.PillagerCannoneerEntity;
-import com.warfront.entity.PillagerRapidbowEntity;
+import com.warfront.entity.pillager.PillagerCannoneerEntity;
+import com.warfront.entity.pillager.PillagerRapidbowEntity;
 import com.warfront.mission.ActiveCampaignMissionManager;
 import com.warfront.mission.ActiveSubRegionProgress;
 import com.warfront.mission.MissionObjectiveHandler;
-import com.warfront.mission.site.MissionSiteSnapshot;
-import com.warfront.mission.site.MissionSiteSnapshotManager;
-import com.warfront.mission.site.MountainRidgeBatteryBuilder;
+import com.warfront.mission.site.snapshot.MissionSiteSnapshot;
+import com.warfront.mission.site.snapshot.MissionSiteSnapshotManager;
+import com.warfront.mission.site.builder.MountainRidgeBatteryBuilder;
 import com.warfront.region.Faction;
 import com.warfront.region.RegionData;
 import net.minecraft.core.BlockPos;

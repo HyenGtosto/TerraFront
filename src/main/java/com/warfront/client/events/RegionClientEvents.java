@@ -64,7 +64,7 @@ public final class RegionClientEvents {
                     (stack, level, entity, seed) ->
                             entity != null && entity.isUsingItem() && entity.getUseItem() == stack ? 1.0F : 0.0F
             );
-            com.warfront.block.entity.MortarAudioBridge.registerClientHooks(
+            com.warfront.sound.MortarAudioBridge.registerClientHooks(
                     com.warfront.client.sound.MortarTurnAudioManager::tick,
                     com.warfront.client.sound.MortarTurnAudioManager::onRemoved
             );
@@ -92,6 +92,7 @@ public final class RegionClientEvents {
         ActiveMissionHudOverlay.clear();
         QuickRespawnClientState.clear();
         WarfrontGeoEntityRenderer.clearRenderCaches();
+        com.warfront.client.map.MapTerrainTextureBuilder.closeTexture();
         com.warfront.client.stim.StimClientHandler.clear();
         com.warfront.client.renderer.BeaconSignalClientRenderer.clear();
         com.warfront.client.sound.MortarTurnAudioManager.clear();

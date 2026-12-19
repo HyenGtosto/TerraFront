@@ -1,6 +1,9 @@
 package com.warfront.block.entity;
 
-import com.warfront.entity.FriendlyArtilleryShellEntity;
+import com.warfront.sound.MortarAudioBridge;
+import com.warfront.sound.MortarAudioSource;
+
+import com.warfront.entity.projectile.FriendlyArtilleryShellEntity;
 import com.warfront.menu.FriendlyMortarMenu;
 import com.warfront.sound.WarfrontSounds;
 import net.minecraft.core.BlockPos;

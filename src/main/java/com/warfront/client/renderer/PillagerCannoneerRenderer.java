@@ -1,7 +1,7 @@
 package com.warfront.client.renderer;
 
 import com.warfront.client.model.PillagerCannoneerModel;
-import com.warfront.entity.PillagerCannoneerEntity;
+import com.warfront.entity.pillager.PillagerCannoneerEntity;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 
 public class PillagerCannoneerRenderer extends WarfrontGeoEntityRenderer<PillagerCannoneerEntity> {

@@ -2,7 +2,7 @@ package com.warfront.client.renderer;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.warfront.client.model.FriendlyArtilleryShellModel;
-import com.warfront.entity.FriendlyArtilleryShellEntity;
+import com.warfront.entity.projectile.FriendlyArtilleryShellEntity;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import software.bernie.geckolib.renderer.GeoEntityRenderer;
 

@@ -149,7 +149,7 @@ public final class SubregionBridgeManager {
 
         // Defer permanent bridge construction if a river/temporary mission structure or salvage site is active here
         if (com.warfront.mission.ActiveCampaignMissionManager.hasActiveMission(rx, rz, sx, sz)
-                || com.warfront.mission.site.PendingSalvageManager.hasPendingSiteForSubregion(rx, rz, sx, sz)) {
+                || com.warfront.mission.site.snapshot.PendingSalvageManager.hasPendingSiteForSubregion(rx, rz, sx, sz)) {
             return false;
         }
 
@@ -449,33 +449,11 @@ public final class SubregionBridgeManager {
         int xDry = waterEdgeX + (dir * dDry);
         int yDry = findTrueGroundSurfaceY(level, xDry, testZ);
 
-        // 2. Profile the next distance inland for sudden hills vs flat terrain aprons
+        // 2. Land solidly one block past the first dry bank block when valid
         int dNext = dDry + 1;
         int xNext = waterEdgeX + (dir * dNext);
         if (isValidBridgeBank(level, xNext, testZ, Direction.Axis.X, waterY)) {
             int yNext = findTrueGroundSurfaceY(level, xNext, testZ);
-            int deltaY = yNext - yDry;
-
-            // Check if there is a sudden hill beginning at dThird
-            int dThird = dDry + 2;
-            int xThird = waterEdgeX + (dir * dThird);
-            int yThird = isValidBridgeBank(level, xThird, testZ, Direction.Axis.X, waterY)
-                    ? findTrueGroundSurfaceY(level, xThird, testZ)
-                    : yNext;
-
-            // Rule A: Flat surface at dDry and dNext, but sudden hill at dThird:
-            // Finish bridge on the flat apron before that hill!
-            if (Math.abs(deltaY) <= 1 && (yThird - yNext >= 2)) {
-                return new BankLanding(xNext, yNext);
-            }
-
-            // Rule B: Hill is within these immediate blocks (rises sharply from water):
-            // Build according to the hill elevation
-            if (deltaY >= 2) {
-                return new BankLanding(xNext, yNext);
-            }
-
-            // Rule C: Gentle slope or normal flat terrain: land solidly at dNext
             return new BankLanding(xNext, yNext);
         }
 
@@ -510,22 +488,6 @@ public final class SubregionBridgeManager {
         int zNext = waterEdgeZ + (dir * dNext);
         if (isValidBridgeBank(level, testX, zNext, Direction.Axis.Z, waterY)) {
             int yNext = findTrueGroundSurfaceY(level, testX, zNext);
-            int deltaY = yNext - yDry;
-
-            int dThird = dDry + 2;
-            int zThird = waterEdgeZ + (dir * dThird);
-            int yThird = isValidBridgeBank(level, testX, zThird, Direction.Axis.Z, waterY)
-                    ? findTrueGroundSurfaceY(level, testX, zThird)
-                    : yNext;
-
-            if (Math.abs(deltaY) <= 1 && (yThird - yNext >= 2)) {
-                return new BankLanding(zNext, yNext);
-            }
-
-            if (deltaY >= 2) {
-                return new BankLanding(zNext, yNext);
-            }
-
             return new BankLanding(zNext, yNext);
         }
 

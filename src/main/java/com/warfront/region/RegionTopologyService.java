@@ -366,8 +366,53 @@ final class RegionTopologyService {
         return allies;
     }
 
+    static boolean hasBorderingFaction(RegionData data, int regionX, int regionZ, Faction targetFaction) {
+        if (targetFaction == null || targetFaction == Faction.UNCLAIMED) {
+            return false;
+        }
+        int[][] cardinalOffsets = new int[][] { { 0, -1 }, { 0, 1 }, { -1, 0 }, { 1, 0 } };
+        for (int[] offset : cardinalOffsets) {
+            RegionState neighbor = data.getRawOrSavedRegionState(regionX + offset[0], regionZ + offset[1]);
+            if (neighbor.owner() == targetFaction) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Player encircling AI: AI region has 0 cardinal same-faction allies and at least 1 cardinal HUMANITY neighbor.
+     */
+    static boolean isEncircledByPlayer(RegionData data, int regionX, int regionZ, Faction aiOwner) {
+        if (aiOwner == null || !aiOwner.isAI()) {
+            return false;
+        }
+        return countBorderingAllies(data, regionX, regionZ, aiOwner) == 0
+                && hasBorderingFaction(data, regionX, regionZ, Faction.HUMANITY);
+    }
+
+    /**
+     * AI encircling Player: all 4 cardinal neighbors belong to AI factions.
+     */
+    static boolean isEncircledByAI(RegionData data, int regionX, int regionZ) {
+        int[][] cardinalOffsets = new int[][] { { 0, -1 }, { 0, 1 }, { -1, 0 }, { 1, 0 } };
+        for (int[] offset : cardinalOffsets) {
+            RegionState neighbor = data.getRawOrSavedRegionState(regionX + offset[0], regionZ + offset[1]);
+            if (neighbor.owner() == null || !neighbor.owner().isAI()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     static boolean isEncircled(RegionData data, int regionX, int regionZ, Faction faction) {
-        return countBorderingAllies(data, regionX, regionZ, faction) == 0;
+        if (faction == null || faction == Faction.UNCLAIMED) {
+            return false;
+        }
+        if (faction == Faction.HUMANITY) {
+            return isEncircledByAI(data, regionX, regionZ);
+        }
+        return isEncircledByPlayer(data, regionX, regionZ, faction);
     }
 
     static long findAdjacentClusterId(RegionData data, int regionX, int regionZ, Faction faction) {

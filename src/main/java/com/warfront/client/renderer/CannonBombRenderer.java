@@ -1,7 +1,7 @@
 package com.warfront.client.renderer;
 
 import com.warfront.client.model.CannonBombModel;
-import com.warfront.entity.CannonBombEntity;
+import com.warfront.entity.projectile.CannonBombEntity;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import software.bernie.geckolib.renderer.GeoEntityRenderer;
 

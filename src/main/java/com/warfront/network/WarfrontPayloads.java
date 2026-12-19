@@ -17,8 +17,6 @@ public final class WarfrontPayloads {
                 RequestRegionDetailsPayload::handle);
         registrar.playToServer(LaunchAttackPayload.TYPE, LaunchAttackPayload.STREAM_CODEC,
                 LaunchAttackPayload::handle);
-        registrar.playToServer(CancelAttackPayload.TYPE, CancelAttackPayload.STREAM_CODEC,
-                CancelAttackPayload::handle);
         registrar.playToServer(CollapseRegionPayload.TYPE, CollapseRegionPayload.STREAM_CODEC,
                 CollapseRegionPayload::handle);
         registrar.playToServer(CloseMapSessionPayload.TYPE, CloseMapSessionPayload.STREAM_CODEC,
@@ -55,11 +53,9 @@ public final class WarfrontPayloads {
             registerDedicatedServerS2CPayloads(registrar);
         }
 
-        // Stim Payloads
+        // Stim C2S Payload
         registrar.playToServer(com.warfront.network.stim.TriggerStimMobilityPayload.TYPE, com.warfront.network.stim.TriggerStimMobilityPayload.STREAM_CODEC,
                 com.warfront.network.stim.TriggerStimMobilityPayload::handle);
-        registrar.playToClient(com.warfront.network.stim.SyncStimStatePayload.TYPE, com.warfront.network.stim.SyncStimStatePayload.STREAM_CODEC,
-                com.warfront.network.stim.SyncStimStatePayload::handle);
     }
 
     private static void registerDedicatedServerS2CPayloads(PayloadRegistrar registrar) {
@@ -72,5 +68,7 @@ public final class WarfrontPayloads {
                 com.warfront.network.faction.SyncFactionDataPayload.STREAM_CODEC, (payload, context) -> {});
         registrar.playToClient(com.warfront.network.faction.FactionActionFeedbackPayload.TYPE,
                 com.warfront.network.faction.FactionActionFeedbackPayload.STREAM_CODEC, (payload, context) -> {});
+        registrar.playToClient(com.warfront.network.stim.SyncStimStatePayload.TYPE,
+                com.warfront.network.stim.SyncStimStatePayload.STREAM_CODEC, (payload, context) -> {});
     }
 }

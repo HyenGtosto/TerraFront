@@ -1,6 +1,6 @@
 package com.warfront.entity.part;
 
-import com.warfront.entity.PillagerWarriorEntity;
+import com.warfront.entity.pillager.PillagerWarriorEntity;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;

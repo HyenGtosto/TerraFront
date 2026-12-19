@@ -4,7 +4,7 @@ import com.warfront.entity.ModEntities;
 import com.warfront.mission.ActiveCampaignMissionManager;
 import com.warfront.mission.ActiveSubRegionProgress;
 import com.warfront.mission.MissionObjectiveHandler;
-import com.warfront.mission.site.RiverMissionStructures.GarrisonSpawn;
+import com.warfront.mission.site.builder.RiverMissionStructures.GarrisonSpawn;
 import com.warfront.region.Faction;
 import com.warfront.region.RegionData;
 import com.warfront.spawn.EnemyEntityResolver;

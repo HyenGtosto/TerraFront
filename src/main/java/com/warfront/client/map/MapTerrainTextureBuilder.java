@@ -90,6 +90,7 @@ public final class MapTerrainTextureBuilder {
             return;
         }
         if (mapTexture == null || mapTexture.getPixels() == null || mapTexture.getPixels().getWidth() != texDim) {
+            closeTexture();
             mapTexture = new DynamicTexture(texDim, texDim, false);
             mapTextureLocation = Minecraft.getInstance().getTextureManager().register("region_map_texture", mapTexture);
         }
@@ -332,5 +333,13 @@ public final class MapTerrainTextureBuilder {
         float h0 = h00 + (h10 - h00) * tx;
         float h1 = h01 + (h11 - h01) * tx;
         return h0 + (h1 - h0) * tz;
+    }
+
+    public static void closeTexture() {
+        if (mapTexture != null) {
+            mapTexture.close();
+            mapTexture = null;
+        }
+        mapTextureLocation = null;
     }
 }

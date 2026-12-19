@@ -1,7 +1,7 @@
 package com.warfront.client.renderer;
 
 import com.warfront.client.model.PillagerRapidbowModel;
-import com.warfront.entity.PillagerRapidbowEntity;
+import com.warfront.entity.pillager.PillagerRapidbowEntity;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 
 public class PillagerRapidbowRenderer extends WarfrontGeoEntityRenderer<PillagerRapidbowEntity> {

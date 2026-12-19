@@ -54,6 +54,7 @@ public final class HoldTheChokepointMissionHandler implements MissionObjectiveHa
         int waveInitialSize = 0;
         final Set<UUID> activeWaveMobs = new HashSet<>();
         long lastDecayTick = 0L;
+        long createdAtTick = 0L;
 
         HoldGroundData(BlockPos perimeterCenter) {
             this.perimeterCenter = perimeterCenter;
@@ -98,6 +99,7 @@ public final class HoldTheChokepointMissionHandler implements MissionObjectiveHa
             }
             BlockPos centerPos = new BlockPos(centerX, surfaceY, centerZ);
             HoldGroundData hg = new HoldGroundData(centerPos);
+            hg.createdAtTick = now;
             boolean hasSavedProgress = (progress.currentProgress() > 0 || progress.phaseIndex() > 0);
             hg.defenseIntegrity = hasSavedProgress ? Math.max(1.0F, Math.min(100.0F, progress.currentProgress())) : 100.0F;
             if (progress.phaseIndex() > 10) {
@@ -117,12 +119,21 @@ public final class HoldTheChokepointMissionHandler implements MissionObjectiveHa
         });
 
         // Purge dead wave mobs (and exclude standby Wall-Breakers from blocking wave completion)
+        // Guard unloaded chunks after rehydration so mobs aren't mistakenly treated as dead.
+        boolean canPurgeMissing = level.hasChunkAt(data.perimeterCenter) && (now - data.createdAtTick >= 40L);
         data.activeWaveMobs.removeIf(uuid -> {
             Entity e = level.getEntity(uuid);
-            if (e instanceof com.warfront.entity.PillagerCannoneerEntity c && c.isWallBreaker()) {
+            if (e instanceof com.warfront.entity.pillager.PillagerCannoneerEntity c && c.isWallBreaker()) {
                 return true;
             }
-            boolean dead = (e == null || !e.isAlive());
+            if (e == null) {
+                if (!canPurgeMissing) {
+                    return false;
+                }
+                progress.trackedEntityUuids().remove(uuid);
+                return true;
+            }
+            boolean dead = !e.isAlive();
             if (dead) {
                 progress.trackedEntityUuids().remove(uuid);
             }
@@ -177,6 +188,10 @@ public final class HoldTheChokepointMissionHandler implements MissionObjectiveHa
             }
 
             syncHudProgress(progress, data, now);
+            com.warfront.region.RegionData regions = com.warfront.region.RegionData.get(level);
+            if (regions != null) {
+                regions.setDirty();
+            }
 
             if (data.defenseIntegrity <= 0.0F) {
                 ActiveCampaignMissionManager.failMission(level, regionX, regionZ, subX, subZ, progress,

@@ -1,13 +1,13 @@
 package com.warfront.mission.biome;
 
-import com.warfront.ai.goal.ScoutAmbushGoal;
-import com.warfront.ai.goal.ScoutReconGoal;
+import com.warfront.ai.goal.combat.ScoutAmbushGoal;
+import com.warfront.ai.goal.combat.ScoutReconGoal;
 import com.warfront.entity.ModEntities;
-import com.warfront.entity.PillagerScoutEntity;
+import com.warfront.entity.pillager.PillagerScoutEntity;
 import com.warfront.mission.ActiveCampaignMissionManager;
 import com.warfront.mission.ActiveSubRegionProgress;
 import com.warfront.mission.MissionObjectiveHandler;
-import com.warfront.mission.site.MissionSiteAnchorResolver;
+import com.warfront.mission.site.anchor.MissionSiteAnchorResolver;
 import com.warfront.region.Faction;
 import com.warfront.region.RegionData;
 import com.warfront.region.SubRegionPos;

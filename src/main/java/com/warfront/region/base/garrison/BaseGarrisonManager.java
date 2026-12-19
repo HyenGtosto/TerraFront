@@ -12,11 +12,13 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.level.Level;
 
 import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -70,8 +72,11 @@ public final class BaseGarrisonManager {
             Mob mob = def.spawnSlot(level, anchor, i);
             if (mob != null) {
                 tagGarrisonMob(mob, rx, rz, i, roleId, faction);
-                level.addFreshEntity(mob);
-                state.addSlot(new GarrisonSlot(i, roleId, mob.getUUID(), -1L));
+                if (level.addFreshEntity(mob)) {
+                    state.addSlot(new GarrisonSlot(i, roleId, mob.getUUID(), -1L));
+                } else {
+                    state.addSlot(new GarrisonSlot(i, roleId, null, level.getGameTime() + RESPAWN_DELAY_TICKS));
+                }
             } else {
                 state.addSlot(new GarrisonSlot(i, roleId, null, level.getGameTime() + RESPAWN_DELAY_TICKS));
             }
@@ -90,15 +95,21 @@ public final class BaseGarrisonManager {
             return;
         }
 
+        List<ServerPlayer> players = level.players();
+        if (players.isEmpty()) {
+            return;
+        }
+        final double proximitySq = 192.0D * 192.0D;
+
         BaseGarrisonData data = BaseGarrisonData.get(level);
         RegionData regions = RegionData.get(level);
-        // 1. Proactively ensure placed bases with loaded chunks have their persistent garrisons spawned
+        // 1. Proactively ensure placed bases near players with loaded chunks have their persistent garrisons spawned
         if (regions != null) {
             for (RegionData.Region placed : regions.getAllPlacedBaseRegions()) {
                 if (placed.owner().isAI() && placed.baseTier() != BaseTier.BASE_TIER_0) {
                     if (!data.hasGarrison(placed.x(), placed.z())) {
                         BlockPos anchor = placed.baseAnchor();
-                        if (anchor != null && level.hasChunkAt(anchor)) {
+                        if (anchor != null && isAnyPlayerNear(players, anchor, proximitySq) && level.hasChunkAt(anchor)) {
                             ensureGarrisonSpawned(level, placed.x(), placed.z(), placed.baseTier(), placed.owner(), anchor);
                         }
                     }
@@ -115,6 +126,10 @@ public final class BaseGarrisonManager {
             // Conquest guard: if territory is now owned by Humanity, purge garrison immediately
             if (regions != null && regions.regionAt(rx, rz).owner() == Faction.HUMANITY) {
                 cleanupGarrisonOnConquest(level, rx, rz);
+                continue;
+            }
+
+            if (!isAnyPlayerNear(players, state.baseAnchor(), proximitySq)) {
                 continue;
             }
 
@@ -148,18 +163,14 @@ public final class BaseGarrisonManager {
                 BlockPos spawnPos = def.getSlotSpawnPos(level, state.baseAnchor(), slot.slotIndex());
 
                 if (uuid != null) {
-                    if (level.hasChunkAt(spawnPos)) {
-                        Entity entity = level.getEntity(uuid);
-                        if (entity == null || !entity.isAlive()) {
-                            slot.setEntityUuid(null);
-                            // If base was completely empty (e.g. recovering from bug), allow immediate replenishment
-                            if (baseCompletelyEmpty) {
-                                slot.setRespawnGameTime(now);
-                            } else {
-                                slot.setRespawnGameTime(now + RESPAWN_DELAY_TICKS);
-                            }
-                            data.setDirty();
-                        }
+                    Entity entity = level.getEntity(uuid);
+                    boolean confirmedDead = (entity != null && !entity.isAlive());
+                    // Only treat null as missing/dead when the 3x3 chunk neighborhood around spawnPos is loaded
+                    // so mobile HQ guards patrolling across a chunk border are not duplicated.
+                    if (confirmedDead || (entity == null && isChunkAreaLoaded(level, spawnPos, 1))) {
+                        slot.setEntityUuid(null);
+                        slot.setRespawnGameTime(baseCompletelyEmpty ? now : (now + RESPAWN_DELAY_TICKS));
+                        data.setDirty();
                     }
                 } else {
                     // Check if passive respawn timer has elapsed
@@ -172,12 +183,13 @@ public final class BaseGarrisonManager {
                             Mob freshMob = def.spawnSlot(level, state.baseAnchor(), slot.slotIndex());
                             if (freshMob != null) {
                                 tagGarrisonMob(freshMob, rx, rz, slot.slotIndex(), slot.roleId(), state.faction());
-                                level.addFreshEntity(freshMob);
-                                slot.setEntityUuid(freshMob.getUUID());
-                                slot.setRespawnGameTime(-1L);
-                                data.setDirty();
-                                Warfront.LOGGER.info("[Warfront] Passive respawned garrison guard for slot {} ({}) in Region ({}, {})",
-                                        slot.slotIndex(), slot.roleId(), rx, rz);
+                                if (level.addFreshEntity(freshMob)) {
+                                    slot.setEntityUuid(freshMob.getUUID());
+                                    slot.setRespawnGameTime(-1L);
+                                    data.setDirty();
+                                    Warfront.LOGGER.info("[Warfront] Passive respawned garrison guard for slot {} ({}) in Region ({}, {})",
+                                            slot.slotIndex(), slot.roleId(), rx, rz);
+                                }
                             }
                         }
                     }
@@ -264,11 +276,12 @@ public final class BaseGarrisonManager {
                 Mob freshMob = def.spawnSlot(level, anchor, slot.slotIndex());
                 if (freshMob != null) {
                     tagGarrisonMob(freshMob, rx, rz, slot.slotIndex(), slot.roleId(), state.faction());
-                    level.addFreshEntity(freshMob);
-                    enlistMobIntoMission(freshMob, instanceId, rx, rz, sx, sz, progress, enlistInProgress);
-                    slot.setEntityUuid(freshMob.getUUID());
-                    slot.setRespawnGameTime(-1L);
-                    instantRespawned++;
+                    if (level.addFreshEntity(freshMob)) {
+                        enlistMobIntoMission(freshMob, instanceId, rx, rz, sx, sz, progress, enlistInProgress);
+                        slot.setEntityUuid(freshMob.getUUID());
+                        slot.setRespawnGameTime(-1L);
+                        instantRespawned++;
+                    }
                 }
             }
         }
@@ -397,6 +410,18 @@ public final class BaseGarrisonManager {
         int slotIndex = data.getInt("garrisonSlotIndex");
         BaseGarrisonState state = garrisonData.getGarrison(rx, rz);
         if (state != null) {
+            if (regions != null && regions.regionAt(rx, rz).owner() != state.faction()) {
+                mob.discard();
+                return true;
+            }
+            GarrisonSlot slot = state.getSlot(slotIndex);
+            if (slot != null && slot.getEntityUuid() != null && !slot.getEntityUuid().equals(mob.getUUID())) {
+                Entity existing = serverLevel.getEntity(slot.getEntityUuid());
+                if (existing instanceof Mob living && living.isAlive()) {
+                    mob.discard();
+                    return true;
+                }
+            }
             BaseGarrisonDefinition def = BaseGarrisonRegistry.getDefinition(state.faction(), state.baseTier());
             if (def != null) {
                 if (!def.isSlotApplicable(serverLevel, state.baseAnchor(), slotIndex)) {
@@ -408,6 +433,33 @@ public final class BaseGarrisonManager {
         }
 
         return false;
+    }
+
+    private static boolean isAnyPlayerNear(List<ServerPlayer> players, BlockPos pos, double maxDistSq) {
+        if (pos == null) return false;
+        double cx = pos.getX() + 0.5D;
+        double cz = pos.getZ() + 0.5D;
+        for (ServerPlayer player : players) {
+            double dx = player.getX() - cx;
+            double dz = player.getZ() - cz;
+            if (dx * dx + dz * dz <= maxDistSq) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isChunkAreaLoaded(ServerLevel level, BlockPos center, int chunkRadius) {
+        int ccx = center.getX() >> 4;
+        int ccz = center.getZ() >> 4;
+        for (int dx = -chunkRadius; dx <= chunkRadius; dx++) {
+            for (int dz = -chunkRadius; dz <= chunkRadius; dz++) {
+                if (!level.hasChunk(ccx + dx, ccz + dz)) {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     private static void tagGarrisonMob(Mob mob, int rx, int rz, int slotIndex, String roleId, Faction faction) {

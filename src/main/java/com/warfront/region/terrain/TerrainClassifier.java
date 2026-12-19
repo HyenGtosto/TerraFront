@@ -58,10 +58,14 @@ public final class TerrainClassifier {
         if (level != null) {
             long seed = level.getSeed();
             if (cachedSeed != seed) {
-                cachedSeed = seed;
-                REGION_NAME_CACHE.clear();
-                SUBREGION_DATA_CACHE.clear();
-                SUBREGION_MISSION_PROFILE_CACHE.clear();
+                synchronized (TerrainClassifier.class) {
+                    if (cachedSeed != seed) {
+                        cachedSeed = seed;
+                        REGION_NAME_CACHE.clear();
+                        SUBREGION_DATA_CACHE.clear();
+                        SUBREGION_MISSION_PROFILE_CACHE.clear();
+                    }
+                }
             }
         }
     }
@@ -153,6 +157,11 @@ public final class TerrainClassifier {
             SUBREGION_MISSION_PROFILE_CACHE.put(subKey, riverProfile);
             return riverProfile;
         }
+        if (counts[TerrainType.OCEAN.ordinal()] * 100 > totalQuarts * 50) {
+            SubRegionMissionProfile oceanProfile = new SubRegionMissionProfile(TerrainType.OCEAN, null, 100);
+            SUBREGION_MISSION_PROFILE_CACHE.put(subKey, oceanProfile);
+            return oceanProfile;
+        }
         int aquaticTotal = counts[TerrainType.RIVER.ordinal()] + counts[TerrainType.OCEAN.ordinal()];
         int landTotal = totalQuarts - aquaticTotal;
         boolean lockPrimaryToLand = (landTotal * 100) >= (totalQuarts * REGION_LAND_LOCK_PCT);
@@ -191,6 +200,19 @@ public final class TerrainClassifier {
         SubRegionMissionProfile profile = new SubRegionMissionProfile(primary, secondary, primaryWeightPct);
         SUBREGION_MISSION_PROFILE_CACHE.put(subKey, profile);
         return profile;
+    }
+
+    public static boolean isBadlandsMissionProfile(SubRegionMissionProfile profile) {
+        if (profile == null) {
+            return false;
+        }
+        if (profile.primary() == TerrainType.BADLANDS) {
+            return true;
+        }
+        if (profile.primary() == TerrainType.DESERT) {
+            return false;
+        }
+        return profile.secondary() == TerrainType.BADLANDS;
     }
 
     public static long packSubRegionMissionProfiles(SubRegionMissionProfile[] profiles) {

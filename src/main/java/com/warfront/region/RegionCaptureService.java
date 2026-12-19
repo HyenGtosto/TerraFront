@@ -207,7 +207,7 @@ final class RegionCaptureService {
                                 new SubRegionState(faction, subStab, false, clusterId, effectivePfId));
                     }
                 }
-                BaseTier baseTier = RegionBalanceCalculator.determineBaseTierForConqueredRegion(data, level, regionX, regionZ, faction);
+                BaseTier baseTier = RegionBalanceCalculator.determineBaseTierForConqueredRegion(data, level, regionX, regionZ, faction, clusterId);
                 float initialStab = 20.0F;
                 float initialRes = 20.0F;
                 if (faction != Faction.HUMANITY) {
@@ -373,7 +373,12 @@ final class RegionCaptureService {
         }
 
         int dominoThreshold = RegionBalanceCalculator.calculateDominoThreshold(data, regionX, regionZ);
-        BaseTier baseTier = data.determineBaseTierForConqueredRegion(level, regionX, regionZ, attacker);
+        SiegeCampaign existingSiege = data.activeSiegeMap().get(regionKey);
+        long attackerClusterId = (existingSiege != null) ? existingSiege.attackerClusterId() : 0L;
+        if (attackerClusterId == 0L && attacker.isAI()) {
+            attackerClusterId = RegionTopologyService.findAdjacentClusterId(data, regionX, regionZ, attacker);
+        }
+        BaseTier baseTier = data.determineBaseTierForConqueredRegion(level, regionX, regionZ, attacker, attackerClusterId);
         // claim() reads attackerClusterId from activeSiegeMap before setRegion() clears the siege and active missions
         claim(data, level, regionX, regionZ, attacker, 0.0F, 0.0F, baseTier, null);
         data.activeSiegeMap().remove(regionKey);
@@ -568,9 +573,10 @@ final class RegionCaptureService {
             if (faction != stationedArmy.faction()) {
                 data.removeClusterArmy(stationedArmy.parentHqKey());
             } else if (baseTier != BaseTier.BASE_TIER_0 && effectiveLevel != null) {
-                ClusterArmyManager.tickClusterArmies(effectiveLevel, data, new Random());
+                ClusterArmyManager.evacuateArmyFromRegion(effectiveLevel, data, stationedArmy, new Random());
             }
         }
+        data.cancelReinforcement(regionX, regionZ);
 
         refreshCardinalNeighborCohesion(data, effectiveLevel, regionX, regionZ);
         if (faction != null && faction.isAI()) {
@@ -890,6 +896,7 @@ final class RegionCaptureService {
         long regionId = ChunkPos.asLong(regionX, regionZ);
         RegionData.failedHqUpgradeAnchors().remove(regionId);
         data.activeSiegeMap().remove(regionId);
+        data.cancelReinforcement(regionX, regionZ);
         data.regionMap().put(regionId, new RegionState(Faction.UNCLAIMED, 0.0F, 0.0F, BaseTier.BASE_TIER_0, 0L, null, false, null));
         ProceduralRegionGenerator.getInstance().invalidateFullStateCacheAround(regionX, regionZ);
         for (int sx = 0; sx <= 1; sx++) {
@@ -1007,21 +1014,49 @@ final class RegionCaptureService {
                         }
                     }
                     if (changed) {
-                        updatedSieges.put(entry.getKey(), campaign.withSources(currentValidSources));
+                        long newDuration = campaign.isFieldBattle()
+                                ? campaign.durationTicks()
+                                : RegionBalanceCalculator.calculateAttackDurationTicks(data, trx, trz, currentValidSources);
+                        updatedSieges.put(entry.getKey(),
+                                campaign.withSourcesEncircledAndDuration(currentValidSources, false, newDuration));
                     }
                 }
             } else {
                 List<SourcePos> currentValidSources = new ArrayList<>();
-                for (SourcePos s : campaign.sources()) {
-                    Region srcReg = data.regionAt(s.x(), s.z());
+                int[][] offsets = { { 0, -1 }, { 0, 1 }, { -1, 0 }, { 1, 0 } };
+                for (int[] off : offsets) {
+                    int nx = trx + off[0];
+                    int nz = trz + off[1];
+                    Region srcReg = data.regionAt(nx, nz);
                     if (srcReg.owner() == campaign.attacker()) {
-                        currentValidSources.add(s);
+                        SourcePos sp = new SourcePos(nx, nz);
+                        if (campaign.sources().contains(sp) || !currentValidSources.contains(sp)) {
+                            currentValidSources.add(sp);
+                        }
                     }
                 }
                 if (currentValidSources.isEmpty()) {
                     siegesToCancel.add(entry.getKey());
-                } else if (currentValidSources.size() != campaign.sources().size()) {
-                    updatedSieges.put(entry.getKey(), campaign.withSources(currentValidSources));
+                } else {
+                    Region targetReg = data.regionAt(trx, trz);
+                    boolean newEncircled = (targetReg.owner() == Faction.HUMANITY)
+                            && RegionTopologyService.isEncircledByAI(data, trx, trz);
+                    boolean sourcesChanged = currentValidSources.size() != campaign.sources().size();
+                    if (!sourcesChanged) {
+                        for (SourcePos s : currentValidSources) {
+                            if (!campaign.sources().contains(s)) {
+                                sourcesChanged = true;
+                                break;
+                            }
+                        }
+                    }
+                    if (sourcesChanged || newEncircled != campaign.encircled()) {
+                        long newDuration = sourcesChanged
+                                ? RegionBalanceCalculator.calculateDefenseDurationTicks(data, trx, trz, currentValidSources)
+                                : campaign.durationTicks();
+                        updatedSieges.put(entry.getKey(),
+                                campaign.withSourcesEncircledAndDuration(currentValidSources, newEncircled, newDuration));
+                    }
                 }
             }
         }

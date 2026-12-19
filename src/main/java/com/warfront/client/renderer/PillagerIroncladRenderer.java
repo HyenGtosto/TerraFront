@@ -1,7 +1,7 @@
 package com.warfront.client.renderer;
 
 import com.warfront.client.model.PillagerIroncladModel;
-import com.warfront.entity.PillagerIroncladEntity;
+import com.warfront.entity.pillager.PillagerIroncladEntity;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 
 public class PillagerIroncladRenderer extends WarfrontGeoEntityRenderer<PillagerIroncladEntity> {

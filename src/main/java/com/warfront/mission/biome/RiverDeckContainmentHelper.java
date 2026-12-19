@@ -1,6 +1,6 @@
 package com.warfront.mission.biome;
 
-import com.warfront.ai.goal.TrenchGarrisonLeashGoal;
+import com.warfront.ai.goal.patrol.TrenchGarrisonLeashGoal;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.entity.Mob;

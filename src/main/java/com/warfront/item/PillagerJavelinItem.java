@@ -1,8 +1,6 @@
 package com.warfront.item;
 
-import com.warfront.client.renderer.PillagerJavelinItemRenderer;
-import com.warfront.entity.JavelinProjectileEntity;
-import net.minecraft.client.renderer.BlockEntityWithoutLevelRenderer;
+import com.warfront.entity.projectile.JavelinProjectileEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -102,17 +100,9 @@ public class PillagerJavelinItem extends Item implements GeoItem {
 
     @Override
     public void createGeoRenderer(Consumer<GeoRenderProvider> consumer) {
-        consumer.accept(new GeoRenderProvider() {
-            private PillagerJavelinItemRenderer renderer;
-
-            @Override
-            public BlockEntityWithoutLevelRenderer getGeoItemRenderer() {
-                if (this.renderer == null) {
-                    this.renderer = new PillagerJavelinItemRenderer();
-                }
-                return this.renderer;
-            }
-        });
+        if (net.neoforged.fml.loading.FMLEnvironment.dist.isClient()) {
+            com.warfront.client.renderer.PillagerJavelinClientBridge.acceptGeoRenderer(consumer);
+        }
     }
 
     @Override

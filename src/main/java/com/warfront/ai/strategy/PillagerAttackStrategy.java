@@ -46,12 +46,13 @@ public class PillagerAttackStrategy implements FactionAttackStrategy {
         long startNano = System.nanoTime();
         RegionData regions = context.regions();
 
-        // 1. Filter out candidates from stranded/cut-off components (no connected HQ)
+        // 1. Filter out candidates from stranded/cut-off components (no connected BASE_TIER_1/2/3 base);
+        // Field Army regions are exempt and can keep attacking even when stranded.
         List<AttackCandidate> connectedCandidates = new ArrayList<>();
         for (AttackCandidate candidate : validCandidates) {
-            Optional<HQPos> connectedHQ = StrategicConnectivityHelper.findConnectedHQ(
+            Optional<HQPos> connectedBase = StrategicConnectivityHelper.findConnectedHQ(
                     regions, candidate.sourceRegionX(), candidate.sourceRegionZ(), Faction.PILLAGER_CONQUERORS, context.evaluationCache());
-            if (connectedHQ.isPresent()) {
+            if (connectedBase.isPresent() || regions.hasArmyAt(candidate.sourceRegionX(), candidate.sourceRegionZ())) {
                 connectedCandidates.add(candidate);
             }
         }
@@ -93,7 +94,7 @@ public class PillagerAttackStrategy implements FactionAttackStrategy {
         for (AttackCandidate candidate : connectedCandidates) {
             Optional<HQPos> connectedHQ = StrategicConnectivityHelper.findConnectedHQ(
                     regions, candidate.sourceRegionX(), candidate.sourceRegionZ(), Faction.PILLAGER_CONQUERORS, context.evaluationCache());
-            HQPos hq = connectedHQ.get();
+            HQPos hq = connectedHQ.orElseGet(() -> new HQPos(candidate.sourceRegionX(), candidate.sourceRegionZ()));
             int originX = hq.x();
             int originZ = hq.z();
 

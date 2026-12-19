@@ -244,7 +244,20 @@ public final class WeightedMissionSelector {
         }
 
         if (eligible.isEmpty()) {
-            eligible.add(fallbackDefinition);
+            // Last-resort safety only for incomplete base/Undead pools; keep mutual exclusion intact
+            if (faction == Faction.UNDEAD_HORDE || !isMutuallyExcluded(fallbackDefinition.type(), regionTypeCounts)) {
+                eligible.add(fallbackDefinition);
+            } else {
+                for (MissionDefinition def : candidatePool) {
+                    if (!isMutuallyExcluded(def.type(), regionTypeCounts)) {
+                        eligible.add(def);
+                        break;
+                    }
+                }
+                if (eligible.isEmpty()) {
+                    eligible.add(fallbackDefinition);
+                }
+            }
         }
 
         // 2. Filter out biome-forbidden (weight <= 0.0) missions
@@ -258,8 +271,10 @@ public final class WeightedMissionSelector {
             }
         }
 
-        // On River subregions (2 missions per tier pool), prefer unseen distinct types before allowing 2x repeats
-        boolean preferUnseen = (terrainProfile != null && terrainProfile.primary() == TerrainType.RIVER && regionTypeCounts != null);
+        // On River/Ocean subregions (small naval pools), prefer unseen distinct types before allowing repeats
+        boolean preferUnseen = (terrainProfile != null
+                && (terrainProfile.primary() == TerrainType.RIVER || terrainProfile.primary() == TerrainType.OCEAN)
+                && regionTypeCounts != null);
         boolean hasUnseen = false;
         if (preferUnseen) {
             for (MissionDefinition def : positiveCandidates) {
@@ -291,6 +306,22 @@ public final class WeightedMissionSelector {
         }
 
         if (weightedCandidates.isEmpty()) {
+            // If every positive candidate was excluded by quota/repeat on a small naval pool, allow positive candidates ignoring quota cap
+            for (MissionDefinition def : candidatePool) {
+                if (def.isEligible(baseTier, clampedRes) && !isMutuallyExcluded(def.type(), regionTypeCounts)) {
+                    double baseWeight = (terrainProfile != null)
+                            ? def.calculateWeight(terrainProfile)
+                            : def.calculateWeight(biomeCategory);
+                    if (baseWeight > 0.0) {
+                        totalWeight += baseWeight;
+                        rawCumulativeWeights[weightedCandidates.size()] = totalWeight;
+                        weightedCandidates.add(def);
+                    }
+                }
+            }
+        }
+
+        if (weightedCandidates.isEmpty()) {
             weightedCandidates.add(fallbackDefinition);
             rawCumulativeWeights[0] = 1.0;
             totalWeight = 1.0;
@@ -313,23 +344,36 @@ public final class WeightedMissionSelector {
         }
 
         // 4. Deterministically calculate target count based on terrain, elevation, and resistance scaling
-        int countSpan = Math.max(0, selected.baseCountMax() - selected.baseCountMin());
         long countHash = mix64(seed ^ 0x123456789L);
         int resBonus = (int) (clampedRes * selected.resistanceCountMultiplier());
         long varHash = mix64(seed ^ 0x987654321L);
         int subVariation = (int) ((varHash & 0x7FFFFFFFFFFFFFFFL) % 3); // 0, 1, or 2
 
         TerrainType primaryTerrain = (terrainProfile != null) ? terrainProfile.primary() : null;
-        int finalTargetCount = com.warfront.spawn.TerrainSpawnDoctrine.calculateTargetCount(
-                selected.type(),
-                primaryTerrain,
-                elevation,
-                selected.baseCountMin(),
-                selected.baseCountMax(),
-                resBonus,
-                subVariation,
-                countHash
-        );
+        int finalTargetCount;
+        if (selected.baseCountMin() == selected.baseCountMax() && selected.resistanceCountMultiplier() <= 0.0f) {
+            finalTargetCount = com.warfront.spawn.TerrainSpawnDoctrine.calculateTargetCount(
+                    selected.type(),
+                    primaryTerrain,
+                    elevation,
+                    selected.baseCountMin(),
+                    selected.baseCountMax(),
+                    0,
+                    0,
+                    countHash
+            );
+        } else {
+            finalTargetCount = com.warfront.spawn.TerrainSpawnDoctrine.calculateTargetCount(
+                    selected.type(),
+                    primaryTerrain,
+                    elevation,
+                    selected.baseCountMin(),
+                    selected.baseCountMax(),
+                    resBonus,
+                    subVariation,
+                    countHash
+            );
+        }
 
         // 5. Deterministically pick target role
         String selectedRole = "BASIC";
@@ -341,7 +385,8 @@ public final class WeightedMissionSelector {
 
         String resolvedNameKey = selected.nameKey();
         String resolvedDescKey = selected.descriptionKey();
-        if (com.warfront.mission.site.AridMissionStructures.isBadlandsMissionProfile(terrainProfile)) {
+        if (faction == Faction.PILLAGER_CONQUERORS
+                && TerrainClassifier.isBadlandsMissionProfile(terrainProfile)) {
             if (selected.type() == MissionType.DESERT_ROAD_CHECKPOINT) {
                 resolvedNameKey = "mission.warfront.badlands_road_checkpoint.name";
                 resolvedDescKey = "mission.warfront.badlands_road_checkpoint.desc";

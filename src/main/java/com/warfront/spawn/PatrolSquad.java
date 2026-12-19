@@ -1,7 +1,7 @@
 package com.warfront.spawn;
 
 import com.warfront.Warfront;
-import com.warfront.ai.goal.PatrolNavigationHelper;
+import com.warfront.ai.goal.patrol.PatrolNavigationHelper;
 import com.warfront.entity.AlliedFactionHelper;
 import com.warfront.region.RegionData;
 import net.minecraft.core.BlockPos;
@@ -569,7 +569,7 @@ public class PatrolSquad {
     public synchronized void tickHoldTimer(ServerLevel level) {
         if (homingPlayerUuid != null) {
             Entity e = level.getEntity(homingPlayerUuid);
-            if (e instanceof Player p && p.isAlive()) {
+            if (e instanceof Player p && p.isAlive() && !p.isCreative() && !p.isSpectator()) {
                 this.currentWaypoint = p.blockPosition();
                 alertSquadToTarget(level, p);
                 return;

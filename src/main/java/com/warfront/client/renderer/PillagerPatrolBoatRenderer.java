@@ -1,7 +1,7 @@
 package com.warfront.client.renderer;
 
 import com.warfront.client.model.PillagerPatrolBoatModel;
-import com.warfront.entity.PillagerPatrolBoatEntity;
+import com.warfront.entity.vehicle.PillagerPatrolBoatEntity;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import software.bernie.geckolib.renderer.GeoEntityRenderer;

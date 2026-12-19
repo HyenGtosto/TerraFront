@@ -221,40 +221,6 @@ public enum MissionType {
     }
 
     /**
-     * Checks if this mission type is an easy tier mission (< 50% resistance).
-     */
-    public boolean isEasy() {
-        return switch (this) {
-            case ELIMINATE_HOSTILES_EASY, SUPPLY_CONVOY,
-                 MOUNTAIN_LOOKOUT_POST, MOUNTAIN_RIDGE_CAMP,
-                 FOREST_LOGGING_DEPOT, FOREST_HUNTING_STASH,
-                 WETLAND_SCOUT_AMBUSH, WETLAND_SUPPLY_CACHE,
-                 DESERT_ROAD_CHECKPOINT, DESERT_WATER_WELLS,
-                 PLAINS_SCOUT_PADDOCK,
-                 TUNDRA_SUPPLY_CACHE, TUNDRA_SNIPER_HUNT,
-                 RIVER_FISHING_VESSEL, RIVER_CARGO_BARGE -> true;
-            default -> false;
-        };
-    }
-
-    /**
-     * Checks if this mission type is a hard tier mission (>= 50% resistance).
-     */
-    public boolean isHard() {
-        return switch (this) {
-            case ELIMINATE_HOSTILES_HARD, STRONGPOINT_ASSAULT, OFFICER_HUNT, ARTILLERY_BATTERY, WARHORN_TOWER,
-                 MOUNTAIN_BEACON_BASTION, MOUNTAIN_RIDGE_BATTERY,
-                 FOREST_CANOPY_BLINDS, FOREST_UNDERGROUND_BUNKER,
-                 STILT_REDOUBT, WETLAND_ALCHEMICAL_COMPOUND,
-                 ARID_BALLISTA_BATTERY, ARID_EXCAVATION_SITE,
-                 PLAINS_TRENCH_REDOUBT, PLAINS_BALLISTA_LINE,
-                 TUNDRA_HEATING_FURNACE, TUNDRA_SNOW_MINEFIELD,
-                 RIVER_DAM_DESTRUCTION, RIVER_SHIPYARD -> true;
-            default -> false;
-        };
-    }
-
-    /**
      * Checks if this mission type is an Eliminate Hostiles variant (Easy or Hard).
      */
     public boolean isEliminateHostiles() {
@@ -277,17 +243,6 @@ public enum MissionType {
     public boolean isRiver() {
         return switch (this) {
             case RIVER_FISHING_VESSEL, RIVER_CARGO_BARGE, RIVER_DAM_DESTRUCTION, RIVER_SHIPYARD -> true;
-            default -> false;
-        };
-    }
-
-    /**
-     * Checks if this mission belongs to the Mega Base citadel complex.
-     */
-    public boolean isBaseTier3() {
-        return switch (this) {
-            case COMMAND_BUNKER, BREAK_THE_WAR_ROOM, MUNITIONS_DEPOT,
-                 BREAK_THE_GATES, SILENCE_THE_GUNS, SEVER_COMMUNICATIONS -> true;
             default -> false;
         };
     }

@@ -65,30 +65,10 @@ public class ProceduralRegionGenerator {
 
     public ProceduralRegionGenerator() {
         // --- PILLAGER CONQUERORS GENERATOR (Priority 0) ---
-        registerGenerator(new GridClusterFactionGenerator(
-                Faction.PILLAGER_CONQUERORS,
-                new FactionGeneratorConfig(
-                        10, // Canonical separation: 10
-                        1, // minClusterSize
-                        2, // maxClusterSize
-                        2, // minDistanceFromSpawn
-                        0.8F, // defaultStability
-                        0.6F, // defaultResistance
-                        1001L // seedSalt
-                )));
+        registerGenerator(new GridClusterFactionGenerator(Faction.PILLAGER_CONQUERORS));
 
         // --- ZOMBIE HORDE GENERATOR (Priority 1) ---
-        registerGenerator(new GridClusterFactionGenerator(
-                Faction.UNDEAD_HORDE,
-                new FactionGeneratorConfig(
-                        10, // Canonical separation: 10
-                        1, // minClusterSize
-                        2, // maxClusterSize
-                        2, // minDistanceFromSpawn
-                        0.7F, // defaultStability
-                        0.4F, // defaultResistance
-                        2002L // seedSalt
-                )));
+        registerGenerator(new GridClusterFactionGenerator(Faction.UNDEAD_HORDE));
     }
 
     public static ProceduralRegionGenerator getInstance() {
@@ -430,7 +410,7 @@ public class ProceduralRegionGenerator {
 
         int step = (Math.max(sizeX, sizeZ) <= 32) ? 8 : 10;
         int totalSamples = 0;
-        int waterSamples = cornerWaterCount;
+        int waterSamples = 0;
 
         for (int ox = 0; ox < sizeX; ox += step) {
             for (int oz = 0; oz < sizeZ; oz += step) {
@@ -446,8 +426,7 @@ public class ProceduralRegionGenerator {
                     }
                 }
 
-                // Interior points use O(1) multi-noise biome check to preserve high performance
-                if (isOceanBiome(biome) || isRiverBiome(biome) || isBeachBiome(biome)) {
+                if (isOceanBiome(biome) || isRiverBiome(biome) || isBeachBiome(biome) || isSurfaceWaterAt(level, x, z)) {
                     waterSamples++;
                 }
             }

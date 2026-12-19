@@ -1,7 +1,7 @@
 package com.warfront.client.renderer;
 
 import com.warfront.client.model.PillagerRiflemanModel;
-import com.warfront.entity.PillagerRiflemanEntity;
+import com.warfront.entity.pillager.PillagerRiflemanEntity;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 
 public class PillagerRiflemanRenderer extends WarfrontGeoEntityRenderer<PillagerRiflemanEntity> {

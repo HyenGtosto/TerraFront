@@ -1,6 +1,6 @@
 package com.warfront.block.entity;
 
-import com.warfront.entity.BallistaBoltEntity;
+import com.warfront.entity.projectile.BallistaBoltEntity;
 import com.warfront.entity.SmokeScreenEntity;
 import com.warfront.sound.WarfrontSounds;
 import net.minecraft.core.BlockPos;

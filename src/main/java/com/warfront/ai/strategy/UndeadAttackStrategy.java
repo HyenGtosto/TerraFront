@@ -35,12 +35,13 @@ public class UndeadAttackStrategy implements FactionAttackStrategy {
         long startNano = System.nanoTime();
         RegionData regions = context.regions();
 
-        // 1. Filter out candidates from stranded/cut-off components disconnected from a valid Zombie HQ
+        // 1. Filter out candidates from stranded/cut-off components (no connected BASE_TIER_1/2/3 base);
+        // Field Army regions are exempt and can keep attacking even when stranded.
         List<AttackCandidate> connectedCandidates = new ArrayList<>();
         for (AttackCandidate candidate : validCandidates) {
-            Optional<HQPos> connectedHQ = StrategicConnectivityHelper.findConnectedHQ(
+            Optional<HQPos> connectedBase = StrategicConnectivityHelper.findConnectedHQ(
                     regions, candidate.sourceRegionX(), candidate.sourceRegionZ(), Faction.UNDEAD_HORDE, context.evaluationCache());
-            if (connectedHQ.isPresent()) {
+            if (connectedBase.isPresent() || regions.hasArmyAt(candidate.sourceRegionX(), candidate.sourceRegionZ())) {
                 connectedCandidates.add(candidate);
             }
         }
@@ -71,7 +72,7 @@ public class UndeadAttackStrategy implements FactionAttackStrategy {
         for (AttackCandidate c : connectedCandidates) {
             Optional<HQPos> hqOpt = StrategicConnectivityHelper.findConnectedHQ(
                     regions, c.sourceRegionX(), c.sourceRegionZ(), Faction.UNDEAD_HORDE, context.evaluationCache());
-            HQPos hq = hqOpt.get(); // Guaranteed present by filtering above
+            HQPos hq = hqOpt.orElseGet(() -> new HQPos(c.sourceRegionX(), c.sourceRegionZ()));
 
             HQPos humanityTarget = StrategicConnectivityHelper.findClosestHumanityRegion(c.sourceRegionX(), c.sourceRegionZ(), regions);
 

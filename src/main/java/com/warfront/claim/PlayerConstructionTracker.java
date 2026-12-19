@@ -43,10 +43,6 @@ public final class PlayerConstructionTracker {
     private static final Set<Block> TRACKED_BLOCKS = Set.of(
             WarfrontBlocks.CLAIM_CORE.get(),
             WarfrontBlocks.COMMAND_TERMINAL.get(),
-            WarfrontBlocks.MORTAR.get(),
-            WarfrontBlocks.AMMO_RACK.get(),
-            WarfrontBlocks.SALVAGED_MORTAR_CORE.get(),
-            WarfrontBlocks.HEAVY_PIVOT_BEARING.get(),
             WarfrontBlocks.FRIENDLY_MORTAR.get(),
             WarfrontBlocks.FRIENDLY_BALLISTA.get()
     );
@@ -83,9 +79,11 @@ public final class PlayerConstructionTracker {
 
         BlockPos immutablePos = pos.immutable();
         long subKey = resolveSubRegionKey(immutablePos);
-        List<BlockPos> list = trackedPositions.computeIfAbsent(subKey, k -> new ArrayList<>());
-        if (!list.contains(immutablePos)) {
-            list.add(immutablePos);
+        List<BlockPos> list = trackedPositions.computeIfAbsent(subKey, k -> Collections.synchronizedList(new ArrayList<>()));
+        synchronized (list) {
+            if (!list.contains(immutablePos)) {
+                list.add(immutablePos);
+            }
         }
         blockTypeMap.put(immutablePos, state.getBlock());
     }
@@ -226,14 +224,9 @@ public final class PlayerConstructionTracker {
             for (BlockPos pos : positions) {
                 if (level.hasChunkAt(pos)) {
                     BlockEntity be = level.getBlockEntity(pos);
-                    if (be instanceof FriendlyMortarBlockEntity mortar) {
-                        mortar.setDeactivated(true);
-                        mortar.setChanged();
-                        level.sendBlockUpdated(pos, level.getBlockState(pos), level.getBlockState(pos), 3);
-                    }
-                    if (be instanceof com.warfront.block.entity.FriendlyBallistaBlockEntity ballista) {
-                        ballista.setDeactivated(true);
-                        ballista.setChanged();
+                    if (be instanceof com.warfront.block.entity.AbstractPlayerFortificationBlockEntity fort) {
+                        fort.setDeactivated(true);
+                        fort.setChanged();
                         level.sendBlockUpdated(pos, level.getBlockState(pos), level.getBlockState(pos), 3);
                     }
                 }
@@ -243,17 +236,10 @@ public final class PlayerConstructionTracker {
             for (BlockPos pos : positions) {
                 if (level.hasChunkAt(pos)) {
                     BlockEntity be = level.getBlockEntity(pos);
-                    if (be instanceof FriendlyMortarBlockEntity mortar) {
-                        if (mortar.getOwnerFactionId() != null && mortar.getOwnerFactionId().equals(newPlayerFactionId)) {
-                            mortar.setDeactivated(false);
-                            mortar.setChanged();
-                            level.sendBlockUpdated(pos, level.getBlockState(pos), level.getBlockState(pos), 3);
-                        }
-                    }
-                    if (be instanceof com.warfront.block.entity.FriendlyBallistaBlockEntity ballista) {
-                        if (ballista.getOwnerFactionId() != null && ballista.getOwnerFactionId().equals(newPlayerFactionId)) {
-                            ballista.setDeactivated(false);
-                            ballista.setChanged();
+                    if (be instanceof com.warfront.block.entity.AbstractPlayerFortificationBlockEntity fort) {
+                        if (fort.getOwnerFactionId() != null && fort.getOwnerFactionId().equals(newPlayerFactionId)) {
+                            fort.setDeactivated(false);
+                            fort.setChanged();
                             level.sendBlockUpdated(pos, level.getBlockState(pos), level.getBlockState(pos), 3);
                         }
                     }
@@ -345,11 +331,8 @@ public final class PlayerConstructionTracker {
         if (be instanceof Container container) {
             container.clearContent();
         }
-        if (be instanceof FriendlyMortarBlockEntity mortar) {
-            mortar.voidChamber();
-        }
-        if (be instanceof com.warfront.block.entity.FriendlyBallistaBlockEntity ballista) {
-            ballista.voidChamber();
+        if (be instanceof com.warfront.block.entity.AbstractPlayerFortificationBlockEntity fort) {
+            fort.voidChamber();
         }
         level.destroyBlock(pos, false);
         if (!level.getBlockState(pos).isAir()) {

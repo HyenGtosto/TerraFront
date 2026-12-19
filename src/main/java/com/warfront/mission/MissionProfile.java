@@ -281,14 +281,6 @@ public final class MissionProfile {
             return getDefinition(faction, type);
         }
 
-        public MissionDefinition getDefinitionWing0(Faction faction) {
-            return getDefinition(faction, wing0Type);
-        }
-
-        public MissionDefinition getDefinitionWing1(Faction faction) {
-            return getDefinition(faction, wing1Type);
-        }
-
         public static MissionDefinition getDefinition(Faction faction, MissionType type) {
             if (faction == Faction.UNDEAD_HORDE) {
                 return UndeadMissionGenerator.getHQDefinition(type);

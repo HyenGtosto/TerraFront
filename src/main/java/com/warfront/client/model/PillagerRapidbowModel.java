@@ -1,7 +1,7 @@
 package com.warfront.client.model;
 
 import com.warfront.Warfront;
-import com.warfront.entity.PillagerRapidbowEntity;
+import com.warfront.entity.pillager.PillagerRapidbowEntity;
 import net.minecraft.resources.ResourceLocation;
 import software.bernie.geckolib.animation.AnimationState;
 import software.bernie.geckolib.model.DefaultedEntityGeoModel;

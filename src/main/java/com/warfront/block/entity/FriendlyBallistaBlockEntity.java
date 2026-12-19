@@ -1,7 +1,7 @@
 package com.warfront.block.entity;
 
 import com.warfront.item.WarfrontItems;
-import com.warfront.entity.BallistaBoltEntity;
+import com.warfront.entity.projectile.BallistaBoltEntity;
 import com.warfront.entity.SmokeScreenEntity;
 import com.warfront.faction.PlayerFaction;
 import com.warfront.faction.PlayerFactionData;

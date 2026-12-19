@@ -2,7 +2,7 @@ package com.warfront.client.renderer;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
-import com.warfront.mission.site.BeaconMorseSignalHelper;
+import com.warfront.mission.site.builder.BeaconMorseSignalHelper;
 import com.warfront.network.SyncBeaconSignalsPayload;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;

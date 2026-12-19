@@ -1,7 +1,7 @@
 package com.warfront.mission.base;
 
 import com.warfront.block.SalvageMachineryBlock;
-import com.warfront.entity.PillagerCommanderEntity;
+import com.warfront.entity.pillager.PillagerCommanderEntity;
 import com.warfront.mission.ActiveCampaignMissionManager;
 import com.warfront.mission.ActiveSubRegionProgress;
 import com.warfront.mission.MissionObjectiveHandler;

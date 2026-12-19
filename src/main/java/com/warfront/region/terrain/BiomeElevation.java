@@ -286,8 +286,12 @@ public final class BiomeElevation {
         if (level == null) return 0;
         long seed = level.getSeed();
         if (cachedSeed != seed) {
-            cachedSeed = seed;
-            CLIMATE_OFFSET_CACHE.clear();
+            synchronized (CLIMATE_OFFSET_CACHE) {
+                if (cachedSeed != seed) {
+                    cachedSeed = seed;
+                    CLIMATE_OFFSET_CACHE.clear();
+                }
+            }
         }
         long key = net.minecraft.world.level.ChunkPos.asLong(chunkX, chunkZ);
         Integer cached = CLIMATE_OFFSET_CACHE.get(key);
