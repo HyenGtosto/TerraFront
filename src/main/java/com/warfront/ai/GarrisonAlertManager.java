@@ -269,7 +269,7 @@ public final class GarrisonAlertManager {
         if (mob instanceof PillagerRapidbowEntity) {
             return true;
         }
-        if (mob instanceof PillagerCannoneerEntity cannoneer && cannoneer.isWallBreaker()) {
+        if (mob instanceof PillagerCannoneerEntity cannoneer && cannoneer.hasActiveBreachOrder()) {
             return true;
         }
         if (mob instanceof PillagerScoutEntity scout && scout.getActionState() == PillagerScoutEntity.ACTION_ALERT) {

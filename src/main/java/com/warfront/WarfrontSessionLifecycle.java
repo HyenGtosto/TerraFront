@@ -60,11 +60,13 @@ public final class WarfrontSessionLifecycle {
         MeleeEngagementManager.clearAll();
         SmokeScreenEntity.clearAll();
         AlliedFactionHelper.clearPendingKnockback();
+        com.warfront.effect.CryoFreezeHandler.clearAll();
         RegionTriggerEvents.clearAll();
         FieldBattleManager.clearAll();
         QuickRespawnManager.clearSessionState();
         GarrisonAlertManager.clearSessionState();
         WallBreakerDistressManager.clearSessionState();
+        com.warfront.region.bridge.SubregionBridge.clearPathfindableCache();
     }
 
     public static void onOverworldLoad() {

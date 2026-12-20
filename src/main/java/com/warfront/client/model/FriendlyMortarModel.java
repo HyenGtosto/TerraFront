@@ -8,8 +8,16 @@ import software.bernie.geckolib.model.DefaultedBlockGeoModel;
 
 public class FriendlyMortarModel extends DefaultedBlockGeoModel<FriendlyMortarBlockEntity> {
 
+    private static final ResourceLocation TEXTURE =
+            ResourceLocation.fromNamespaceAndPath(Warfront.MOD_ID, "textures/block/mortar_turret.png");
+
     public FriendlyMortarModel() {
         super(ResourceLocation.fromNamespaceAndPath(Warfront.MOD_ID, "friendly_mortar"));
+    }
+
+    @Override
+    public ResourceLocation getTextureResource(FriendlyMortarBlockEntity animatable) {
+        return TEXTURE;
     }
 
     @Override

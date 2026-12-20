@@ -115,11 +115,4 @@ public final class StrategicConnectivityHelper {
 
         return null;
     }
-
-    /**
-     * Alias for backward compatibility that delegates strictly to findClosestHumanityRegion.
-     */
-    public static HQPos findClosestHumanityRegionOrPlayer(int originX, int originZ, RegionData regions, ServerLevel level) {
-        return findClosestHumanityRegion(originX, originZ, regions);
-    }
 }

@@ -2,6 +2,8 @@ package com.warfront.region.base;
 
 import com.warfront.Warfront;
 import com.warfront.mission.ActiveCampaignMissionManager;
+import com.warfront.region.BaseTier;
+import com.warfront.region.Faction;
 import com.warfront.region.RegionData;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
@@ -45,8 +47,10 @@ public final class PersistentBaseProtectionManager {
     /** Player distance threshold beyond which bases do not tick repair to conserve server CPU. */
     private static final double PLAYER_EVAL_DISTANCE_SQ = 192.0D * 192.0D;
 
-    /** Cache of blueprint blocks: RegionKey -> (BlockPos -> Expected BlockState). */
-    private static final Map<Long, Map<BlockPos, BlockState>> BLUEPRINT_CACHE = new ConcurrentHashMap<>();
+    private record BlueprintEntry(Faction owner, BaseTier baseTier, BlockPos anchor, Map<BlockPos, BlockState> blocks) {}
+
+    /** Cache of blueprint blocks: RegionKey -> validated BlueprintEntry (owner, baseTier, anchor, blocks). */
+    private static final Map<Long, BlueprintEntry> BLUEPRINT_CACHE = new ConcurrentHashMap<>();
 
     /** Tracks placed bases verified to have 100% intact blocks so they skip polling until a block break/explosion occurs in the region. */
     private static final java.util.Set<Long> PRISTINE_PLACED_BASES = ConcurrentHashMap.newKeySet();
@@ -189,11 +193,27 @@ public final class PersistentBaseProtectionManager {
     public static void decayBaseRemainsIfPresent(ServerLevel level, int rx, int rz, RegionData.Region reg, BlockPos anchor, RegionData regions) {
         if (level == null || anchor == null) return;
 
-        com.warfront.region.Faction owner = (reg != null && reg.owner() != null && reg.owner().isAI())
-                ? reg.owner()
-                : com.warfront.region.Faction.PILLAGER_CONQUERORS;
+        long key = ChunkPos.asLong(rx, rz);
+        BlueprintEntry cachedEntry = BLUEPRINT_CACHE.get(key);
+        com.warfront.region.Faction owner;
+        if (reg != null && reg.owner() != null && reg.owner().isAI()) {
+            owner = reg.owner();
+        } else if (cachedEntry != null && cachedEntry.owner() != null && cachedEntry.owner().isAI()) {
+            owner = cachedEntry.owner();
+        } else {
+            owner = com.warfront.region.Faction.PILLAGER_CONQUERORS;
+        }
         BaseBuildingGenerator generator = BaseBuildingRegistry.getGenerator(owner, reg.baseTier());
         Map<BlockPos, BlockState> blueprint = (generator != null) ? generator.getPristineBlocks(level, anchor) : Map.of();
+
+        int sizeX = (generator != null && generator.getSizeX() > 0) ? generator.getSizeX() : 29;
+        int sizeZ = (generator != null && generator.getSizeZ() > 0) ? generator.getSizeZ() : 29;
+        int height = (generator != null && generator.getHeight() > 0) ? generator.getHeight() : 25;
+        if (reg.baseTier() == BaseTier.BASE_TIER_2) {
+            boolean isEastWest = HQLayoutGeometry.isEastWest(anchor);
+            sizeX = isEastWest ? 52 : 93;
+            sizeZ = isEastWest ? 93 : 52;
+        }
 
         List<BlockPos> remainingBlocks = new ArrayList<>();
         int foundationMinY = anchor.getY() - 1;
@@ -208,11 +228,11 @@ public final class PersistentBaseProtectionManager {
                 }
             }
         } else {
-            // Fallback bounding box scan
-            int halfX = 14;
-            int halfZ = 14;
+            // Fallback bounding box scan sized from the base generator / HQ orientation
+            int halfX = sizeX / 2;
+            int halfZ = sizeZ / 2;
             int minY = foundationMinY;
-            int maxY = Math.min(level.getMaxBuildHeight(), anchor.getY() + 25);
+            int maxY = Math.min(level.getMaxBuildHeight(), anchor.getY() + height);
             for (int x = anchor.getX() - halfX; x <= anchor.getX() + halfX; x++) {
                 for (int z = anchor.getZ() - halfZ; z <= anchor.getZ() + halfZ; z++) {
                     for (int y = minY; y <= maxY; y++) {
@@ -232,8 +252,6 @@ public final class PersistentBaseProtectionManager {
         }
 
         // Also check stepped foundation columns under perimeter down to depth 14 beneath origin
-        int sizeX = 29;
-        int sizeZ = 29;
         int halfX = sizeX / 2;
         int halfZ = sizeZ / 2;
         BlockPos origin = new BlockPos(anchor.getX() - halfX, anchor.getY() - 1, anchor.getZ() - halfZ);
@@ -556,15 +574,19 @@ public final class PersistentBaseProtectionManager {
      */
     public static Map<BlockPos, BlockState> getOrComputePristineBlocks(ServerLevel level, int rx, int rz, RegionData.RegionState state) {
         long key = ChunkPos.asLong(rx, rz);
-        Map<BlockPos, BlockState> cached = BLUEPRINT_CACHE.get(key);
-        if (cached != null && !cached.isEmpty()) {
-            return cached;
+        BlueprintEntry cached = BLUEPRINT_CACHE.get(key);
+        if (cached != null
+                && !cached.blocks().isEmpty()
+                && cached.owner() == state.owner()
+                && cached.baseTier() == state.baseTier()
+                && java.util.Objects.equals(cached.anchor(), state.baseAnchor())) {
+            return cached.blocks();
         }
         BaseBuildingGenerator generator = BaseBuildingRegistry.getGenerator(state.owner(), state.baseTier());
         if (generator != null && state.baseAnchor() != null) {
             Map<BlockPos, BlockState> computed = generator.getPristineBlocks(level, state.baseAnchor());
             if (computed != null && !computed.isEmpty()) {
-                BLUEPRINT_CACHE.put(key, computed);
+                BLUEPRINT_CACHE.put(key, new BlueprintEntry(state.owner(), state.baseTier(), state.baseAnchor(), computed));
                 return computed;
             }
         }

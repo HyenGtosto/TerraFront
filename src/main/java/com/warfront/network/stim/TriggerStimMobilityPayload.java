@@ -44,7 +44,8 @@ public record TriggerStimMobilityPayload(boolean isDash, float dirX, float dirZ)
             if (!player.isAlive() || player.isSpectator() || player.isPassenger()) {
                 return;
             }
-            if (!player.hasEffect(WarfrontMobEffects.ACROBATICS_STIM)) {
+            if (!player.hasEffect(WarfrontMobEffects.ACROBATICS_STIM)
+                    || player.hasEffect(WarfrontMobEffects.CRYO_FROZEN)) {
                 return;
             }
 

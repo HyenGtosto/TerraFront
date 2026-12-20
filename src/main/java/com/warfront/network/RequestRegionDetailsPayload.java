@@ -37,28 +37,30 @@ public record RequestRegionDetailsPayload(int regionX, int regionZ, int subX, in
             (rx, rz, sx, sz, id) -> new RequestRegionDetailsPayload(rx, rz, sx, sz, MapViewType.byId(id)));
 
     public static void handle(RequestRegionDetailsPayload payload, IPayloadContext context) {
-        if (!(context.player() instanceof ServerPlayer player)) {
-            return;
-        }
-        if (player.serverLevel().dimension() != net.minecraft.world.level.Level.OVERWORLD) {
-            return;
-        }
-        MapViewType viewType = payload.viewType();
-        if (viewType.isDebug() && !RequestRegionMapPayload.canUseDebugMap(player)) {
-            Warfront.LOGGER.warn("Rejected unauthorized DEBUG region detail request from {}", player.getName().getString());
-            return;
-        }
-        if (payload.subX() < 0 || payload.subX() > 1 || payload.subZ() < 0 || payload.subZ() > 1) {
-            return;
-        }
+        context.enqueueWork(() -> {
+            if (!(context.player() instanceof ServerPlayer player)) {
+                return;
+            }
+            if (player.serverLevel().dimension() != net.minecraft.world.level.Level.OVERWORLD) {
+                return;
+            }
+            MapViewType viewType = payload.viewType();
+            if (viewType.isDebug() && !RequestRegionMapPayload.canUseDebugMap(player)) {
+                Warfront.LOGGER.warn("Rejected unauthorized DEBUG region detail request from {}", player.getName().getString());
+                return;
+            }
+            if (payload.subX() < 0 || payload.subX() > 1 || payload.subZ() < 0 || payload.subZ() > 1) {
+                return;
+            }
 
-        if (!viewType.isDebug() && !isInsideMapSnapshot(player, payload.regionX(), payload.regionZ(), viewType.chunkDiameter())) {
-            Warfront.LOGGER.warn("Rejected region detail request outside the map snapshot: {}, {}", payload.regionX(), payload.regionZ());
-            return;
-        }
+            if (!viewType.isDebug() && !isInsideMapSnapshot(player, payload.regionX(), payload.regionZ(), viewType.chunkDiameter())) {
+                Warfront.LOGGER.warn("Rejected region detail request outside the map snapshot: {}, {}", payload.regionX(), payload.regionZ());
+                return;
+            }
 
-        PacketDistributor.sendToPlayer(player,
-                RegionDetailsFactory.build(player, payload.regionX(), payload.regionZ(), payload.subX(), payload.subZ(), viewType));
+            PacketDistributor.sendToPlayer(player,
+                    RegionDetailsFactory.build(player, payload.regionX(), payload.regionZ(), payload.subX(), payload.subZ(), viewType));
+        });
     }
 
     private static boolean isInsideMapSnapshot(ServerPlayer player, int regionX, int regionZ, int diameter) {

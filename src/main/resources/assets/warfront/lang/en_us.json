@@ -503,6 +503,8 @@
   "effect.warfront.acrobatics_stim": "Acrobatics Stim",
   "effect.warfront.healing_stim": "Healing Stim",
   "effect.warfront.stim_usage": "Stim Usage",
+  "effect.warfront.cryo_frozen": "Cryo Frozen",
+  "effect.warfront.cryo_chilled": "Cryo Chilled",
   "tooltip.warfront.stim.combat.effects": "Grants Speed I, Strength I, and Hostile Marking (30s)",
   "tooltip.warfront.stim.combat.cost": "Cost: -1 Max Heart while active",
   "tooltip.warfront.stim.acrobatics.effects": "Grants Jump Boost I, Double Jump, and WASD Dash (30s, 4s CD)",

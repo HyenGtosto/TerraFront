@@ -150,13 +150,6 @@ public final class PlayerConstructionTracker {
     }
 
     /**
-     * Legacy overload for caller compatibility without level check.
-     */
-    public int getBuildingCountInRegion(int rx, int rz, Block targetBlock) {
-        return getBuildingCountInRegion(null, rx, rz, targetBlock);
-    }
-
-    /**
      * Returns the count of a specific building type placed within a specific subregion with self-healing validation.
      */
     public int getBuildingCountInSubRegion(ServerLevel level, int rx, int rz, int sx, int sz, Block targetBlock) {
@@ -396,22 +389,6 @@ public final class PlayerConstructionTracker {
         long subKey = RegionData.subRegionKey(rx, rz, sx, sz);
         List<BlockPos> list = trackedPositions.get(subKey);
         return list != null ? Collections.unmodifiableList(list) : Collections.emptyList();
-    }
-
-    /**
-     * Returns the count of tracked player construction instances in the subregion.
-     */
-    public int getPlayerConstructionCount(int rx, int rz, int sx, int sz) {
-        long subKey = RegionData.subRegionKey(rx, rz, sx, sz);
-        List<BlockPos> list = trackedPositions.get(subKey);
-        return list != null ? list.size() : 0;
-    }
-
-    /**
-     * Checks whether the subregion has any tracked player construction instances.
-     */
-    public boolean hasPlayerConstruction(int rx, int rz, int sx, int sz) {
-        return getPlayerConstructionCount(rx, rz, sx, sz) > 0;
     }
 
     /**

@@ -81,7 +81,9 @@ public final class StimClientHandler {
         StimClientState.tickClient();
 
         boolean canControl = mc.screen == null && player.isAlive() && !player.isSpectator();
-        boolean hasAcrobatics = canControl && player.hasEffect(WarfrontMobEffects.ACROBATICS_STIM);
+        boolean hasAcrobatics = canControl
+                && player.hasEffect(WarfrontMobEffects.ACROBATICS_STIM)
+                && !player.hasEffect(WarfrontMobEffects.CRYO_FROZEN);
 
         handleDoubleJumpInput(mc, player, hasAcrobatics);
         handleDirectionalDashInput(mc, player, hasAcrobatics);

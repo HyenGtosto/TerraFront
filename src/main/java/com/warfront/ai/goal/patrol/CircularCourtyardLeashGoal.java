@@ -99,6 +99,9 @@ public class CircularCourtyardLeashGoal extends Goal {
         if (this.centerPos == null || !this.mob.isAlive()) {
             return false;
         }
+        if (com.warfront.ai.WallBreakerDistressManager.findActiveBlastZoneContaining(this.mob.level(), this.mob.position()) != null) {
+            return false;
+        }
         if (this.isRetreating) {
             return true;
         }
@@ -116,6 +119,9 @@ public class CircularCourtyardLeashGoal extends Goal {
 
     @Override
     public boolean canContinueToUse() {
+        if (com.warfront.ai.WallBreakerDistressManager.findActiveBlastZoneContaining(this.mob.level(), this.mob.position()) != null) {
+            return false;
+        }
         if (this.centerPos == null || !this.mob.isAlive()) {
             return false;
         }

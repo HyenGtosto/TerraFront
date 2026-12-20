@@ -1,6 +1,3 @@
 {
-  "parent": "minecraft:item/generated",
-  "textures": {
-    "layer0": "warfront:item/incendiary_artillery_shell"
-  }
+  "parent": "warfront:item/artillery_shell_3d"
 }

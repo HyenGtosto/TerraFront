@@ -645,6 +645,17 @@ public abstract class WarfrontGeoEntityRenderer<T extends Entity & GeoAnimatable
             PoseRecord record = modelState.poseCache.get(entityId);
             boolean validRecord = record != null && record.uuid.equals(entityUuid) && record.boneCount == bones.length;
 
+            if (validRecord
+                    && animatable instanceof LivingEntity living
+                    && living.hasEffect(com.warfront.effect.WarfrontMobEffects.CRYO_FROZEN)) {
+                record.lastSeenGameTime = gameTime;
+                if (modelState.lastSharedModelOwner != instanceId) {
+                    record.applyToBones(bones);
+                    modelState.lastSharedModelOwner = instanceId;
+                }
+                return;
+            }
+
             long intervalNs = computeAnimIntervalNs(animatable);
             long nowNs = Util.getNanos();
 

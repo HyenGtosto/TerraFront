@@ -834,18 +834,6 @@ public final class RegionData extends SavedData {
         return getRawOrSavedRegionStateForBaseDet(level, rx, rz);
     }
 
-    public float calculateArmyStatBoost(int regionX, int regionZ, Faction owner) {
-        return RegionBalanceCalculator.calculateArmyStatBoost(this, regionX, regionZ, owner, true);
-    }
-
-    public float calculateArmyResistanceBoost(int regionX, int regionZ, Faction owner) {
-        return RegionBalanceCalculator.calculateArmyStatBoost(this, regionX, regionZ, owner, true);
-    }
-
-    public float calculateArmyStabilityBoost(int regionX, int regionZ, Faction owner) {
-        return RegionBalanceCalculator.calculateArmyStatBoost(this, regionX, regionZ, owner, false);
-    }
-
     public boolean isRegionVisited(int regionX, int regionZ) {
         return RegionVisibilityService.isRegionVisited(this, regionX, regionZ);
     }
@@ -933,10 +921,6 @@ public final class RegionData extends SavedData {
                 }
             }
         }
-    }
-
-    public void addLog(Component message) {
-        addLog(null, message);
     }
 
     public List<Component> getWarfrontLogs() {
@@ -1084,19 +1068,6 @@ public final class RegionData extends SavedData {
         return until != null && gameTime < until;
     }
 
-    public void addZombieRetaliation(int regionX, int regionZ, int boost) {
-        addFactionRetaliation(Faction.UNDEAD_HORDE, regionX, regionZ, boost);
-    }
-
-    public int getZombieRetaliation(int regionX, int regionZ) {
-        return getFactionRetaliation(Faction.UNDEAD_HORDE, regionX, regionZ);
-    }
-
-    public void decayZombieRetaliation() {
-        long gameTime = (this.level != null) ? this.level.getGameTime() : Long.MAX_VALUE;
-        decayFactionRetaliation(Faction.UNDEAD_HORDE, gameTime);
-    }
-
     public Map<Long, SiegeCampaign> getActiveSieges() {
         return activeSieges;
     }
@@ -1152,10 +1123,6 @@ public final class RegionData extends SavedData {
             }
         }
         return list;
-    }
-
-    public void markBasePlaced(int regionX, int regionZ) {
-        setBasePlaced(regionX, regionZ, true, null);
     }
 
     public void markBasePlaced(int regionX, int regionZ, BlockPos actualAnchor) {
@@ -1492,14 +1459,6 @@ public final class RegionData extends SavedData {
 
     public long findAdjacentClusterId(int regionX, int regionZ, Faction faction) {
         return RegionTopologyService.findAdjacentClusterId(this, regionX, regionZ, faction);
-    }
-
-    public Set<Long> getAllPillagerClusterIds() {
-        return RegionTopologyService.getAllClusterIds(this, null, Faction.PILLAGER_CONQUERORS);
-    }
-
-    public Set<Long> getAllPillagerClusterIds(ServerLevel level) {
-        return RegionTopologyService.getAllClusterIds(this, level, Faction.PILLAGER_CONQUERORS);
     }
 
     public Set<Long> getAllClusterIds(ServerLevel level, Faction faction) {

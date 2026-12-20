@@ -74,6 +74,9 @@ public class AlchemistCompoundSupportGoal extends Goal {
         if (!(this.alchemist.level() instanceof ServerLevel level)) {
             return;
         }
+        if (this.alchemist.hasEffect(com.warfront.effect.WarfrontMobEffects.CRYO_FROZEN)) {
+            return;
+        }
         if (this.alchemist.getActionState() == PillagerAlchemistEntity.ACTION_DRINK_INVISIBILITY) {
             this.alchemist.setTransitOverride(false);
             return;

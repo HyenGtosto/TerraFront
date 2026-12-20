@@ -37,8 +37,6 @@ public class ProceduralRegionGenerator {
             "minecraft:deep_frozen_ocean"
     };
 
-    public static final String[] RESTRICTED_EXPANSION_BIOMES = RESTRICTED_BASE_BIOMES;
-
     // River biomes strictly forbidden in base placement zones
     public static final String[] RIVER_BIOMES = new String[] {
             "minecraft:river",
@@ -54,8 +52,6 @@ public class ProceduralRegionGenerator {
 
     // Physical base footprint sizes (in blocks)
     public static final int OUTPOST_FOOTPRINT = 32;
-    public static final int HQ_WIDTH = 50;
-    public static final int HQ_LENGTH = 90;
     public static final int MEGA_FOOTPRINT = 100;
 
     // 1. FACTION_BUFFER_DISTANCE: Minimum number of unclaimed regions required between different faction borders.
@@ -77,10 +73,6 @@ public class ProceduralRegionGenerator {
 
     public void registerGenerator(FactionGenerator generator) {
         factionGenerators.add(generator);
-    }
-
-    public RegionData.RegionState generateRegion(long worldSeed, int regionX, int regionZ) {
-        return generateRegion(null, worldSeed, regionX, regionZ);
     }
 
     private final Map<Long, RegionData.RegionState> proceduralRawStateCache = new java.util.concurrent.ConcurrentHashMap<>();
@@ -175,10 +167,6 @@ public class ProceduralRegionGenerator {
         return unclaimed;
     }
 
-    public boolean biomeAvailable(ServerLevel level, int regionX, int regionZ) {
-        return biomeAvailableForBase(level, regionX, regionZ);
-    }
-
     private final Map<Long, Boolean> baseBiomeCache = new java.util.concurrent.ConcurrentHashMap<>();
     private final Map<Long, Boolean> expansionBiomeCache = new java.util.concurrent.ConcurrentHashMap<>();
     public record AnchorCacheKey(int regionX, int regionZ, BaseTier baseTier) {}
@@ -190,12 +178,6 @@ public class ProceduralRegionGenerator {
         h = (h ^ (h >>> 30)) * 0xbf58476d1ce4e5b9L;
         h = (h ^ (h >>> 27)) * 0x94d049bb133111ebL;
         return h ^ (h >>> 31);
-    }
-
-    public void clearBiomeCache() {
-        baseBiomeCache.clear();
-        expansionBiomeCache.clear();
-        physicalBaseAnchorCache.clear();
     }
 
     public void clearAllCaches() {
@@ -491,19 +473,6 @@ public class ProceduralRegionGenerator {
         return new FootprintFitnessResult(true, fitness, anchorY, deltaY, waterSamples);
     }
 
-    public boolean isFootprintSuitable(ServerLevel level, int minBlockX, int minBlockZ, int sizeBlocks) {
-        return evaluateFootprintFitness(level, minBlockX, minBlockZ, sizeBlocks, sizeBlocks).valid();
-    }
-
-    public boolean isFootprintSuitable(ServerLevel level, int minBlockX, int minBlockZ, int sizeX, int sizeZ) {
-        return evaluateFootprintFitness(level, minBlockX, minBlockZ, sizeX, sizeZ).valid();
-    }
-
-    public int evaluateHQFootprintDrop(ServerLevel level, int minBlockX, int minBlockZ, int sizeX, int sizeZ) {
-        FootprintFitnessResult res = evaluateFootprintFitness(level, minBlockX, minBlockZ, sizeX, sizeZ);
-        return res.valid() ? res.deltaY() : -1;
-    }
-
     /**
      * Finds a deterministic physical base anchor within the strategic region for the given base tier.
      *
@@ -674,13 +643,6 @@ public class ProceduralRegionGenerator {
         }
 
         return new BasePlacementResult(BaseTier.BASE_TIER_0, null);
-    }
-
-    /**
-     * Convenience method to retrieve the physical base anchor for an existing region.
-     */
-    public Optional<BlockPos> getPhysicalBaseAnchor(ServerLevel level, long worldSeed, int regionX, int regionZ, BaseTier baseTier) {
-        return findPhysicalBaseAnchor(level, worldSeed, regionX, regionZ, baseTier);
     }
 
     public boolean isLandRegion(ServerLevel level, int regionX, int regionZ) {

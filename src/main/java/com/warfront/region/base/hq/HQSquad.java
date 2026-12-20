@@ -66,9 +66,7 @@ public class HQSquad {
 
     private volatile boolean retired = false;
     private long unloadedSinceGameTime = -1L;
-    private long lastDirectCombatGameTime = 0L;
-    private long leashDisengagedUntilGameTime = 0L;
-    private boolean wasTargetingLastCheck = false;
+    private final ManagedSquadLifecycle.ChaseLeashState chaseLeash = new ManagedSquadLifecycle.ChaseLeashState();
     private HQGatePortcullisController controllerRef;
 
     public HQSquad(UUID squadId, BlockPos hqAnchor, boolean clockwise) {
@@ -178,20 +176,9 @@ public class HQSquad {
 
     public boolean shouldSuppressTargetAcquisition(Level level, LivingEntity mob, LivingEntity newTarget) {
         if (level == null || newTarget == null) return false;
-        if (!isWithinHardLeash(newTarget)) {
-            return true;
-        }
-        boolean directlyHurtMob = mob instanceof Mob m
-                && m.getLastHurtByMob() == newTarget
-                && m.getLastHurtByMobTimestamp() > 0
-                && (m.tickCount - m.getLastHurtByMobTimestamp()) <= 40;
-        if (directlyHurtMob) {
-            return false;
-        }
-        if (level.getGameTime() < this.leashDisengagedUntilGameTime) {
-            return true;
-        }
-        return !isWithinSoftLeash(newTarget);
+        return chaseLeash.shouldSuppressTargetAcquisition(
+                mob, newTarget, level.getGameTime(),
+                isWithinSoftLeash(newTarget), isWithinHardLeash(newTarget));
     }
 
     public LivingEntity getSquadTarget(Level level) {
@@ -234,48 +221,15 @@ public class HQSquad {
     }
 
     public synchronized void enforceChaseLeash(ServerLevel level, long gameTime) {
-        List<Mob> living = getLivingMembers(level);
-        if (living.isEmpty()) {
-            this.wasTargetingLastCheck = false;
-            return;
-        }
-
-        LivingEntity activeTarget = getSquadTarget(level);
-        for (Mob mob : living) {
-            if ((mob.getLastHurtByMobTimestamp() > 0 && (mob.tickCount - mob.getLastHurtByMobTimestamp()) <= 20)
-                    || (mob.getLastHurtMobTimestamp() > 0 && (mob.tickCount - mob.getLastHurtMobTimestamp()) <= 20)) {
-                this.lastDirectCombatGameTime = gameTime;
-            }
-            if (activeTarget == null) {
-                LivingEntity t = mob.getTarget();
-                if (t != null && t.isAlive() && !AlliedFactionHelper.isAllied(mob, t)) {
-                    activeTarget = t;
-                }
-            }
-        }
-
-        if (activeTarget == null) {
-            this.wasTargetingLastCheck = false;
-            return;
-        }
-
-        if (!this.wasTargetingLastCheck) {
-            this.wasTargetingLastCheck = true;
-            this.lastDirectCombatGameTime = Math.max(this.lastDirectCombatGameTime, gameTime);
-        }
-
-        if (!isWithinHardLeash(activeTarget)
-                || (!isWithinSoftLeash(activeTarget)
-                    && (gameTime - this.lastDirectCombatGameTime >= ManagedSquadLifecycle.LEASH_NO_COMBAT_DISENGAGE_TICKS))) {
-            this.sharedTarget = null;
-            this.leashDisengagedUntilGameTime = gameTime + ManagedSquadLifecycle.LEASH_RETURN_COOLDOWN_TICKS;
-            this.wasTargetingLastCheck = false;
-            for (Mob mob : living) {
-                mob.setTarget(null);
-                mob.setLastHurtByMob(null);
-                mob.setAggressive(false);
-                mob.getNavigation().stop();
-            }
+        boolean disengaged = chaseLeash.enforceChaseLeash(
+                getLivingMembers(level),
+                getSquadTarget(level),
+                gameTime,
+                20L,
+                this::isWithinSoftLeash,
+                this::isWithinHardLeash,
+                () -> this.sharedTarget = null);
+        if (disengaged) {
             Warfront.LOGGER.debug("[HQ SQUAD] Squad {} exceeded border leash; disengaging.", squadId);
         }
     }

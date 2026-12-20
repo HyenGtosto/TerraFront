@@ -155,12 +155,22 @@ public final class BaseGarrisonManager {
             }
             boolean baseCompletelyEmpty = (livingCount == 0);
 
+            PillagerHQGarrisonDefinition hqDef = (def instanceof PillagerHQGarrisonDefinition h) ? h : null;
+            Boolean cachedKeepIsSlotA = (hqDef != null)
+                    ? com.warfront.region.base.HQLayoutGeometry.resolveKeepIsSlotA(level, state.baseAnchor())
+                    : null;
+
             for (GarrisonSlot slot : state.getSlots()) {
-                if (!def.isSlotApplicable(level, state.baseAnchor(), slot.slotIndex())) {
+                boolean applicable = (hqDef != null)
+                        ? hqDef.isSlotApplicableWithCachedKeep(slot.slotIndex(), cachedKeepIsSlotA)
+                        : def.isSlotApplicable(level, state.baseAnchor(), slot.slotIndex());
+                if (!applicable) {
                     continue;
                 }
                 UUID uuid = slot.getEntityUuid();
-                BlockPos spawnPos = def.getSlotSpawnPos(level, state.baseAnchor(), slot.slotIndex());
+                BlockPos spawnPos = (hqDef != null)
+                        ? hqDef.getSlotSpawnPos(level, state.baseAnchor(), slot.slotIndex(), cachedKeepIsSlotA)
+                        : def.getSlotSpawnPos(level, state.baseAnchor(), slot.slotIndex());
 
                 if (uuid != null) {
                     Entity entity = level.getEntity(uuid);
@@ -245,8 +255,16 @@ public final class BaseGarrisonManager {
         int livingEnlisted = 0;
         int instantRespawned = 0;
 
+        PillagerHQGarrisonDefinition hqDef = (def instanceof PillagerHQGarrisonDefinition h) ? h : null;
+        Boolean cachedKeepIsSlotA = (hqDef != null)
+                ? com.warfront.region.base.HQLayoutGeometry.resolveKeepIsSlotA(level, anchor)
+                : null;
+
         for (GarrisonSlot slot : state.getSlots()) {
-            if (!def.isSlotApplicable(level, anchor, slot.slotIndex())) {
+            boolean applicable = (hqDef != null)
+                    ? hqDef.isSlotApplicableWithCachedKeep(slot.slotIndex(), cachedKeepIsSlotA)
+                    : def.isSlotApplicable(level, anchor, slot.slotIndex());
+            if (!applicable) {
                 continue;
             }
             // Tri-Partite HQ Filtering: BASE_KILL_COMMANDER only activates Keep wing and fortress shell walls
@@ -255,7 +273,9 @@ public final class BaseGarrisonManager {
             }
 
             boolean enlistInProgress = !isKeepMission;
-            BlockPos spawnPos = def.getSlotSpawnPos(level, anchor, slot.slotIndex());
+            BlockPos spawnPos = (hqDef != null)
+                    ? hqDef.getSlotSpawnPos(level, anchor, slot.slotIndex(), cachedKeepIsSlotA)
+                    : def.getSlotSpawnPos(level, anchor, slot.slotIndex());
             UUID uuid = slot.getEntityUuid();
             Entity existing = (uuid != null) ? level.getEntity(uuid) : null;
 
@@ -497,6 +517,50 @@ public final class BaseGarrisonManager {
         // Persistent base garrison entities are governed by BaseGarrisonManager, never wave-culling MissionEntityTracker
         if (trackInMissionProgress) {
             progress.trackedEntityUuids().add(mob.getUUID());
+        }
+    }
+
+    /**
+     * Strips mission-enlistment tags from surviving garrison mobs when a base mission ends
+     * so future deaths are not misrouted by {@code MissionDeathEventHandler}.
+     */
+    public static void clearMissionTags(
+            ServerLevel level,
+            int rx, int rz,
+            @javax.annotation.Nullable UUID missionInstanceId
+    ) {
+        if (level == null) {
+            return;
+        }
+        BaseGarrisonData data = BaseGarrisonData.get(level);
+        if (data == null) {
+            return;
+        }
+        BaseGarrisonState state = data.getGarrison(rx, rz);
+        if (state == null) {
+            return;
+        }
+        for (GarrisonSlot slot : state.getSlots()) {
+            UUID uuid = slot.getEntityUuid();
+            if (uuid == null) {
+                continue;
+            }
+            Entity entity = level.getEntity(uuid);
+            if (!(entity instanceof Mob mob) || !mob.isAlive()) {
+                continue;
+            }
+            CompoundTag tag = mob.getPersistentData();
+            if (missionInstanceId != null && tag.hasUUID("missionInstanceId")
+                    && !missionInstanceId.equals(tag.getUUID("missionInstanceId"))) {
+                continue;
+            }
+            mob.removeTag("warfront_mission");
+            tag.remove("isMissionMob");
+            tag.remove("missionInstanceId");
+            tag.remove("originRegionX");
+            tag.remove("originRegionZ");
+            tag.remove("originSubX");
+            tag.remove("originSubZ");
         }
     }
 }

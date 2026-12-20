@@ -1,5 +1,6 @@
 package com.warfront.region.terrain;
 
+import com.warfront.Warfront;
 import com.warfront.map.BiomeMapColors;
 import net.minecraft.core.Holder;
 import net.minecraft.resources.ResourceLocation;
@@ -76,6 +77,7 @@ public final class RegionBiomeCache {
     private static final CopyOnWriteArrayList<PaletteEntry> PALETTE = new CopyOnWriteArrayList<>();
     private static final ConcurrentHashMap<Holder<Biome>, Integer> HOLDER_TO_INDEX = new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<ResourceLocation, Integer> ID_TO_INDEX = new ConcurrentHashMap<>();
+    private static volatile boolean warnedPaletteFull = false;
 
     static {
         resetPaletteLocked();
@@ -88,6 +90,7 @@ public final class RegionBiomeCache {
         PALETTE.clear();
         HOLDER_TO_INDEX.clear();
         ID_TO_INDEX.clear();
+        warnedPaletteFull = false;
         PALETTE.add(FALLBACK_ENTRY);
         ID_TO_INDEX.put(FALLBACK_BIOME_ID, 0);
     }
@@ -176,6 +179,10 @@ public final class RegionBiomeCache {
                 }
             }
             if (PALETTE.size() >= 256) {
+                if (!warnedPaletteFull) {
+                    warnedPaletteFull = true;
+                    Warfront.LOGGER.warn("[RegionBiomeCache] Biome palette reached 256 entries; additional biomes (starting with {}) will render using fallback plains index 0.", id);
+                }
                 return 0;
             }
             String path = id != null ? id.getPath().toLowerCase(java.util.Locale.ROOT) : "";

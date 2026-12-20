@@ -339,5 +339,6 @@ public final class OutpostDestructionMissionHandler implements MissionObjectiveH
                 OutpostLootManager.clearOutpostChests(level, anchor);
             }
         }
+        com.warfront.region.base.garrison.BaseGarrisonManager.clearMissionTags(level, regionX, regionZ, progress.missionInstanceId());
     }
 }

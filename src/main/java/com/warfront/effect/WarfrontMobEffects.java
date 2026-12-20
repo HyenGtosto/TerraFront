@@ -51,6 +51,52 @@ public final class WarfrontMobEffects {
             () -> new StimMobEffect(MobEffectCategory.NEUTRAL, 0xF59E0B)
     );
 
+    public static final DeferredHolder<MobEffect, MobEffect> CRYO_FROZEN = MOB_EFFECTS.register(
+            "cryo_frozen",
+            () -> new CryoMobEffect(MobEffectCategory.HARMFUL, 0x7DD3FC)
+                    .addAttributeModifier(
+                            Attributes.MOVEMENT_SPEED,
+                            ResourceLocation.fromNamespaceAndPath(Warfront.MOD_ID, "cryo_frozen_speed"),
+                            -1.0D,
+                            AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL
+                    )
+                    .addAttributeModifier(
+                            Attributes.FLYING_SPEED,
+                            ResourceLocation.fromNamespaceAndPath(Warfront.MOD_ID, "cryo_frozen_flying_speed"),
+                            -1.0D,
+                            AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL
+                    )
+                    .addAttributeModifier(
+                            Attributes.JUMP_STRENGTH,
+                            ResourceLocation.fromNamespaceAndPath(Warfront.MOD_ID, "cryo_frozen_jump"),
+                            -1.0D,
+                            AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL
+                    )
+                    .addAttributeModifier(
+                            Attributes.ATTACK_SPEED,
+                            ResourceLocation.fromNamespaceAndPath(Warfront.MOD_ID, "cryo_frozen_attack_speed"),
+                            -1.0D,
+                            AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL
+                    )
+    );
+
+    public static final DeferredHolder<MobEffect, MobEffect> CRYO_CHILLED = MOB_EFFECTS.register(
+            "cryo_chilled",
+            () -> new CryoMobEffect(MobEffectCategory.HARMFUL, 0xBAE6FD)
+                    .addAttributeModifier(
+                            Attributes.MOVEMENT_SPEED,
+                            ResourceLocation.fromNamespaceAndPath(Warfront.MOD_ID, "cryo_chilled_speed"),
+                            CryoFreezeHandler.CHILL_SPEED_MODIFIER,
+                            AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL
+                    )
+                    .addAttributeModifier(
+                            Attributes.FLYING_SPEED,
+                            ResourceLocation.fromNamespaceAndPath(Warfront.MOD_ID, "cryo_chilled_flying_speed"),
+                            CryoFreezeHandler.CHILL_SPEED_MODIFIER,
+                            AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL
+                    )
+    );
+
     private WarfrontMobEffects() {
     }
 }

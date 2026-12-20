@@ -24,9 +24,11 @@ public record CloseMapSessionPayload() implements CustomPacketPayload {
     };
 
     public static void handle(CloseMapSessionPayload payload, IPayloadContext context) {
-        if (context.player() instanceof ServerPlayer player) {
-            RequestRegionMapPayload.clearActiveSession(player);
-        }
+        context.enqueueWork(() -> {
+            if (context.player() instanceof ServerPlayer player) {
+                RequestRegionMapPayload.clearActiveSession(player);
+            }
+        });
     }
 
     @Override

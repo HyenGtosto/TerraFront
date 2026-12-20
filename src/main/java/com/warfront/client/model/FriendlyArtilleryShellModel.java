@@ -18,6 +18,8 @@ public class FriendlyArtilleryShellModel extends DefaultedEntityGeoModel<Friendl
             ResourceLocation.fromNamespaceAndPath(Warfront.MOD_ID, "textures/entity/airburst_shell.png");
     private static final ResourceLocation SMOKE_TEXTURE =
             ResourceLocation.fromNamespaceAndPath(Warfront.MOD_ID, "textures/entity/smoke_shell.png");
+    private static final ResourceLocation CRYO_TEXTURE =
+            ResourceLocation.fromNamespaceAndPath(Warfront.MOD_ID, "textures/entity/cryo_shell.png");
 
     public FriendlyArtilleryShellModel() {
         super(ResourceLocation.fromNamespaceAndPath(Warfront.MOD_ID, "high_explosive_shell"));
@@ -30,6 +32,7 @@ public class FriendlyArtilleryShellModel extends DefaultedEntityGeoModel<Friendl
             case INCENDIARY -> INCENDIARY_TEXTURE;
             case AIRBURST -> AIRBURST_TEXTURE;
             case SMOKE -> SMOKE_TEXTURE;
+            case CRYO -> CRYO_TEXTURE;
             case NONE -> HE_TEXTURE;
         };
     }

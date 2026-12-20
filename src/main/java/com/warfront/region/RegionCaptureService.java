@@ -596,6 +596,14 @@ final class RegionCaptureService {
                 Region regView = new Region(regionX, regionZ, existing.owner(), existing.stability(), existing.resistance(), existing.baseTier(), existing.clusterId(), existing.baseAnchor(), existing.basePlaced(), existing.playerFactionId());
                 PersistentBaseProtectionManager.decayBaseRemainsIfPresent(effectiveLevel, regionX, regionZ, regView, existing.baseAnchor(), data);
             }
+        } else if (existing != null && existing.owner().isAI() && faction != null && faction.isAI()
+                && existing.owner() != faction && effectiveLevel != null) {
+            // AI-vs-AI capture: clean up old AI garrison, blueprint cache, and HQ gate controller
+            BaseGarrisonManager.cleanupGarrisonOnConquest(effectiveLevel, regionX, regionZ);
+            PersistentBaseProtectionManager.invalidateBaseCache(regionX, regionZ);
+            if (existing.baseAnchor() != null) {
+                com.warfront.region.base.hq.HQGatePortcullisController.removeForHq(existing.baseAnchor());
+            }
         }
 
         if (effectiveLevel != null) {

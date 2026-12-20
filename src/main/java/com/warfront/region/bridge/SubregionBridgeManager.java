@@ -136,7 +136,18 @@ public final class SubregionBridgeManager {
 
         long subKey = RegionData.subRegionKey(rx, rz, sx, sz);
 
-        // 1. Faction check: Pillager territory only
+        // 1. Ensure all 4 chunks of the subregion are loaded before querying/recording state
+        int minChunkX = (rx * 8) + (sx * 4);
+        int minChunkZ = (rz * 8) + (sz * 4);
+        for (int cx = minChunkX; cx < minChunkX + 4; cx++) {
+            for (int cz = minChunkZ; cz < minChunkZ + 4; cz++) {
+                if (!level.getChunkSource().hasChunk(cx, cz)) {
+                    return false; // Chunks not yet loaded, defer evaluation
+                }
+            }
+        }
+
+        // 2. Faction check: Pillager territory only
         RegionData.RegionState regState = regions.getSavedRegionState(rx, rz);
         if (regState == null) {
             regState = ProceduralRegionGenerator.getInstance().generateRawRegionState(level, level.getSeed(), rx, rz);
@@ -151,17 +162,6 @@ public final class SubregionBridgeManager {
         if (com.warfront.mission.ActiveCampaignMissionManager.hasActiveMission(rx, rz, sx, sz)
                 || com.warfront.mission.site.snapshot.PendingSalvageManager.hasPendingSiteForSubregion(rx, rz, sx, sz)) {
             return false;
-        }
-
-        // 2. Ensure all 4 chunks of the subregion are loaded
-        int minChunkX = (rx * 8) + (sx * 4);
-        int minChunkZ = (rz * 8) + (sz * 4);
-        for (int cx = minChunkX; cx < minChunkX + 4; cx++) {
-            for (int cz = minChunkZ; cz < minChunkZ + 4; cz++) {
-                if (!level.getChunkSource().hasChunk(cx, cz)) {
-                    return false; // Chunks not yet loaded, defer evaluation
-                }
-            }
         }
 
         int subMinX = rx * RegionData.REGION_SIZE_BLOCKS + sx * 64;

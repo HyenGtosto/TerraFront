@@ -11,7 +11,8 @@ public enum LoadedShellType {
     HE(1, Component.translatable("item.warfront.he_artillery_shell")),
     INCENDIARY(2, Component.translatable("item.warfront.incendiary_artillery_shell")),
     AIRBURST(3, Component.translatable("item.warfront.airburst_artillery_shell")),
-    SMOKE(4, Component.translatable("item.warfront.smoke_artillery_shell"));
+    SMOKE(4, Component.translatable("item.warfront.smoke_artillery_shell")),
+    CRYO(5, Component.translatable("item.warfront.cryo_artillery_shell"));
 
     private final int id;
     private final Component displayName;
@@ -47,6 +48,8 @@ public enum LoadedShellType {
             return AIRBURST;
         } else if (item == WarfrontItems.SMOKE_ARTILLERY_SHELL.get()) {
             return SMOKE;
+        } else if (item == WarfrontItems.CRYO_ARTILLERY_SHELL.get()) {
+            return CRYO;
         }
         return NONE;
     }
@@ -57,6 +60,7 @@ public enum LoadedShellType {
             case INCENDIARY -> new ItemStack(WarfrontItems.INCENDIARY_ARTILLERY_SHELL.get());
             case AIRBURST -> new ItemStack(WarfrontItems.AIRBURST_ARTILLERY_SHELL.get());
             case SMOKE -> new ItemStack(WarfrontItems.SMOKE_ARTILLERY_SHELL.get());
+            case CRYO -> new ItemStack(WarfrontItems.CRYO_ARTILLERY_SHELL.get());
             case NONE -> ItemStack.EMPTY;
         };
     }

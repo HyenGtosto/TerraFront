@@ -5,12 +5,15 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.goal.RandomStrollGoal;
 import net.minecraft.world.entity.ai.goal.WaterAvoidingRandomStrollGoal;
 import net.neoforged.neoforge.event.entity.living.MobDespawnEvent;
 
+import java.util.List;
 import java.util.UUID;
+import java.util.function.Predicate;
 
 /**
  * Shared lifecycle, session-token verification, controlled despawn (160m guard),
@@ -95,5 +98,107 @@ public final class ManagedSquadLifecycle {
 
     public static boolean isUnloadExpired(long unloadedSinceGameTime, long gameTime) {
         return unloadedSinceGameTime >= 0L && (gameTime - unloadedSinceGameTime) >= UNLOADED_EXPIRY_TICKS;
+    }
+
+    /**
+     * Shared mutable chase-leash state and suppression/disengage logic for managed squads
+     * ({@link PatrolSquad}, {@link AttackRoamerManager.ActiveSquad}, and
+     * {@link com.warfront.region.base.hq.HQSquad}).
+     */
+    public static final class ChaseLeashState {
+        private long lastDirectCombatGameTime = 0L;
+        private long leashDisengagedUntilGameTime = 0L;
+        private boolean wasTargetingLastCheck = false;
+
+        public void resetDisengageCooldown() {
+            this.leashDisengagedUntilGameTime = 0L;
+        }
+
+        public boolean shouldSuppressTargetAcquisition(
+                LivingEntity mob,
+                LivingEntity newTarget,
+                long gameTime,
+                boolean insideSoftLeash,
+                boolean insideHardLeash) {
+            boolean directlyHurtMob = mob instanceof Mob m
+                    && m.getLastHurtByMob() == newTarget
+                    && m.getLastHurtByMobTimestamp() > 0
+                    && (m.tickCount - m.getLastHurtByMobTimestamp()) <= 40;
+            return shouldSuppressTargetAcquisition(directlyHurtMob, gameTime, insideSoftLeash, insideHardLeash);
+        }
+
+        public boolean shouldSuppressTargetAcquisition(
+                boolean directlyHurtMob,
+                long gameTime,
+                boolean insideSoftLeash,
+                boolean insideHardLeash) {
+            if (!insideHardLeash) {
+                return true;
+            }
+            if (directlyHurtMob) {
+                return false;
+            }
+            if (gameTime < this.leashDisengagedUntilGameTime) {
+                return true;
+            }
+            return !insideSoftLeash;
+        }
+
+        public boolean enforceChaseLeash(
+                List<Mob> livingMembers,
+                LivingEntity activeTarget,
+                long gameTime,
+                long directCombatWindowTicks,
+                Predicate<LivingEntity> isWithinSoftLeash,
+                Predicate<LivingEntity> isWithinHardLeash,
+                Runnable onDisengage) {
+            if (livingMembers == null || livingMembers.isEmpty()) {
+                this.wasTargetingLastCheck = false;
+                return false;
+            }
+
+            LivingEntity resolvedTarget = activeTarget;
+            for (Mob mob : livingMembers) {
+                if ((mob.getLastHurtByMobTimestamp() > 0 && (mob.tickCount - mob.getLastHurtByMobTimestamp()) <= directCombatWindowTicks)
+                        || (mob.getLastHurtMobTimestamp() > 0 && (mob.tickCount - mob.getLastHurtMobTimestamp()) <= directCombatWindowTicks)) {
+                    this.lastDirectCombatGameTime = gameTime;
+                }
+                if (resolvedTarget == null) {
+                    LivingEntity t = mob.getTarget();
+                    if (t != null && t.isAlive() && !com.warfront.entity.AlliedFactionHelper.isAllied(mob, t)) {
+                        resolvedTarget = t;
+                    }
+                }
+            }
+
+            if (resolvedTarget == null) {
+                this.wasTargetingLastCheck = false;
+                return false;
+            }
+
+            if (!this.wasTargetingLastCheck) {
+                this.wasTargetingLastCheck = true;
+                this.lastDirectCombatGameTime = Math.max(this.lastDirectCombatGameTime, gameTime);
+            }
+
+            boolean outsideHard = !isWithinHardLeash.test(resolvedTarget);
+            boolean outsideSoftTimedOut = !isWithinSoftLeash.test(resolvedTarget)
+                    && (gameTime - this.lastDirectCombatGameTime >= LEASH_NO_COMBAT_DISENGAGE_TICKS);
+            if (outsideHard || outsideSoftTimedOut) {
+                this.leashDisengagedUntilGameTime = gameTime + LEASH_RETURN_COOLDOWN_TICKS;
+                this.wasTargetingLastCheck = false;
+                if (onDisengage != null) {
+                    onDisengage.run();
+                }
+                for (Mob mob : livingMembers) {
+                    mob.setTarget(null);
+                    mob.setLastHurtByMob(null);
+                    mob.setAggressive(false);
+                    mob.getNavigation().stop();
+                }
+                return true;
+            }
+            return false;
+        }
     }
 }

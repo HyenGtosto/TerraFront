@@ -1,5 +1,6 @@
 package com.warfront;
 
+import com.warfront.ai.WallBreakerDistressManager;
 import com.warfront.ai.strategy.HQPos;
 import com.warfront.ai.strategy.StrategicConnectivityHelper;
 import com.warfront.mission.MissionDefinition;
@@ -14,7 +15,9 @@ import com.warfront.region.RegionData;
 import com.warfront.region.generator.GridClusterFactionGenerator;
 import com.warfront.region.terrain.TerrainClassifier;
 import com.warfront.region.terrain.TerrainType;
+import com.warfront.spawn.ManagedSquadLifecycle;
 import com.warfront.spawn.TerrainSpawnDoctrine;
+import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.ChunkPos;
 import org.junit.jupiter.api.Test;
 
@@ -135,5 +138,62 @@ class CleanupInvariantsTest {
         boolean first = GridClusterFactionGenerator.shouldIncludeSmallHqCornerOutpost(999L, 3, -4);
         assertEquals(first, GridClusterFactionGenerator.shouldIncludeSmallHqCornerOutpost(999L, 3, -4));
         assertTrue(ChunkPos.asLong(0, 0) == 0L);
+    }
+
+    @Test
+    void surgicalBreachNeverCarvesBelowFootYAndCoversHorizontalDoorway() {
+        List<BlockPos> cardinal = WallBreakerDistressManager.computeSurgicalBreachPositions(new BlockPos(10, 65, 20), 65, 1.0D, 0.0D);
+        assertEquals(27, cardinal.size());
+        for (BlockPos pos : cardinal) {
+            assertTrue(pos.getY() >= 65 && pos.getY() <= 67, "Cardinal breach must stay in [footY..footY+2], got Y=" + pos.getY());
+            assertTrue(pos.getX() >= 10 && pos.getX() <= 12, "Cardinal depth must advance along +X, got X=" + pos.getX());
+            assertTrue(pos.getZ() >= 19 && pos.getZ() <= 21, "Cardinal width must span +-1 along Z, got Z=" + pos.getZ());
+        }
+
+        List<BlockPos> diagonal = WallBreakerDistressManager.computeSurgicalBreachPositions(new BlockPos(0, 64, 0), 66, 1.0D, 1.0D);
+        assertFalse(diagonal.isEmpty());
+        for (BlockPos pos : diagonal) {
+            assertTrue(pos.getY() >= 66 && pos.getY() <= 68, "Diagonal breach must clamp floor to minFootY=66, got Y=" + pos.getY());
+        }
+    }
+
+    @Test
+    void wallBreakerRespawnCooldownIsOneMinute() {
+        assertEquals(1200L, WallBreakerDistressManager.RESPAWN_COOLDOWN_TICKS);
+    }
+
+    @Test
+    void chaseLeashStateEnforcesHardSoftAndDirectHurtBypass() {
+        ManagedSquadLifecycle.ChaseLeashState leash = new ManagedSquadLifecycle.ChaseLeashState();
+        // Inside both soft & hard leash -> allowed
+        assertFalse(leash.shouldSuppressTargetAcquisition(false, 100L, true, true));
+        // Outside hard leash -> always suppressed even if directly hurt
+        assertTrue(leash.shouldSuppressTargetAcquisition(true, 100L, false, false));
+        // Outside soft leash (inside hard leash) -> suppressed unless directly hurt within 40 ticks
+        assertTrue(leash.shouldSuppressTargetAcquisition(false, 100L, false, true));
+        assertFalse(leash.shouldSuppressTargetAcquisition(true, 100L, false, true));
+    }
+
+    @Test
+    void monotonicBestDistanceDoesNotResetOnWallJostling() {
+        double threshold = WallBreakerDistressManager.NET_CLOSING_PROGRESS_THRESHOLD;
+        assertFalse(WallBreakerDistressManager.hasNetClosingProgress(null, 10.0D, threshold));
+        // Mob pushed back 0.6m then returning 0.6m stays stalled against best distance (10.0m)
+        assertFalse(WallBreakerDistressManager.hasNetClosingProgress(10.0D, 10.6D, threshold));
+        assertFalse(WallBreakerDistressManager.hasNetClosingProgress(10.0D, 9.4D, threshold));
+        // Genuine net progress >= 1.0m closer than best distance resets stall tracking
+        assertTrue(WallBreakerDistressManager.hasNetClosingProgress(10.0D, 9.0D, threshold));
+    }
+
+    @Test
+    void breachCandidatePrefersPlayerPlacedWallOverStructureWall() {
+        WallBreakerDistressManager.BreachPlan structureWall =
+                new WallBreakerDistressManager.BreachPlan(new BlockPos(0, 65, 0), 64, 1.0D, 0.0D, 1, false);
+        WallBreakerDistressManager.BreachPlan playerWall =
+                new WallBreakerDistressManager.BreachPlan(new BlockPos(5, 65, 0), 64, 1.0D, 0.0D, 4, true);
+
+        // Player-placed plugged gate beats a thinner, higher-cluster compound perimeter wall
+        assertTrue(WallBreakerDistressManager.isBetterBreachCandidate(playerWall, 1, 1, structureWall, 4, 0));
+        assertFalse(WallBreakerDistressManager.isBetterBreachCandidate(structureWall, 4, 0, playerWall, 1, 1));
     }
 }

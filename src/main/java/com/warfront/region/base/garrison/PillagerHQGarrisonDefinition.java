@@ -289,7 +289,29 @@ public final class PillagerHQGarrisonDefinition implements BaseGarrisonDefinitio
         return getSlotSpawnPosInternal(level, anchor, slotIndex);
     }
 
+    /**
+     * Resolves slot spawn position using a pre-resolved {@code cachedKeepIsSlotA} flag to avoid
+     * repeated {@link HQLayoutGeometry#resolveKeepIsSlotA} lookups across Keep slots.
+     */
+    BlockPos getSlotSpawnPos(@Nullable ServerLevel level, BlockPos anchor, int slotIndex, @Nullable Boolean cachedKeepIsSlotA) {
+        return getSlotSpawnPosInternal(level, anchor, slotIndex, cachedKeepIsSlotA);
+    }
+
+    boolean isSlotApplicableWithCachedKeep(int slotIndex, @Nullable Boolean cachedKeepIsSlotA) {
+        if (slotIndex >= KEEP_SLOT_START && slotIndex <= KEEP_SLOT_END) {
+            return cachedKeepIsSlotA != null;
+        }
+        return slotIndex >= 0 && slotIndex <= KEEP_SLOT_END;
+    }
+
     private BlockPos getSlotSpawnPosInternal(@Nullable ServerLevel level, BlockPos anchor, int slotIndex) {
+        return getSlotSpawnPosInternal(level, anchor, slotIndex,
+                (slotIndex >= KEEP_SLOT_START && slotIndex <= KEEP_SLOT_END)
+                        ? HQLayoutGeometry.resolveKeepIsSlotA(level, anchor)
+                        : null);
+    }
+
+    private BlockPos getSlotSpawnPosInternal(@Nullable ServerLevel level, BlockPos anchor, int slotIndex, @Nullable Boolean resolvedIsSlotA) {
         boolean isEastWest = HQLayoutGeometry.isEastWest(anchor);
         BlockPos shellBoxMin = HQLayoutGeometry.getShellBoxMin(anchor);
 
@@ -304,7 +326,6 @@ public final class PillagerHQGarrisonDefinition implements BaseGarrisonDefinitio
             return shellOrigin.offset(StructureTemplate.transform(localPos, Mirror.NONE, shellRot, BlockPos.ZERO));
         } else if (slotIndex >= KEEP_SLOT_START && slotIndex <= KEEP_SLOT_END) {
             // Commander's Keep slots (placed dynamically in Slot A or Slot B per HQWingContract)
-            Boolean resolvedIsSlotA = HQLayoutGeometry.resolveKeepIsSlotA(level, anchor);
             if (level != null && resolvedIsSlotA == null) {
                 return anchor;
             }

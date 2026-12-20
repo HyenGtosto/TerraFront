@@ -780,7 +780,9 @@ public final class AridExcavationSiteMissionHandler implements MissionObjectiveH
             if (level.addFreshEntity(mob)) {
                 mob.addTag("warfront_mission");
                 mob.addTag("warfront_defense_invader");
+                mob.addTag("warfront_assault_wave");
                 mob.getPersistentData().putBoolean("isMissionMob", true);
+                mob.getPersistentData().putBoolean("warfront_assault_wave", true);
                 mob.getPersistentData().putUUID("missionInstanceId", progress.missionInstanceId());
                 mob.getPersistentData().putInt("originRegionX", regionX);
                 mob.getPersistentData().putInt("originRegionZ", regionZ);

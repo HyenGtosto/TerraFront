@@ -26,6 +26,7 @@ public final class Warfront {
         com.warfront.menu.WarfrontMenus.MENUS.register(modEventBus);
         com.warfront.entity.ModEntities.register(modEventBus);
         com.warfront.effect.WarfrontMobEffects.MOB_EFFECTS.register(modEventBus);
+        com.warfront.particle.WarfrontParticles.PARTICLE_TYPES.register(modEventBus);
         com.warfront.stim.WarfrontAttachments.ATTACHMENT_TYPES.register(modEventBus);
         com.warfront.sound.WarfrontSounds.SOUND_EVENTS.register(modEventBus);
         NeoForge.EVENT_BUS.addListener(ClaimCoreEvents::onBlockPlaced);
@@ -93,6 +94,13 @@ public final class Warfront {
         NeoForge.EVENT_BUS.addListener(com.warfront.region.base.hq.HQSquadPatrolManager::onEntityLeaveLevel);
         NeoForge.EVENT_BUS.addListener(com.warfront.region.bridge.SubregionBridgeManager::onServerTick);
         NeoForge.EVENT_BUS.addListener(com.warfront.spawn.WinterHazardHelper::onEntityTick);
+        NeoForge.EVENT_BUS.addListener(com.warfront.effect.CryoFreezeHandler::onEntityTick);
+        NeoForge.EVENT_BUS.addListener(com.warfront.effect.CryoFreezeHandler::onMobEffectExpired);
+        NeoForge.EVENT_BUS.addListener(com.warfront.effect.CryoFreezeHandler::onMobEffectRemoved);
+        NeoForge.EVENT_BUS.addListener(com.warfront.effect.CryoFreezeHandler::onLivingDeath);
+        NeoForge.EVENT_BUS.addListener(com.warfront.effect.CryoFreezeHandler::onLivingIncomingDamage);
+        NeoForge.EVENT_BUS.addListener(com.warfront.effect.CryoFreezeHandler::onEntityJoinLevel);
+        NeoForge.EVENT_BUS.addListener(com.warfront.effect.CryoFreezeHandler::onLivingChangeTarget);
         NeoForge.EVENT_BUS.addListener(com.warfront.entity.AlliedFactionHelper::onLivingChangeTarget);
         NeoForge.EVENT_BUS.addListener(com.warfront.entity.AlliedFactionHelper::onProjectileImpact);
         NeoForge.EVENT_BUS.addListener(com.warfront.entity.AlliedFactionHelper::onLivingIncomingDamage);

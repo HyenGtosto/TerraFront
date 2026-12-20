@@ -30,6 +30,10 @@ public record LaunchAttackPayload(int regionX, int regionZ, int subX, int subZ, 
             LaunchAttackPayload::new);
 
     public static void handle(LaunchAttackPayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> handleOnServer(payload, context));
+    }
+
+    private static void handleOnServer(LaunchAttackPayload payload, IPayloadContext context) {
         if (!(context.player() instanceof ServerPlayer player)) {
             return;
         }

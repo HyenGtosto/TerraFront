@@ -177,13 +177,6 @@ public final class BiomeElevation {
     }
 
     /**
-     * Resolves the authoritative surface elevation for a chunk.
-     */
-    public static int getChunkElevation(ServerLevel level, int chunkX, int chunkZ, Holder<Biome> biomeHolder) {
-        return getChunkElevation(level, chunkX, chunkZ, biomeHolder, -1);
-    }
-
-    /**
      * Combines a calibrated biome baseline elevation with a climate offset using the
      * unified global topographic relief clamping.
      */
@@ -195,17 +188,6 @@ public final class BiomeElevation {
             adjustedOffset = Math.min(0, adjustedOffset / 2);
         }
         return Math.clamp(baseElevation + adjustedOffset, 20, 255);
-    }
-
-    /**
-     * Resolves the authoritative surface elevation for a chunk.
-     * Unified Global Topographic Model evaluates the exact same continuous multi-noise climate model
-     * across ALL chunks uniformly, completely eliminating loaded-chunk square borders, moving halos, and contour cutoffs.
-     */
-    public static int getChunkElevation(ServerLevel level, int chunkX, int chunkZ, Holder<Biome> biomeHolder, int surfaceY) {
-        int base = getCalibratedElevation(biomeHolder);
-        int climateOffset = getClimateElevationOffset(level, chunkX, chunkZ);
-        return combineBaseAndClimateOffset(base, climateOffset);
     }
 
     /**
@@ -309,13 +291,5 @@ public final class BiomeElevation {
         } catch (Exception ignored) {
             return 0;
         }
-    }
-
-    /**
-     * Estimates surface height in O(1) for biome sampling in unloaded chunks.
-     */
-    public static int getEstimatedSurfaceHeight(ServerLevel level, int chunkX, int chunkZ) {
-        int offset = getClimateElevationOffset(level, chunkX, chunkZ);
-        return Math.clamp(68 + offset, 40, 240);
     }
 }

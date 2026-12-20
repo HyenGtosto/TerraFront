@@ -1,11 +1,11 @@
 package com.warfront.entity.projectile;
 
-import com.warfront.entity.pillager.PillagerIroncladEntity;
-import com.warfront.entity.AlliedFactionHelper;
-import com.warfront.entity.ModEntities;
-
+import com.warfront.ai.WallBreakerDistressManager;
 import com.warfront.block.SalvageMachineryBlock;
 import com.warfront.block.WarfrontBlocks;
+import com.warfront.entity.AlliedFactionHelper;
+import com.warfront.entity.ModEntities;
+import com.warfront.entity.pillager.PillagerIroncladEntity;
 import com.warfront.mission.ActiveCampaignMissionManager;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
@@ -22,8 +22,8 @@ import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.entity.projectile.ProjectileUtil;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Explosion;
-import net.minecraft.world.level.ExplosionDamageCalculator;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.EntityHitResult;
@@ -34,26 +34,24 @@ import software.bernie.geckolib.animatable.instance.AnimatableInstanceCache;
 import software.bernie.geckolib.animation.AnimatableManager;
 import software.bernie.geckolib.util.GeckoLibUtil;
 
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Ballistic explosive cannon bomb fired by the Pillager Cannoneer.
- * Features tangible weight with an upward ballistic arc; detonates on impact dealing
- * 8.0 damage and radial explosion knockback without breaking any blocks.
+ * Standard shots are non-destructive concussive blasts; Wall-Breaker shots perform a surgical,
+ * floor-safe 3x3x3 horizontal doorway breach without cratering underground.
  */
 public class CannonBombEntity extends Projectile implements GeoEntity {
 
     private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
     private int ticksInAir = 0;
-    private boolean destructive = false;
-    private float explosionPower = 8.0F;
-
-    private static final ExplosionDamageCalculator WALL_BREAKER_EXPLOSION_CALC = new ExplosionDamageCalculator() {
-        @Override
-        public boolean shouldBlockExplode(Explosion explosion, BlockGetter reader, BlockPos pos, BlockState state, float power) {
-            return !isProtectedWallBreakerBlock(reader, pos, state, explosion);
-        }
-    };
+    private boolean surgicalBreach = false;
+    private int breachFootY = 0;
+    private double breachDirX = 1.0D;
+    private double breachDirZ = 0.0D;
 
     public static boolean isProtectedWallBreakerBlock(BlockGetter reader, BlockPos pos, BlockState state, Explosion explosion) {
         if (state == null || state.isAir()) {
@@ -67,19 +65,37 @@ public class CannonBombEntity extends Projectile implements GeoEntity {
         }
         if (state.is(WarfrontBlocks.CLAIM_CORE.get())
                 || state.is(WarfrontBlocks.COMMAND_TERMINAL.get())
+                || state.is(Blocks.CHEST)
+                || state.is(Blocks.TRAPPED_CHEST)
+                || state.is(Blocks.BARREL)
                 || state.getBlock() instanceof SalvageMachineryBlock) {
             return true;
         }
         return ActiveCampaignMissionManager.isTrackedObjectiveBlock(pos);
     }
 
-    public void configureWallBreaker(float power) {
-        this.destructive = true;
-        this.explosionPower = Math.max(1.0F, power);
+    /**
+     * Pure geometry helper delegated to {@link WallBreakerDistressManager#computeSurgicalBreachPositions}.
+     */
+    public static List<BlockPos> computeSurgicalBreachPositions(BlockPos hitAnchor, int minFootY, double dirX, double dirZ) {
+        return WallBreakerDistressManager.computeSurgicalBreachPositions(hitAnchor, minFootY, dirX, dirZ);
+    }
+
+    public void configureSurgicalBreach(BlockPos targetPos, int footY, double dirX, double dirZ) {
+        this.surgicalBreach = true;
+        this.breachFootY = footY;
+        double horiz = Math.sqrt(dirX * dirX + dirZ * dirZ);
+        if (horiz > 1.0E-4D) {
+            this.breachDirX = dirX / horiz;
+            this.breachDirZ = dirZ / horiz;
+        } else {
+            this.breachDirX = 1.0D;
+            this.breachDirZ = 0.0D;
+        }
     }
 
     public boolean isDestructive() {
-        return destructive;
+        return surgicalBreach;
     }
 
     public CannonBombEntity(EntityType<? extends CannonBombEntity> entityType, Level level) {
@@ -143,7 +159,7 @@ public class CannonBombEntity extends Projectile implements GeoEntity {
     protected void onHit(HitResult hitResult) {
         super.onHit(hitResult);
         if (!level().isClientSide) {
-            explode();
+            explode(hitResult);
             discard();
         }
     }
@@ -161,39 +177,73 @@ public class CannonBombEntity extends Projectile implements GeoEntity {
     @Override
     protected void addAdditionalSaveData(CompoundTag compound) {
         super.addAdditionalSaveData(compound);
-        compound.putBoolean("destructive", this.destructive);
-        compound.putFloat("explosionPower", this.explosionPower);
+        compound.putBoolean("surgicalBreach", this.surgicalBreach);
+        compound.putInt("breachFootY", this.breachFootY);
+        compound.putDouble("breachDirX", this.breachDirX);
+        compound.putDouble("breachDirZ", this.breachDirZ);
     }
 
     @Override
     protected void readAdditionalSaveData(CompoundTag compound) {
         super.readAdditionalSaveData(compound);
-        this.destructive = compound.getBoolean("destructive");
-        if (compound.contains("explosionPower")) {
-            this.explosionPower = compound.getFloat("explosionPower");
+        this.surgicalBreach = compound.getBoolean("surgicalBreach");
+        if (compound.contains("breachFootY")) {
+            this.breachFootY = compound.getInt("breachFootY");
+        }
+        if (compound.contains("breachDirX")) {
+            this.breachDirX = compound.getDouble("breachDirX");
+        }
+        if (compound.contains("breachDirZ")) {
+            this.breachDirZ = compound.getDouble("breachDirZ");
         }
     }
 
-    private void explode() {
+    private void explode(HitResult hitResult) {
         if (level() instanceof ServerLevel serverLevel) {
-            if (this.destructive) {
-                serverLevel.explode(
-                        this,
-                        serverLevel.damageSources().explosion(this, getOwner()),
-                        WALL_BREAKER_EXPLOSION_CALC,
-                        getX(), getY(), getZ(),
-                        this.explosionPower,
-                        false,
-                        Level.ExplosionInteraction.MOB
-                );
+            if (this.surgicalBreach) {
+                BlockPos anchorPos = (hitResult instanceof net.minecraft.world.phys.BlockHitResult bhr)
+                        ? bhr.getBlockPos()
+                        : blockPosition();
+                List<BlockPos> breachPositions = computeSurgicalBreachPositions(
+                        anchorPos, this.breachFootY, this.breachDirX, this.breachDirZ);
+                for (BlockPos pos : breachPositions) {
+                    if (!serverLevel.hasChunkAt(pos)) {
+                        continue;
+                    }
+                    BlockState state = serverLevel.getBlockState(pos);
+                    if (state.isAir()
+                            || isProtectedWallBreakerBlock(serverLevel, pos, state, null)) {
+                        continue;
+                    }
+                    serverLevel.destroyBlock(pos, true);
+                }
+
+                serverLevel.sendParticles(ParticleTypes.EXPLOSION_EMITTER, getX(), getY(), getZ(), 1, 0.0D, 0.0D, 0.0D, 0.0D);
+                serverLevel.sendParticles(ParticleTypes.CAMPFIRE_COSY_SMOKE, getX(), getY(), getZ(), 12, 0.6D, 0.6D, 0.6D, 0.05D);
+                serverLevel.playSound(null, blockPosition(), SoundEvents.GENERIC_EXPLODE.value(), SoundSource.HOSTILE, 2.2F, 1.05F);
+
+                final double breachSplashRadius = 5.0D;
+                AABB area = getBoundingBox().inflate(breachSplashRadius);
+                List<LivingEntity> targets = serverLevel.getEntitiesOfClass(LivingEntity.class, area, this::canHitEntity);
+                for (LivingEntity target : targets) {
+                    if (target == getOwner()) continue;
+                    double dist = distanceTo(target);
+                    if (dist <= breachSplashRadius) {
+                        target.hurt(serverLevel.damageSources().explosion(this, getOwner()), 10.0F);
+                        Vec3 diff = target.position().subtract(position());
+                        Vec3 knockVec = diff.lengthSqr() > 1.0E-4D ? diff.normalize().scale(0.9D) : new Vec3(0.0D, 0.0D, 0.0D);
+                        target.push(knockVec.x, 0.35D, knockVec.z);
+                        target.hurtMarked = true;
+                    }
+                }
                 return;
             }
-            // Visual and audio feedback: guaranteed non-destructive (Level.ExplosionInteraction.NONE)
+
+            // Standard shot: guaranteed non-destructive (no block breaking)
             serverLevel.sendParticles(ParticleTypes.EXPLOSION, getX(), getY(), getZ(), 1, 0.0D, 0.0D, 0.0D, 0.0D);
             serverLevel.sendParticles(ParticleTypes.CAMPFIRE_COSY_SMOKE, getX(), getY(), getZ(), 8, 0.3D, 0.3D, 0.3D, 0.05D);
             serverLevel.playSound(null, blockPosition(), SoundEvents.GENERIC_EXPLODE.value(), SoundSource.HOSTILE, 2.5F, 1.3F);
 
-            // Splash concussive blast dealing 12 damage with explosive knockback (friendly fire enabled)
             final double splashRadius = 4.0D;
             AABB area = getBoundingBox().inflate(splashRadius);
             List<LivingEntity> targets = serverLevel.getEntitiesOfClass(LivingEntity.class, area, this::canHitEntity);
@@ -204,8 +254,8 @@ public class CannonBombEntity extends Projectile implements GeoEntity {
                 if (dist <= splashRadius) {
                     target.hurt(serverLevel.damageSources().explosion(this, getOwner()), 12.0F);
 
-                    // Explosive knockback away from detonation center
-                    Vec3 knockVec = target.position().subtract(position()).normalize().scale(1.1D);
+                    Vec3 diff = target.position().subtract(position());
+                    Vec3 knockVec = diff.lengthSqr() > 1.0E-4D ? diff.normalize().scale(1.1D) : new Vec3(0.0D, 0.0D, 0.0D);
                     target.push(knockVec.x, 0.40D, knockVec.z);
                     target.hurtMarked = true;
                 }

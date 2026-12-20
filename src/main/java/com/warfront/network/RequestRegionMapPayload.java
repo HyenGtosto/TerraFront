@@ -87,20 +87,22 @@ public record RequestRegionMapPayload(MapViewType viewType) implements CustomPac
     }
 
     public static void handle(RequestRegionMapPayload payload, IPayloadContext context) {
-        if (!(context.player() instanceof ServerPlayer player)) {
-            return;
-        }
-        if (payload.viewType().isDebug() && !canUseDebugMap(player)) {
-            Warfront.LOGGER.warn("Rejected unauthorized DEBUG map snapshot request from {}", player.getName().getString());
-            return;
-        }
-        long now = player.serverLevel().getGameTime();
-        Long last = LAST_EXPLICIT_REQUEST_TICK.get(player.getUUID());
-        if (last != null && now >= last && now - last < MIN_EXPLICIT_REQUEST_INTERVAL_TICKS) {
-            return;
-        }
-        LAST_EXPLICIT_REQUEST_TICK.put(player.getUUID(), now);
-        sendSnapshot(player, payload.viewType(), true);
+        context.enqueueWork(() -> {
+            if (!(context.player() instanceof ServerPlayer player)) {
+                return;
+            }
+            if (payload.viewType().isDebug() && !canUseDebugMap(player)) {
+                Warfront.LOGGER.warn("Rejected unauthorized DEBUG map snapshot request from {}", player.getName().getString());
+                return;
+            }
+            long now = player.serverLevel().getGameTime();
+            Long last = LAST_EXPLICIT_REQUEST_TICK.get(player.getUUID());
+            if (last != null && now >= last && now - last < MIN_EXPLICIT_REQUEST_INTERVAL_TICKS) {
+                return;
+            }
+            LAST_EXPLICIT_REQUEST_TICK.put(player.getUUID(), now);
+            sendSnapshot(player, payload.viewType(), true);
+        });
     }
 
     public static void sendSnapshot(ServerPlayer player, MapViewType viewType, boolean isExplicitRequest) {

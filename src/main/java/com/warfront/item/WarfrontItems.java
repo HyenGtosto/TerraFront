@@ -83,7 +83,7 @@ public final class WarfrontItems {
             });
 
     public static final DeferredItem<Item> CRYO_ARTILLERY_SHELL = ITEMS.register("cryo_artillery_shell",
-            () -> new Item(new Item.Properties().stacksTo(16)));
+            () -> new ArtilleryShellItem(com.warfront.block.entity.LoadedShellType.CRYO, new Item.Properties().stacksTo(16)));
 
     public static final DeferredItem<Item> PILLAGER_JAVELIN = ITEMS.register("pillager_javelin",
             () -> new PillagerJavelinItem(new Item.Properties().stacksTo(4)));
@@ -100,16 +100,16 @@ public final class WarfrontItems {
 
     // --- Artillery Ammunition ---
     public static final DeferredItem<Item> HE_ARTILLERY_SHELL = ITEMS.register("he_artillery_shell",
-            () -> new Item(new Item.Properties().stacksTo(16)));
+            () -> new ArtilleryShellItem(com.warfront.block.entity.LoadedShellType.HE, new Item.Properties().stacksTo(16)));
 
     public static final DeferredItem<Item> INCENDIARY_ARTILLERY_SHELL = ITEMS.register("incendiary_artillery_shell",
-            () -> new Item(new Item.Properties().stacksTo(16)));
+            () -> new ArtilleryShellItem(com.warfront.block.entity.LoadedShellType.INCENDIARY, new Item.Properties().stacksTo(16)));
 
     public static final DeferredItem<Item> AIRBURST_ARTILLERY_SHELL = ITEMS.register("airburst_artillery_shell",
-            () -> new Item(new Item.Properties().stacksTo(16)));
+            () -> new ArtilleryShellItem(com.warfront.block.entity.LoadedShellType.AIRBURST, new Item.Properties().stacksTo(16)));
 
     public static final DeferredItem<Item> SMOKE_ARTILLERY_SHELL = ITEMS.register("smoke_artillery_shell",
-            () -> new Item(new Item.Properties().stacksTo(16)));
+            () -> new ArtilleryShellItem(com.warfront.block.entity.LoadedShellType.SMOKE, new Item.Properties().stacksTo(16)));
 
     private WarfrontItems() {
     }

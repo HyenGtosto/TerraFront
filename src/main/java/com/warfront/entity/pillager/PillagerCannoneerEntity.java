@@ -81,7 +81,7 @@ public class PillagerCannoneerEntity extends AbstractWarfrontPillager {
 
     private byte lastCombatState = STATE_IDLE;
     @Nullable
-    private BlockPos breachTargetPos = null;
+    private WallBreakerDistressManager.BreachPlan breachPlan = null;
     private long lastShotGameTime = 0L;
 
     public boolean isAllyNearTargetBlast(LivingEntity target) {
@@ -136,24 +136,31 @@ public class PillagerCannoneerEntity extends AbstractWarfrontPillager {
 
     public void setWallBreaker(boolean wallBreaker) {
         this.entityData.set(WALL_BREAKER_MODE, wallBreaker);
-        if (wallBreaker) {
-            this.setTarget(null);
-            this.targetSelector.removeAllGoals(g -> true);
-            this.goalSelector.removeAllGoals(g -> g instanceof WaterAvoidingRandomStrollGoal || g instanceof LookAtPlayerGoal);
-        }
+    }
+
+    public boolean hasActiveBreachOrder() {
+        return this.breachPlan != null;
     }
 
     @Nullable
     public BlockPos getBreachTargetPos() {
-        return this.breachTargetPos;
+        return (this.breachPlan != null) ? this.breachPlan.targetPos() : null;
     }
 
-    public void assignBreachTarget(@Nullable BlockPos pos) {
-        this.breachTargetPos = pos;
+    @Nullable
+    public WallBreakerDistressManager.BreachPlan getBreachPlan() {
+        return this.breachPlan;
+    }
+
+    public void assignBreachPlan(@Nullable WallBreakerDistressManager.BreachPlan plan) {
+        this.breachPlan = plan;
+        if (plan != null) {
+            this.setTarget(null);
+        }
     }
 
     public void clearBreachTarget() {
-        this.breachTargetPos = null;
+        this.breachPlan = null;
     }
 
     public long getLastShotGameTime() {
@@ -182,7 +189,7 @@ public class PillagerCannoneerEntity extends AbstractWarfrontPillager {
 
     @Override
     public boolean canAttack(LivingEntity target) {
-        if (this.isWallBreaker()) {
+        if (this.hasActiveBreachOrder()) {
             return false;
         }
         return super.canAttack(target);
@@ -190,7 +197,7 @@ public class PillagerCannoneerEntity extends AbstractWarfrontPillager {
 
     @Override
     public void setTarget(@Nullable LivingEntity target) {
-        if (this.isWallBreaker()) {
+        if (this.hasActiveBreachOrder()) {
             super.setTarget(null);
             return;
         }
@@ -210,7 +217,7 @@ public class PillagerCannoneerEntity extends AbstractWarfrontPillager {
         super.registerGoals();
         this.goalSelector.addGoal(0, new FloatGoal(this));
         this.goalSelector.addGoal(1, new WallBreakerBreachGoal(this));
-        this.goalSelector.addGoal(1, new CannoneerAttackGoal(this, 36.0F));
+        this.goalSelector.addGoal(2, new CannoneerAttackGoal(this, 36.0F));
         this.goalSelector.addGoal(8, new WaterAvoidingRandomStrollGoal(this, 0.8D) {
             @Override
             public boolean canUse() {
@@ -301,7 +308,7 @@ public class PillagerCannoneerEntity extends AbstractWarfrontPillager {
 
         @Override
         public boolean canUse() {
-            if (this.cannoneer.isWallBreaker()) {
+            if (this.cannoneer.hasActiveBreachOrder()) {
                 return false;
             }
             LivingEntity target = this.cannoneer.getTarget();
@@ -310,7 +317,7 @@ public class PillagerCannoneerEntity extends AbstractWarfrontPillager {
 
         @Override
         public boolean canContinueToUse() {
-            if (this.cannoneer.isWallBreaker()) {
+            if (this.cannoneer.hasActiveBreachOrder()) {
                 return false;
             }
             LivingEntity target = this.cannoneer.getTarget();
@@ -475,22 +482,24 @@ public class PillagerCannoneerEntity extends AbstractWarfrontPillager {
     }
 
     /**
-     * AI Goal for Wall-Breaker Cannoneer mode: stands by idle until assigned a blocking wall
-     * BlockPos, posts a 14m BlastZone so allied Pillagers evacuate at priority 0, fires one 2x-TNT
-     * destructive cannon bomb at the obstruction, reloads, and returns to standby.
+     * AI Goal for Wall-Breaker Cannoneer mode: prioritizes executing an assigned surgical 3x3x3
+     * horizontal doorway breach after warning allies out of an 8m blast zone, then returns
+     * seamlessly to standard Cannoneer combat behavior once the breach finishes.
      */
     static class WallBreakerBreachGoal extends Goal {
-        private static final double MIN_FIRE_RANGE = 12.0D;
-        private static final double MAX_FIRE_RANGE = 26.0D;
-        private static final double BLAST_EVAC_RADIUS = 14.0D;
-        private static final int MAX_APPROACH_TICKS = 160;
-        private static final int MAX_EVAC_HOLD_TICKS = 90;
+        private static final double MIN_FIRE_RANGE = 7.0D;
+        private static final double MAX_FIRE_RANGE = 16.0D;
+        private static final double BLAST_EVAC_RADIUS = 8.0D;
+        private static final int MAX_APPROACH_TICKS = 180;
+        private static final int MAX_EVAC_HOLD_TICKS = 110;
 
         private final PillagerCannoneerEntity cannoneer;
         private byte currentPhase = STATE_IDLE;
         private int phaseTicks = 0;
         private int approachTicks = 0;
         private int reloadSoundStage = 0;
+        @Nullable
+        private WallBreakerDistressManager.BreachPlan activeShotPlan = null;
 
         WallBreakerBreachGoal(PillagerCannoneerEntity cannoneer) {
             this.cannoneer = cannoneer;
@@ -506,14 +515,14 @@ public class PillagerCannoneerEntity extends AbstractWarfrontPillager {
         public boolean canUse() {
             return this.cannoneer.isWallBreaker()
                     && this.cannoneer.isAlive()
-                    && this.cannoneer.getBreachTargetPos() != null;
+                    && this.cannoneer.hasActiveBreachOrder();
         }
 
         @Override
         public boolean canContinueToUse() {
             return this.cannoneer.isWallBreaker()
                     && this.cannoneer.isAlive()
-                    && (this.cannoneer.getBreachTargetPos() != null || this.currentPhase != STATE_IDLE);
+                    && (this.cannoneer.hasActiveBreachOrder() || this.currentPhase != STATE_IDLE);
         }
 
         @Override
@@ -522,6 +531,7 @@ public class PillagerCannoneerEntity extends AbstractWarfrontPillager {
             this.phaseTicks = 0;
             this.approachTicks = 0;
             this.reloadSoundStage = 0;
+            this.activeShotPlan = this.cannoneer.getBreachPlan();
             this.cannoneer.setCombatState(STATE_IDLE);
         }
 
@@ -530,20 +540,28 @@ public class PillagerCannoneerEntity extends AbstractWarfrontPillager {
             this.currentPhase = STATE_IDLE;
             this.phaseTicks = 0;
             this.approachTicks = 0;
+            this.activeShotPlan = null;
             this.cannoneer.setCombatState(STATE_IDLE);
             this.cannoneer.getNavigation().stop();
         }
 
         @Override
         public void tick() {
-            BlockPos targetPos = this.cannoneer.getBreachTargetPos();
+            WallBreakerDistressManager.BreachPlan plan = this.cannoneer.getBreachPlan();
+            if (plan == null) {
+                plan = this.activeShotPlan;
+            }
+            BlockPos targetPos = (plan != null) ? plan.targetPos() : null;
             Level level = this.cannoneer.level();
             if (!(level instanceof ServerLevel serverLevel)) {
                 return;
             }
 
             if (this.currentPhase == STATE_IDLE) {
-                if (targetPos == null || CannonBombEntity.isProtectedWallBreakerBlock(serverLevel, targetPos, serverLevel.getBlockState(targetPos), null)) {
+                if (plan == null || targetPos == null
+                        || !serverLevel.hasChunkAt(targetPos)
+                        || serverLevel.getBlockState(targetPos).isAir()
+                        || CannonBombEntity.isProtectedWallBreakerBlock(serverLevel, targetPos, serverLevel.getBlockState(targetPos), null)) {
                     this.cannoneer.clearBreachTarget();
                     stop();
                     return;
@@ -553,8 +571,9 @@ public class PillagerCannoneerEntity extends AbstractWarfrontPillager {
                 double distSq = this.cannoneer.position().distanceToSqr(targetCenter);
                 boolean inRange = distSq >= (MIN_FIRE_RANGE * MIN_FIRE_RANGE) && distSq <= (MAX_FIRE_RANGE * MAX_FIRE_RANGE);
 
+                Vec3 eye = this.cannoneer.getEyePosition();
                 BlockHitResult los = serverLevel.clip(new ClipContext(
-                        this.cannoneer.getEyePosition(),
+                        eye,
                         targetCenter,
                         ClipContext.Block.COLLIDER,
                         ClipContext.Fluid.NONE,
@@ -562,13 +581,28 @@ public class PillagerCannoneerEntity extends AbstractWarfrontPillager {
                 boolean clearLine = (los.getType() == HitResult.Type.MISS)
                         || los.getBlockPos().distSqr(targetPos) <= 9.0D;
 
-                if (inRange && clearLine) {
+                double horizDist = Math.sqrt(
+                        (targetCenter.x - eye.x) * (targetCenter.x - eye.x)
+                        + (targetCenter.z - eye.z) * (targetCenter.z - eye.z));
+                double flightTicks = Math.max(1.0D, horizDist / 1.722D);
+                double midY = (eye.y + targetCenter.y) * 0.5D + 0.125D * 0.085D * flightTicks * flightTicks;
+                Vec3 arcMid = new Vec3((eye.x + targetCenter.x) * 0.5D, midY, (eye.z + targetCenter.z) * 0.5D);
+                BlockHitResult arcFirst = serverLevel.clip(new ClipContext(
+                        eye, arcMid, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this.cannoneer));
+                BlockHitResult arcSecond = serverLevel.clip(new ClipContext(
+                        arcMid, targetCenter, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this.cannoneer));
+                boolean clearArc = ((arcFirst.getType() == HitResult.Type.MISS) || arcFirst.getBlockPos().distSqr(targetPos) <= 9.0D)
+                        && ((arcSecond.getType() == HitResult.Type.MISS) || arcSecond.getBlockPos().distSqr(targetPos) <= 9.0D);
+
+                if (inRange && clearLine && clearArc) {
+                    this.activeShotPlan = plan;
                     this.currentPhase = STATE_AIMING;
                     this.phaseTicks = 0;
                     this.cannoneer.setCombatState(STATE_AIMING);
                     this.cannoneer.getNavigation().stop();
                     WallBreakerDistressManager.registerBlastZone(
-                            this.cannoneer.getUUID(), targetPos, BLAST_EVAC_RADIUS, serverLevel.getGameTime() + 120L);
+                            this.cannoneer.getUUID(), targetPos, BLAST_EVAC_RADIUS, serverLevel.getGameTime() + 140L);
+                    serverLevel.playSound(null, targetPos, SoundEvents.TNT_PRIMED, net.minecraft.sounds.SoundSource.HOSTILE, 1.8F, 1.0F);
                     return;
                 }
 
@@ -579,27 +613,19 @@ public class PillagerCannoneerEntity extends AbstractWarfrontPillager {
                     return;
                 }
 
-                if (distSq < MIN_FIRE_RANGE * MIN_FIRE_RANGE) {
-                    Vec3 away = this.cannoneer.position().subtract(targetCenter);
-                    double horiz = Math.sqrt(away.x * away.x + away.z * away.z);
-                    double nx = (horiz > 0.01D) ? (away.x / horiz) : 1.0D;
-                    double nz = (horiz > 0.01D) ? (away.z / horiz) : 0.0D;
-                    this.cannoneer.getNavigation().moveTo(
-                            targetCenter.x + nx * 16.0D,
-                            this.cannoneer.getY(),
-                            targetCenter.z + nz * 16.0D,
-                            1.1D);
-                } else {
-                    Vec3 toShooter = this.cannoneer.position().subtract(targetCenter);
-                    double horiz = Math.sqrt(toShooter.x * toShooter.x + toShooter.z * toShooter.z);
-                    double nx = (horiz > 0.01D) ? (toShooter.x / horiz) : 1.0D;
-                    double nz = (horiz > 0.01D) ? (toShooter.z / horiz) : 0.0D;
-                    this.cannoneer.getNavigation().moveTo(
-                            targetCenter.x + nx * 16.0D,
-                            targetCenter.y,
-                            targetCenter.z + nz * 16.0D,
-                            1.1D);
-                }
+                double standOff = 11.0D;
+                Vec3 away = this.cannoneer.position().subtract(targetCenter);
+                double horiz = Math.sqrt(away.x * away.x + away.z * away.z);
+                double nx = (horiz > 0.01D) ? (away.x / horiz) : -plan.dirX();
+                double nz = (horiz > 0.01D) ? (away.z / horiz) : -plan.dirZ();
+                double latOffset = (!clearLine || !clearArc)
+                        ? (((this.approachTicks / 30) % 2 == 0 ? 1.0D : -1.0D) * 4.0D)
+                        : 0.0D;
+                this.cannoneer.getNavigation().moveTo(
+                        targetCenter.x + nx * standOff - nz * latOffset,
+                        targetCenter.y,
+                        targetCenter.z + nz * standOff + nx * latOffset,
+                        1.1D);
                 return;
             }
 
@@ -619,7 +645,7 @@ public class PillagerCannoneerEntity extends AbstractWarfrontPillager {
             switch (this.currentPhase) {
                 case STATE_AIMING -> {
                     this.cannoneer.getNavigation().stop();
-                    if (targetPos == null) {
+                    if (targetPos == null || plan == null) {
                         stop();
                         return;
                     }
@@ -635,6 +661,14 @@ public class PillagerCannoneerEntity extends AbstractWarfrontPillager {
                                 2, 0.1D, 0.1D, 0.1D, 0.01D);
                         this.cannoneer.playSound(SoundEvents.FIRECHARGE_USE, 0.8F, 1.6F);
                     }
+                    if (this.phaseTicks % 10 == 0) {
+                        serverLevel.sendParticles(ParticleTypes.FLAME,
+                                targetPos.getX() + 0.5D, targetPos.getY() + 0.5D, targetPos.getZ() + 0.5D,
+                                6, 0.7D, 0.7D, 0.7D, 0.02D);
+                        serverLevel.sendParticles(ParticleTypes.LARGE_SMOKE,
+                                targetPos.getX() + 0.5D, targetPos.getY() + 0.5D, targetPos.getZ() + 0.5D,
+                                4, 0.6D, 0.6D, 0.6D, 0.02D);
+                    }
 
                     if (this.phaseTicks >= 30) {
                         boolean allyInDanger = this.phaseTicks < MAX_EVAC_HOLD_TICKS && hasAllyNearBlast(serverLevel, targetPos);
@@ -647,9 +681,9 @@ public class PillagerCannoneerEntity extends AbstractWarfrontPillager {
                 }
                 case STATE_SHOOTING -> {
                     this.cannoneer.getNavigation().stop();
-                    if (this.phaseTicks == 3 && targetPos != null) {
+                    if (this.phaseTicks == 3 && targetPos != null && plan != null) {
                         CannonBombEntity bomb = new CannonBombEntity(serverLevel, this.cannoneer);
-                        bomb.configureWallBreaker(8.0F);
+                        bomb.configureSurgicalBreach(plan.targetPos(), plan.footY(), plan.dirX(), plan.dirZ());
                         Vec3 tc = Vec3.atCenterOf(targetPos);
                         double dX = tc.x - this.cannoneer.getX();
                         double dY = tc.y - bomb.getY();
@@ -659,7 +693,7 @@ public class PillagerCannoneerEntity extends AbstractWarfrontPillager {
                         double flightTicks = Math.max(1.0D, horizDist / 1.722D);
                         double aimY = dY + 0.5D * 0.085D * flightTicks * flightTicks;
                         float launchSpeed = (float) (Math.sqrt(horizDist * horizDist + aimY * aimY) / flightTicks);
-                        bomb.shoot(dX, aimY, dZ, launchSpeed, 0.4F);
+                        bomb.shoot(dX, aimY, dZ, launchSpeed, 0.15F);
                         serverLevel.addFreshEntity(bomb);
 
                         this.cannoneer.setLastShotGameTime(serverLevel.getGameTime());

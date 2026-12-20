@@ -169,7 +169,11 @@ public final class AlliedFactionHelper {
             return;
         }
         if (isReducedKnockbackProjectile(event.getSource())) {
-            PENDING_HALF_KNOCKBACK.put(target.getId(), target.level().getGameTime());
+            long gameTime = target.level().getGameTime();
+            if (PENDING_HALF_KNOCKBACK.size() > 64) {
+                PENDING_HALF_KNOCKBACK.entrySet().removeIf(entry -> gameTime - entry.getValue() > 20L);
+            }
+            PENDING_HALF_KNOCKBACK.put(target.getId(), gameTime);
         } else {
             PENDING_HALF_KNOCKBACK.remove(target.getId());
         }

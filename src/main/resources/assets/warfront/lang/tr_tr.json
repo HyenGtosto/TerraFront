@@ -503,6 +503,8 @@
   "effect.warfront.acrobatics_stim": "Akrobasi Uyarıcısı",
   "effect.warfront.healing_stim": "İyileştirme Uyarıcısı",
   "effect.warfront.stim_usage": "Uyarıcı Kullanımı",
+  "effect.warfront.cryo_frozen": "Kriyo Donmuş",
+  "effect.warfront.cryo_chilled": "Kriyo Soğumuş",
   "tooltip.warfront.stim.combat.effects": "Hız I, Kuvvet I ve Düşman İşaretleme sağlar (30sn)",
   "tooltip.warfront.stim.combat.cost": "Bedel: Etkin iken -1 Maksimum Kalp",
   "tooltip.warfront.stim.acrobatics.effects": "Zıplama Desteği I, Çift Zıplama ve WASD Atılma sağlar (30sn, 4sn BS)",

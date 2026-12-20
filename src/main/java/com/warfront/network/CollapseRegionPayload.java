@@ -30,30 +30,32 @@ public record CollapseRegionPayload(int regionX, int regionZ) implements CustomP
             CollapseRegionPayload::new);
 
     public static void handle(CollapseRegionPayload payload, IPayloadContext context) {
-        if (!(context.player() instanceof ServerPlayer player)) {
-            return;
-        }
-        ServerLevel level = player.serverLevel();
-        if (level.dimension() != Level.OVERWORLD) {
-            return;
-        }
-        PlayerFaction playerFaction = PlayerFactionData.get(level).getFactionByPlayer(player.getUUID());
-        if (playerFaction == null) {
-            return;
-        }
-        RegionData regions = RegionData.get(level);
-        RegionData.SiegeCampaign siege = regions.getSiege(payload.regionX(), payload.regionZ());
-        if (siege == null || siege.attacker() != Faction.HUMANITY || siege.isFieldBattle()) {
-            return;
-        }
-        if (siege.attackerPlayerFactionId() != null && !siege.attackerPlayerFactionId().equals(playerFaction.getId())) {
-            return;
-        }
-        if (!regions.canCollapseRegion(payload.regionX(), payload.regionZ())) {
-            return;
-        }
+        context.enqueueWork(() -> {
+            if (!(context.player() instanceof ServerPlayer player)) {
+                return;
+            }
+            ServerLevel level = player.serverLevel();
+            if (level.dimension() != Level.OVERWORLD) {
+                return;
+            }
+            PlayerFaction playerFaction = PlayerFactionData.get(level).getFactionByPlayer(player.getUUID());
+            if (playerFaction == null) {
+                return;
+            }
+            RegionData regions = RegionData.get(level);
+            RegionData.SiegeCampaign siege = regions.getSiege(payload.regionX(), payload.regionZ());
+            if (siege == null || siege.attacker() != Faction.HUMANITY || siege.isFieldBattle()) {
+                return;
+            }
+            if (siege.attackerPlayerFactionId() != null && !siege.attackerPlayerFactionId().equals(playerFaction.getId())) {
+                return;
+            }
+            if (!regions.canCollapseRegion(payload.regionX(), payload.regionZ())) {
+                return;
+            }
 
-        regions.collapseRegionForHumanity(level, payload.regionX(), payload.regionZ(), playerFaction.getId(), false);
+            regions.collapseRegionForHumanity(level, payload.regionX(), payload.regionZ(), playerFaction.getId(), false);
+        });
     }
 
     @Override

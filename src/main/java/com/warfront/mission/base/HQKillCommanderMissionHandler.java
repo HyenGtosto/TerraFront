@@ -301,5 +301,6 @@ public final class HQKillCommanderMissionHandler implements MissionObjectiveHand
         } else {
             progress.trackedEntityUuids().clear();
         }
+        BaseGarrisonManager.clearMissionTags(level, regionX, regionZ, progress.missionInstanceId());
     }
 }

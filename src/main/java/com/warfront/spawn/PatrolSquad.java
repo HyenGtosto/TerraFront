@@ -56,9 +56,7 @@ public class PatrolSquad {
     private volatile double marchDirX = 0.0D;
     private volatile double marchDirZ = 0.0D;
     private long lastCentroidRefreshGameTime = Long.MIN_VALUE;
-    private long lastDirectCombatGameTime = 0L;
-    private long leashDisengagedUntilGameTime = 0L;
-    private boolean wasTargetingLastCheck = false;
+    private final ManagedSquadLifecycle.ChaseLeashState chaseLeash = new ManagedSquadLifecycle.ChaseLeashState();
     private volatile long bridgeBlacklistUntilGameTime = 0L;
     private long waypointElapsedMarchTicks = 0L;
     private long waypointExpectedTicks = PatrolNavigationHelper.MIN_EXPECTED_MARCH_TICKS;
@@ -289,20 +287,9 @@ public class PatrolSquad {
 
     public boolean shouldSuppressTargetAcquisition(Level level, LivingEntity mob, LivingEntity newTarget) {
         if (level == null || newTarget == null) return false;
-        if (!isWithinHardChaseLeash(newTarget)) {
-            return true;
-        }
-        boolean directlyHurtMob = mob instanceof Mob m
-                && m.getLastHurtByMob() == newTarget
-                && m.getLastHurtByMobTimestamp() > 0
-                && (m.tickCount - m.getLastHurtByMobTimestamp()) <= 40;
-        if (directlyHurtMob) {
-            return false;
-        }
-        if (level.getGameTime() < this.leashDisengagedUntilGameTime) {
-            return true;
-        }
-        return !isWithinChaseLeash(newTarget);
+        return chaseLeash.shouldSuppressTargetAcquisition(
+                mob, newTarget, level.getGameTime(),
+                isWithinChaseLeash(newTarget), isWithinHardChaseLeash(newTarget));
     }
 
     public synchronized void addMember(UUID uuid) {
@@ -516,7 +503,7 @@ public class PatrolSquad {
         this.holdTicksRemaining = 0;
         this.arrivedMembers.clear();
         this.rallyUntilGameTime = 0L;
-        this.leashDisengagedUntilGameTime = 0L;
+        this.chaseLeash.resetDisengageCooldown();
     }
 
     public boolean isHoming() {
@@ -641,83 +628,70 @@ public class PatrolSquad {
     }
 
     public synchronized void enforceChaseLeash(ServerLevel level, long gameTime) {
-        List<Mob> living = getLivingMembers(level);
-        if (living.isEmpty()) {
-            this.wasTargetingLastCheck = false;
-            return;
-        }
+        enforceChaseLeash(level, getLivingMembers(level), gameTime);
+    }
 
-        LivingEntity activeTarget = null;
-        for (Mob mob : living) {
-            if ((mob.getLastHurtByMobTimestamp() > 0 && (mob.tickCount - mob.getLastHurtByMobTimestamp()) <= SubregionPatrolManager.EVAL_INTERVAL_TICKS)
-                    || (mob.getLastHurtMobTimestamp() > 0 && (mob.tickCount - mob.getLastHurtMobTimestamp()) <= SubregionPatrolManager.EVAL_INTERVAL_TICKS)) {
-                this.lastDirectCombatGameTime = gameTime;
-            }
-            if (activeTarget == null) {
-                LivingEntity t = mob.getTarget();
-                if (t != null && t.isAlive() && !AlliedFactionHelper.isAllied(mob, t)) {
-                    activeTarget = t;
-                }
-            }
-        }
-
-        if (activeTarget == null && this.homingPlayerUuid != null) {
+    public synchronized void enforceChaseLeash(ServerLevel level, List<Mob> living, long gameTime) {
+        LivingEntity homingTarget = null;
+        if (this.homingPlayerUuid != null) {
             Entity homingEntity = level.getEntity(this.homingPlayerUuid);
             if (homingEntity instanceof Player p && p.isAlive()) {
-                activeTarget = p;
+                homingTarget = p;
             }
         }
-
+        // Let mob targets take precedence over homing target just like before
+        LivingEntity activeTarget = null;
+        for (Mob mob : living) {
+            LivingEntity t = mob.getTarget();
+            if (t != null && t.isAlive() && !AlliedFactionHelper.isAllied(mob, t)) {
+                activeTarget = t;
+                break;
+            }
+        }
         if (activeTarget == null) {
-            this.wasTargetingLastCheck = false;
-            return;
+            activeTarget = homingTarget;
         }
 
-        if (!this.wasTargetingLastCheck) {
-            this.wasTargetingLastCheck = true;
-            this.lastDirectCombatGameTime = Math.max(this.lastDirectCombatGameTime, gameTime);
-        }
+        boolean disengaged = chaseLeash.enforceChaseLeash(
+                living,
+                activeTarget,
+                gameTime,
+                SubregionPatrolManager.EVAL_INTERVAL_TICKS,
+                this::isWithinChaseLeash,
+                this::isWithinHardChaseLeash,
+                () -> {
+                    this.homingPlayerUuid = null;
+                    this.holdingGround = false;
+                    this.holdTicksRemaining = 0;
+                    this.arrivedMembers.clear();
+                    this.rallyUntilGameTime = gameTime + POST_COMBAT_RALLY_TICKS;
+                    this.combatWasActiveLastEval = false;
+                    this.lastCentroidRefreshGameTime = Long.MIN_VALUE;
 
-        if (!isWithinHardChaseLeash(activeTarget)
-                || (!isWithinChaseLeash(activeTarget)
-                    && (gameTime - this.lastDirectCombatGameTime >= ManagedSquadLifecycle.LEASH_NO_COMBAT_DISENGAGE_TICKS))) {
-            this.homingPlayerUuid = null;
-            this.holdingGround = false;
-            this.holdTicksRemaining = 0;
-            this.arrivedMembers.clear();
-            this.rallyUntilGameTime = gameTime + POST_COMBAT_RALLY_TICKS;
-            this.combatWasActiveLastEval = false;
-            this.lastCentroidRefreshGameTime = Long.MIN_VALUE;
-            this.leashDisengagedUntilGameTime = gameTime + ManagedSquadLifecycle.LEASH_RETURN_COOLDOWN_TICKS;
-            this.wasTargetingLastCheck = false;
-
-            int subMinX = regionX * RegionData.REGION_SIZE_BLOCKS + subX * PatrolNavigationHelper.SUBREGION_SIZE_BLOCKS;
-            int subMaxX = subMinX + PatrolNavigationHelper.SUBREGION_SIZE_BLOCKS - 1;
-            int subMinZ = regionZ * RegionData.REGION_SIZE_BLOCKS + subZ * PatrolNavigationHelper.SUBREGION_SIZE_BLOCKS;
-            int subMaxZ = subMinZ + PatrolNavigationHelper.SUBREGION_SIZE_BLOCKS - 1;
-            if (this.currentWaypoint == null
-                    || this.currentWaypoint.getX() < subMinX || this.currentWaypoint.getX() > subMaxX
-                    || this.currentWaypoint.getZ() < subMinZ || this.currentWaypoint.getZ() > subMaxZ) {
-                BlockPos homeWaypoint = PatrolNavigationHelper.pickRandomBorderPoint(level, regionX, regionZ, subX, subZ);
-                if (homeWaypoint != null) {
-                    this.currentWaypoint = homeWaypoint;
-                }
-            }
-
-            for (Mob mob : living) {
-                mob.setTarget(null);
-                mob.setLastHurtByMob(null);
-                mob.setAggressive(false);
-                mob.getNavigation().stop();
-            }
-
+                    int subMinX = regionX * RegionData.REGION_SIZE_BLOCKS + subX * PatrolNavigationHelper.SUBREGION_SIZE_BLOCKS;
+                    int subMaxX = subMinX + PatrolNavigationHelper.SUBREGION_SIZE_BLOCKS - 1;
+                    int subMinZ = regionZ * RegionData.REGION_SIZE_BLOCKS + subZ * PatrolNavigationHelper.SUBREGION_SIZE_BLOCKS;
+                    int subMaxZ = subMinZ + PatrolNavigationHelper.SUBREGION_SIZE_BLOCKS - 1;
+                    if (this.currentWaypoint == null
+                            || this.currentWaypoint.getX() < subMinX || this.currentWaypoint.getX() > subMaxX
+                            || this.currentWaypoint.getZ() < subMinZ || this.currentWaypoint.getZ() > subMaxZ) {
+                        BlockPos homeWaypoint = PatrolNavigationHelper.pickRandomBorderPoint(level, regionX, regionZ, subX, subZ);
+                        if (homeWaypoint != null) {
+                            this.currentWaypoint = homeWaypoint;
+                        }
+                    }
+                });
+        if (disengaged) {
             Warfront.LOGGER.debug("[PATROL] Squad {} exceeded {}m border leash; disengaging.",
                     squadId, (int) getActiveChaseLeashBlocks());
         }
     }
 
     public void syncSquadTarget(Level level) {
-        List<Mob> living = getLivingMembers(level);
+        syncSquadTarget(level, getLivingMembers(level));
+    }
+
+    public void syncSquadTarget(Level level, List<Mob> living) {
         LivingEntity target = null;
         for (Mob mob : living) {
             LivingEntity t = mob.getTarget();

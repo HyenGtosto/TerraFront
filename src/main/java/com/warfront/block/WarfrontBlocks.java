@@ -62,19 +62,27 @@ public final class WarfrontBlocks {
 
     // --- Heavy Emplacements ---
     public static final DeferredBlock<MortarBlock> MORTAR = BLOCKS.register("mortar", MortarBlock::new);
-    public static final DeferredItem<BlockItem> MORTAR_ITEM = WarfrontItems.ITEMS.registerSimpleBlockItem("mortar", MORTAR);
+    public static final DeferredItem<BlockItem> MORTAR_ITEM = WarfrontItems.ITEMS.register("mortar",
+            () -> new com.warfront.item.EmplacementBlockItem(
+                    MORTAR.get(), "pillager_mortar", "pillager_mortar", true, new net.minecraft.world.item.Item.Properties()));
 
     public static final DeferredBlock<PillagerBallistaBlock> PILLAGER_BALLISTA = BLOCKS.register("pillager_ballista", PillagerBallistaBlock::new);
-    public static final DeferredItem<BlockItem> PILLAGER_BALLISTA_ITEM = WarfrontItems.ITEMS.registerSimpleBlockItem("pillager_ballista", PILLAGER_BALLISTA);
+    public static final DeferredItem<BlockItem> PILLAGER_BALLISTA_ITEM = WarfrontItems.ITEMS.register("pillager_ballista",
+            () -> new com.warfront.item.EmplacementBlockItem(
+                    PILLAGER_BALLISTA.get(), "pillager_ballista", "pillager_ballista", false, new net.minecraft.world.item.Item.Properties()));
 
     public static final DeferredBlock<AmmoRackBlock> AMMO_RACK = BLOCKS.register("ammo_rack", () -> new AmmoRackBlock());
     public static final DeferredItem<BlockItem> AMMO_RACK_ITEM = WarfrontItems.ITEMS.registerSimpleBlockItem("ammo_rack", AMMO_RACK);
 
     public static final DeferredBlock<FriendlyMortarBlock> FRIENDLY_MORTAR = BLOCKS.register("friendly_mortar", FriendlyMortarBlock::new);
-    public static final DeferredItem<BlockItem> FRIENDLY_MORTAR_ITEM = WarfrontItems.ITEMS.registerSimpleBlockItem("friendly_mortar", FRIENDLY_MORTAR);
+    public static final DeferredItem<BlockItem> FRIENDLY_MORTAR_ITEM = WarfrontItems.ITEMS.register("friendly_mortar",
+            () -> new com.warfront.item.EmplacementBlockItem(
+                    FRIENDLY_MORTAR.get(), "friendly_mortar", "mortar_turret", true, new net.minecraft.world.item.Item.Properties()));
 
     public static final DeferredBlock<FriendlyBallistaBlock> FRIENDLY_BALLISTA = BLOCKS.register("friendly_ballista", FriendlyBallistaBlock::new);
-    public static final DeferredItem<BlockItem> FRIENDLY_BALLISTA_ITEM = WarfrontItems.ITEMS.registerSimpleBlockItem("friendly_ballista", FRIENDLY_BALLISTA);
+    public static final DeferredItem<BlockItem> FRIENDLY_BALLISTA_ITEM = WarfrontItems.ITEMS.register("friendly_ballista",
+            () -> new com.warfront.item.EmplacementBlockItem(
+                    FRIENDLY_BALLISTA.get(), "ballista_turret", "ballista_turret", false, new net.minecraft.world.item.Item.Properties()));
 
     public static final DeferredBlock<BarbedWireBlock> BARBED_WIRE = BLOCKS.register("barbed_wire", () -> new BarbedWireBlock());
     public static final DeferredItem<BlockItem> BARBED_WIRE_ITEM = WarfrontItems.ITEMS.registerSimpleBlockItem("barbed_wire", BARBED_WIRE);

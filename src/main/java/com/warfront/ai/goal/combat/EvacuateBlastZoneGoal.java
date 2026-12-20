@@ -3,18 +3,27 @@ package com.warfront.ai.goal.combat;
 import com.warfront.ai.WallBreakerDistressManager;
 import com.warfront.entity.pillager.AbstractWarfrontPillager;
 import com.warfront.entity.pillager.PillagerCannoneerEntity;
+import com.warfront.spawn.EnemyEncounterSpawner;
 import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.ai.goal.Goal;
-import net.minecraft.world.entity.ai.util.DefaultRandomPos;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.EnumSet;
 
 /**
  * Priority-0 survival goal forcing Pillager units inside a Wall-Breaker's targeted
- * blast zone to immediately vacate out of the explosion radius.
+ * blast zone to immediately vacate to a surface-validated point outside the radius.
  */
 public class EvacuateBlastZoneGoal extends Goal {
+
+    private static final double[] ESCAPE_ANGLE_DEGREES = {
+            0.0D, 25.0D, -25.0D, 50.0D, -50.0D, 75.0D, -75.0D, 105.0D, -105.0D, 140.0D, -140.0D, 180.0D
+    };
+    private static final double ESCAPE_MARGIN_BLOCKS = 3.5D;
+    private static final int REPATH_INTERVAL_TICKS = 5;
 
     private final AbstractWarfrontPillager mob;
     private WallBreakerDistressManager.BlastZone activeZone = null;
@@ -27,8 +36,13 @@ public class EvacuateBlastZoneGoal extends Goal {
     }
 
     @Override
+    public boolean requiresUpdateEveryTick() {
+        return true;
+    }
+
+    @Override
     public boolean canUse() {
-        if (!mob.isAlive() || (mob instanceof PillagerCannoneerEntity c && c.isWallBreaker())) {
+        if (!mob.isAlive() || (mob instanceof PillagerCannoneerEntity c && c.isWallBreaker() && c.hasActiveBreachOrder())) {
             return false;
         }
         WallBreakerDistressManager.BlastZone zone =
@@ -42,7 +56,7 @@ public class EvacuateBlastZoneGoal extends Goal {
 
     @Override
     public boolean canContinueToUse() {
-        if (!mob.isAlive() || (mob instanceof PillagerCannoneerEntity c && c.isWallBreaker())) {
+        if (!mob.isAlive() || (mob instanceof PillagerCannoneerEntity c && c.isWallBreaker() && c.hasActiveBreachOrder())) {
             return false;
         }
         WallBreakerDistressManager.BlastZone zone =
@@ -61,8 +75,8 @@ public class EvacuateBlastZoneGoal extends Goal {
 
     @Override
     public void tick() {
-        if (--repathTicks <= 0 || mob.getNavigation().isDone()) {
-            repathTicks = 10;
+        if (--repathTicks <= 0 || !mob.getNavigation().isInProgress() || mob.getNavigation().isDone()) {
+            repathTicks = REPATH_INTERVAL_TICKS;
             computeAndNavigate();
         }
     }
@@ -78,30 +92,92 @@ public class EvacuateBlastZoneGoal extends Goal {
         if (activeZone == null) {
             return;
         }
+        Level level = mob.level();
         Vec3 blastCenter = Vec3.atCenterOf(activeZone.center());
-        Vec3 away = DefaultRandomPos.getPosAway(mob, 18, 7, blastCenter);
-        if (away != null && away.distanceToSqr(blastCenter) > mob.position().distanceToSqr(blastCenter)) {
-            this.fleeTarget = away;
+        double awayX = mob.getX() - blastCenter.x;
+        double awayZ = mob.getZ() - blastCenter.z;
+        double lenSq = awayX * awayX + awayZ * awayZ;
+        if (lenSq < 0.01D) {
+            double angle = mob.getRandom().nextDouble() * Math.PI * 2.0D;
+            awayX = Math.cos(angle);
+            awayZ = Math.sin(angle);
         } else {
-            double dx = mob.getX() - blastCenter.x;
-            double dz = mob.getZ() - blastCenter.z;
-            double lenSq = dx * dx + dz * dz;
-            if (lenSq < 0.01D) {
-                double angle = mob.getRandom().nextDouble() * Math.PI * 2.0D;
-                dx = Math.cos(angle);
-                dz = Math.sin(angle);
-            } else {
-                double len = Math.sqrt(lenSq);
-                dx /= len;
-                dz /= len;
-            }
-            BlockPos fallback = BlockPos.containing(blastCenter.x + dx * 17.0D, mob.getY(), blastCenter.z + dz * 17.0D);
-            this.fleeTarget = Vec3.atBottomCenterOf(fallback);
+            double len = Math.sqrt(lenSq);
+            awayX /= len;
+            awayZ /= len;
         }
 
-        if (this.fleeTarget != null) {
+        double baseAngle = Math.atan2(awayZ, awayX);
+        double targetDist = Math.sqrt(activeZone.radiusSq()) + ESCAPE_MARGIN_BLOCKS;
+        double minSafeDistSq = activeZone.radiusSq() + 1.0D;
+
+        BlockPos bestFallbackPos = null;
+        double bestFallbackDistSq = -1.0D;
+
+        for (double deg : ESCAPE_ANGLE_DEGREES) {
+            double rad = baseAngle + Math.toRadians(deg);
+            int cx = (int) Math.floor(blastCenter.x + Math.cos(rad) * targetDist);
+            int cz = (int) Math.floor(blastCenter.z + Math.sin(rad) * targetDist);
+
+            BlockPos surface = findWalkableEscapeY(level, cx, cz, mob.getBlockY());
+            if (surface == null) {
+                continue;
+            }
+            double sdx = (surface.getX() + 0.5D) - blastCenter.x;
+            double sdz = (surface.getZ() + 0.5D) - blastCenter.z;
+            double safeDistSq = sdx * sdx + sdz * sdz;
+            if (safeDistSq < minSafeDistSq) {
+                continue;
+            }
+
+            Path path = mob.getNavigation().createPath(surface, 1);
+            if (path != null) {
+                this.fleeTarget = Vec3.atBottomCenterOf(surface);
+                mob.getLookControl().setLookAt(this.fleeTarget.x, this.fleeTarget.y + mob.getEyeHeight(), this.fleeTarget.z);
+                mob.getNavigation().moveTo(path, 1.35D);
+                return;
+            }
+
+            if (safeDistSq > bestFallbackDistSq) {
+                bestFallbackDistSq = safeDistSq;
+                bestFallbackPos = surface;
+            }
+        }
+
+        if (bestFallbackPos != null) {
+            this.fleeTarget = Vec3.atBottomCenterOf(bestFallbackPos);
             mob.getLookControl().setLookAt(this.fleeTarget.x, this.fleeTarget.y + mob.getEyeHeight(), this.fleeTarget.z);
             mob.getNavigation().moveTo(this.fleeTarget.x, this.fleeTarget.y, this.fleeTarget.z, 1.35D);
         }
+    }
+
+    private static BlockPos findWalkableEscapeY(Level level, int x, int z, int refY) {
+        BlockPos check = new BlockPos(x, refY, z);
+        if (!level.hasChunkAt(check)) {
+            return null;
+        }
+        for (int dy = 0; dy <= 3; dy++) {
+            int[] offsets = (dy == 0) ? new int[] { 0 } : new int[] { dy, -dy };
+            for (int off : offsets) {
+                int y = refY + off;
+                BlockPos feet = new BlockPos(x, y, z);
+                BlockPos floor = feet.below();
+                BlockPos head = feet.above();
+                if (level.getBlockState(floor).blocksMotion()
+                        && level.getFluidState(floor).isEmpty()
+                        && !level.getBlockState(feet).blocksMotion()
+                        && level.getFluidState(feet).isEmpty()
+                        && !level.getBlockState(head).blocksMotion()) {
+                    return feet;
+                }
+            }
+        }
+        if (level instanceof ServerLevel sl && sl.hasChunk(x >> 4, z >> 4)) {
+            int dryY = EnemyEncounterSpawner.findDryLandSurfaceY(sl, x, z);
+            if (dryY != Integer.MIN_VALUE) {
+                return new BlockPos(x, dryY, z);
+            }
+        }
+        return null;
     }
 }

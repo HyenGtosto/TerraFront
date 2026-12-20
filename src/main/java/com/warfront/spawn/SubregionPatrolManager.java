@@ -41,8 +41,11 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Queue;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
@@ -93,7 +96,8 @@ public final class SubregionPatrolManager {
     public static final int TERMINAL_DESPAWN_INTERVAL_TICKS = 50;
     public static final double TERMINAL_DESPAWN_RADIUS_SQ = 64.0D * 64.0D;
 
-    private static final List<UUID> TERMINAL_PATROL_MOBS = new CopyOnWriteArrayList<>();
+    private static final Queue<UUID> TERMINAL_PATROL_MOBS = new ConcurrentLinkedQueue<>();
+    private static final Set<UUID> TERMINAL_PATROL_MOB_SET = ConcurrentHashMap.newKeySet();
     private static long lastTerminalDespawnTick = 0L;
 
     static void registerMobSquad(UUID mobUuid, PatrolSquad squad) {
@@ -148,6 +152,7 @@ public final class SubregionPatrolManager {
         RegionScoutManager.resetSessionState();
         RiverBoatPatrolManager.resetSessionState();
         TERMINAL_PATROL_MOBS.clear();
+        TERMINAL_PATROL_MOB_SET.clear();
         lastTerminalDespawnTick = 0L;
         SESSION_ID = UUID.randomUUID();
     }
@@ -176,8 +181,8 @@ public final class SubregionPatrolManager {
                 SQUAD_BY_ID.remove(squad.getSquadId(), squad);
                 removeSquadMembersFromLookup(squad);
                 for (UUID id : squad.getMemberUuidsView()) {
-                    if (!TERMINAL_PATROL_MOBS.contains(id)) {
-                        TERMINAL_PATROL_MOBS.add(id);
+                    if (TERMINAL_PATROL_MOB_SET.add(id)) {
+                        TERMINAL_PATROL_MOBS.offer(id);
                     }
                 }
             }
@@ -409,6 +414,7 @@ public final class SubregionPatrolManager {
             RegionScoutManager.clearOnPeaceful();
             RiverBoatPatrolManager.clearOnPeaceful(level);
             if (!TERMINAL_PATROL_MOBS.isEmpty()) TERMINAL_PATROL_MOBS.clear();
+            if (!TERMINAL_PATROL_MOB_SET.isEmpty()) TERMINAL_PATROL_MOB_SET.clear();
             return;
         }
 
@@ -417,8 +423,9 @@ public final class SubregionPatrolManager {
 
         if (!TERMINAL_PATROL_MOBS.isEmpty() && (gameTime - lastTerminalDespawnTick >= TERMINAL_DESPAWN_INTERVAL_TICKS)) {
             lastTerminalDespawnTick = gameTime;
-            while (!TERMINAL_PATROL_MOBS.isEmpty()) {
-                UUID mobId = TERMINAL_PATROL_MOBS.remove(0);
+            UUID mobId;
+            while ((mobId = TERMINAL_PATROL_MOBS.poll()) != null) {
+                TERMINAL_PATROL_MOB_SET.remove(mobId);
                 Entity e = level.getEntity(mobId);
                 if (!(e instanceof Mob mob) || !mob.isAlive()) {
                     continue;
@@ -484,9 +491,10 @@ public final class SubregionPatrolManager {
                     continue;
                 }
                 squad.refreshCohesionState(level, gameTime);
-                squad.enforceChaseLeash(level, gameTime);
+                List<Mob> livingSnapshot = squad.getLivingMembers(level);
+                squad.enforceChaseLeash(level, livingSnapshot, gameTime);
                 squad.tickHoldTimer(level);
-                squad.syncSquadTarget(level);
+                squad.syncSquadTarget(level, livingSnapshot);
             }
         }
 

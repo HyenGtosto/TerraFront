@@ -117,6 +117,9 @@ public class TrenchGarrisonLeashGoal extends Goal {
         if (this.postPos == null || !this.mob.isAlive()) {
             return false;
         }
+        if (com.warfront.ai.WallBreakerDistressManager.findActiveBlastZoneContaining(this.mob.level(), this.mob.position()) != null) {
+            return false;
+        }
         if (this.isRetreating) {
             return true;
         }
@@ -133,6 +136,9 @@ public class TrenchGarrisonLeashGoal extends Goal {
 
     @Override
     public boolean canContinueToUse() {
+        if (com.warfront.ai.WallBreakerDistressManager.findActiveBlastZoneContaining(this.mob.level(), this.mob.position()) != null) {
+            return false;
+        }
         if (this.postPos == null || !this.mob.isAlive()) {
             return false;
         }

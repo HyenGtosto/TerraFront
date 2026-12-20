@@ -39,9 +39,12 @@ public final class RegionClientEvents {
         modEventBus.addListener(RegionClientEvents::registerMenuScreens);
         modEventBus.addListener(RegionClientEvents::onClientSetup);
         modEventBus.addListener(RegionClientEvents::registerClientReloadListeners);
+        modEventBus.addListener(RegionClientEvents::registerParticleProviders);
         NeoForge.EVENT_BUS.addListener(RegionClientEvents::onClientLoggingIn);
         NeoForge.EVENT_BUS.addListener(RegionClientEvents::onClientLoggingOut);
         NeoForge.EVENT_BUS.addListener(RegionClientEvents::onInteractionKeyMappingTriggered);
+        NeoForge.EVENT_BUS.addListener(com.warfront.client.events.CryoClientHandler::onMovementInputUpdate);
+        NeoForge.EVENT_BUS.addListener(com.warfront.client.events.CryoClientHandler::onInteractionKeyMappingTriggered);
         NeoForge.EVENT_BUS.addListener(com.warfront.client.stim.StimClientHandler::onClientTick);
         NeoForge.EVENT_BUS.addListener(com.warfront.client.sound.MissionMusicManager::onClientTick);
         NeoForge.EVENT_BUS.addListener(com.warfront.client.stim.StimClientHandler::onRenderLevelStage);
@@ -166,6 +169,14 @@ public final class RegionClientEvents {
         event.registerBlockEntityRenderer(com.warfront.block.entity.WarfrontBlockEntities.AMMO_RACK.get(), context -> new com.warfront.client.renderer.AmmoRackBlockRenderer());
         event.registerBlockEntityRenderer(com.warfront.block.entity.WarfrontBlockEntities.FRIENDLY_MORTAR.get(), context -> new FriendlyMortarBlockRenderer());
         event.registerBlockEntityRenderer(com.warfront.block.entity.WarfrontBlockEntities.FRIENDLY_BALLISTA.get(), context -> new com.warfront.client.renderer.FriendlyBallistaBlockRenderer());
+    }
+
+    public static void registerParticleProviders(
+            net.neoforged.neoforge.client.event.RegisterParticleProvidersEvent event) {
+        event.registerSpriteSet(
+                com.warfront.particle.WarfrontParticles.CRYO_SNOW_CRYSTAL.get(),
+                com.warfront.client.particle.CryoSnowCrystalParticle.Provider::new
+        );
     }
 
     public static void registerMenuScreens(RegisterMenuScreensEvent event) {

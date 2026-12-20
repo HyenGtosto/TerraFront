@@ -212,6 +212,22 @@ public class HQGatePortcullisController {
         return cleared;
     }
 
+    private static void ensureControllerForRegion(ServerLevel level, int rx, int rz) {
+        com.warfront.region.RegionData regions = com.warfront.region.RegionData.get(level);
+        if (regions == null) {
+            return;
+        }
+        com.warfront.region.RegionData.Region reg = regions.regionAt(rx, rz);
+        if (reg == null
+                || reg.owner() != com.warfront.region.Faction.PILLAGER_CONQUERORS
+                || reg.baseTier() != com.warfront.region.BaseTier.BASE_TIER_2
+                || !reg.basePlaced()
+                || reg.baseAnchor() == null) {
+            return;
+        }
+        getOrCreate(level, reg.baseAnchor());
+    }
+
     /**
      * Option P1 event-driven breach handler invoked on player block break or explosion detonation.
      * Ignores open gates and counts destroyed bars across the affected set; breaches at >= 8 missing bars.
@@ -223,6 +239,15 @@ public class HQGatePortcullisController {
         Set<BlockPos> destroyedSet = (destroyedPositions instanceof Set<BlockPos> s)
                 ? s
                 : new HashSet<>(destroyedPositions);
+
+        Set<Long> checkedRegions = new HashSet<>();
+        for (BlockPos pos : destroyedSet) {
+            int rx = Math.floorDiv(pos.getX(), com.warfront.region.RegionData.REGION_SIZE_BLOCKS);
+            int rz = Math.floorDiv(pos.getZ(), com.warfront.region.RegionData.REGION_SIZE_BLOCKS);
+            if (checkedRegions.add(net.minecraft.world.level.ChunkPos.asLong(rx, rz))) {
+                ensureControllerForRegion(level, rx, rz);
+            }
+        }
 
         for (HQGatePortcullisController controller : CONTROLLERS.values()) {
             for (GateState state : controller.gates.values()) {

@@ -4,6 +4,8 @@ import com.warfront.entity.ModEntities;
 import com.warfront.entity.SmokeScreenEntity;
 
 import com.warfront.block.entity.LoadedShellType;
+import com.warfront.effect.CryoFreezeHandler;
+import com.warfront.particle.WarfrontParticles;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
@@ -40,7 +42,7 @@ import java.util.List;
 
 /**
  * Artillery projectile fired by the Friendly Mortar Support emplacement.
- * Supports HE, Incendiary, Airburst (Cluster), and Smoke payloads.
+ * Supports HE, Incendiary, Airburst (Cluster), Smoke, and Cryo payloads.
  */
 public class FriendlyArtilleryShellEntity extends Projectile implements GeoEntity {
 
@@ -145,6 +147,8 @@ public class FriendlyArtilleryShellEntity extends Projectile implements GeoEntit
                 level().addParticle(ParticleTypes.FLAME, getX(), getY(), getZ(), 0.0D, 0.01D, 0.0D);
             } else if (getShellType() == LoadedShellType.SMOKE) {
                 level().addParticle(ParticleTypes.POOF, getX(), getY(), getZ(), 0.0D, 0.01D, 0.0D);
+            } else if (getShellType() == LoadedShellType.CRYO) {
+                level().addParticle(WarfrontParticles.CRYO_SNOW_CRYSTAL.get(), getX(), getY(), getZ(), 0.0D, 0.01D, 0.0D);
             }
         } else {
             if (ticksInAir > 600 || getY() < level().getMinBuildHeight() - 20) {
@@ -172,6 +176,7 @@ public class FriendlyArtilleryShellEntity extends Projectile implements GeoEntit
                 case INCENDIARY -> 15.0F;
                 case AIRBURST -> 12.0F;
                 case SMOKE -> 5.0F;
+                case CRYO -> 5.0F;
                 case NONE -> 10.0F;
             };
             living.hurt(level().damageSources().thrown(this, getOwner()), directDamage);
@@ -187,6 +192,7 @@ public class FriendlyArtilleryShellEntity extends Projectile implements GeoEntit
             case INCENDIARY -> detonateIncendiary(serverLevel);
             case AIRBURST -> detonateAirburst();
             case SMOKE -> detonateSmoke(serverLevel);
+            case CRYO -> detonateCryo(serverLevel);
             case NONE -> detonateHE(serverLevel);
         }
     }
@@ -351,6 +357,63 @@ public class FriendlyArtilleryShellEntity extends Projectile implements GeoEntit
 
         SmokeScreenEntity smoke = new SmokeScreenEntity(serverLevel, getX(), getY(), getZ());
         serverLevel.addFreshEntity(smoke);
+    }
+
+    /**
+     * Cryo: 9-block diameter (4.5m radius) frost burst marking the zone with non-obstructing snow crystals
+     * and freezing living entities solid for 3s followed by 5s at 20% speed. Zero block or AoE damage.
+     */
+    private void detonateCryo(ServerLevel serverLevel) {
+        serverLevel.playSound(null, blockPosition(), SoundEvents.GLASS_BREAK, SoundSource.BLOCKS, 3.5F, 0.75F);
+        serverLevel.playSound(null, blockPosition(), SoundEvents.PLAYER_HURT_FREEZE, SoundSource.BLOCKS, 3.0F, 0.95F);
+
+        final double radius = CryoFreezeHandler.BLAST_RADIUS;
+        final double centerX = getX();
+        final double centerY = getY();
+        final double centerZ = getZ();
+
+        // Crisp ground perimeter ring marking the exact 4.5-block radius
+        final int ringPoints = 32;
+        for (int i = 0; i < ringPoints; i++) {
+            double angle = (Math.PI * 2.0D * i) / ringPoints;
+            double px = centerX + Math.cos(angle) * radius;
+            double pz = centerZ + Math.sin(angle) * radius;
+            int surfaceY = serverLevel.getHeightmapPos(
+                    net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
+                    BlockPos.containing(px, centerY, pz)
+            ).getY();
+            double py = Mth.clamp((double) surfaceY, centerY - 3.0D, centerY + 3.0D) + 0.25D + random.nextDouble() * 0.50D;
+            serverLevel.sendParticles(
+                    WarfrontParticles.CRYO_SNOW_CRYSTAL.get(),
+                    px, py, pz,
+                    1, 0.05D, 0.05D, 0.05D, 0.01D
+            );
+        }
+
+        // Light interior crystal scatter (even area density, minimal visual clutter)
+        final int interiorPoints = 24;
+        for (int i = 0; i < interiorPoints; i++) {
+            double angle = random.nextDouble() * Math.PI * 2.0D;
+            double r = radius * Math.sqrt(random.nextDouble());
+            double px = centerX + Math.cos(angle) * r;
+            double pz = centerZ + Math.sin(angle) * r;
+            double py = centerY + 0.3D + random.nextDouble() * 1.7D;
+            serverLevel.sendParticles(
+                    WarfrontParticles.CRYO_SNOW_CRYSTAL.get(),
+                    px, py, pz,
+                    1, 0.04D, 0.04D, 0.04D, 0.02D
+            );
+        }
+
+        // Freeze all eligible living entities caught within 4.5 blocks (9-block total diameter)
+        Vec3 impactCenter = this.position();
+        AABB freezeArea = this.getBoundingBox().inflate(radius);
+        List<LivingEntity> targets = serverLevel.getEntitiesOfClass(LivingEntity.class, freezeArea);
+        for (LivingEntity target : targets) {
+            if (target.position().distanceTo(impactCenter) <= radius) {
+                CryoFreezeHandler.applyCryoFreeze(target);
+            }
+        }
     }
 
     @Override

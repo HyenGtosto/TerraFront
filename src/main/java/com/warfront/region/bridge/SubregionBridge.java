@@ -238,12 +238,29 @@ public record SubregionBridge(
      *
      * Returns true only if a continuous, traversable route exists connecting Bank A to Bank B.
      */
+    private static final long PATHFINDABLE_CACHE_TTL_TICKS = 40L;
+    private record PathfindableCacheEntry(long tick, boolean result) {}
+    private static final java.util.Map<Long, PathfindableCacheEntry> PATHFINDABLE_CACHE = new java.util.concurrent.ConcurrentHashMap<>();
+
+    public void invalidatePathfindableCache() {
+        PATHFINDABLE_CACHE.remove(this.subKey);
+    }
+
+    public static void clearPathfindableCache() {
+        PATHFINDABLE_CACHE.clear();
+    }
+
     public boolean isPathfindable(ServerLevel level) {
-        if (axis == Direction.Axis.X) {
-            return isPathfindableAlongX(level);
-        } else {
-            return isPathfindableAlongZ(level);
+        long now = level.getGameTime();
+        PathfindableCacheEntry cached = PATHFINDABLE_CACHE.get(this.subKey);
+        if (cached != null && (now - cached.tick()) >= 0L && (now - cached.tick()) < PATHFINDABLE_CACHE_TTL_TICKS) {
+            return cached.result();
         }
+        boolean result = (axis == Direction.Axis.X)
+                ? isPathfindableAlongX(level)
+                : isPathfindableAlongZ(level);
+        PATHFINDABLE_CACHE.put(this.subKey, new PathfindableCacheEntry(now, result));
+        return result;
     }
 
     private boolean isPathfindableAlongX(ServerLevel level) {
@@ -365,6 +382,9 @@ public record SubregionBridge(
     }
 
     private boolean isWalkableNode(ServerLevel level, BlockPos footPos) {
+        if (!level.hasChunkAt(footPos)) {
+            return false;
+        }
         BlockPos floorPos = footPos.below();
         BlockState floorState = level.getBlockState(floorPos);
         net.minecraft.world.level.material.FluidState floorFluid = level.getFluidState(floorPos);
