@@ -67,7 +67,7 @@ public abstract class AbstractTurretBlockEntity extends BlockEntity implements G
     }
 
     protected void syncAnglesIfChanged(ServerLevel serverLevel, boolean forceStateChanged, int intervalTicks) {
-        if (!forceStateChanged && (this.scanInterval % intervalTicks != 0)) {
+        if (!forceStateChanged && (intervalTicks > 1 && serverLevel.getGameTime() % intervalTicks != 0L)) {
             return;
         }
         boolean angleChanged = Float.isNaN(this.lastSyncedYaw)
@@ -168,6 +168,26 @@ public abstract class AbstractTurretBlockEntity extends BlockEntity implements G
         return Mth.lerp(partialTicks, this.prevPitch, this.currentPitch);
     }
 
+    public float getCurrentYaw() {
+        return this.currentYaw;
+    }
+
+    public float getCurrentPitch() {
+        return this.currentPitch;
+    }
+
+    public float getTargetYaw() {
+        return this.targetYaw;
+    }
+
+    public float getTargetPitch() {
+        return this.targetPitch;
+    }
+
+    public int getReloadCooldown() {
+        return this.reloadCooldown;
+    }
+
     protected void saveAimNbt(CompoundTag tag) {
         tag.putFloat("CurrentYaw", this.currentYaw);
         tag.putFloat("CurrentPitch", this.currentPitch);
@@ -199,6 +219,7 @@ public abstract class AbstractTurretBlockEntity extends BlockEntity implements G
         tag.putFloat("CurrentPitch", this.currentPitch);
         tag.putFloat("TargetYaw", this.targetYaw);
         tag.putFloat("TargetPitch", this.targetPitch);
+        tag.putInt("ReloadCooldown", this.reloadCooldown);
         writeExtraUpdateTag(tag);
         return tag;
     }
@@ -216,6 +237,9 @@ public abstract class AbstractTurretBlockEntity extends BlockEntity implements G
             float newPitch = tag.getFloat("CurrentPitch");
             this.targetYaw = tag.getFloat("TargetYaw");
             this.targetPitch = tag.getFloat("TargetPitch");
+            if (tag.contains("ReloadCooldown")) {
+                this.reloadCooldown = tag.getInt("ReloadCooldown");
+            }
             readExtraUpdateTag(tag);
 
             if (Math.abs(Mth.degreesDifference(this.currentYaw, newYaw)) > 5.0F) {

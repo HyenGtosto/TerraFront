@@ -44,6 +44,7 @@ public final class WarfrontSessionLifecycle {
      */
     public static void resetTransientSessionCaches() {
         RequestRegionMapPayload.clearSessionsAndRateLimits();
+        com.warfront.block.CommandTerminalRegistry.clearAll();
         ProceduralRegionGenerator.getInstance().clearAllCaches();
         RegionBiomeCache.clearAll();
         BiomeElevation.clearCache();
@@ -51,6 +52,8 @@ public final class WarfrontSessionLifecycle {
         RegionData.clearSessionCaches();
         PersistentBaseProtectionManager.clearCache();
         AIAttackManager.resetSessionState();
+        com.warfront.region.army.ArmyEncampmentManager.resetSessionState();
+        com.warfront.region.army.FieldArmyDirectorManager.clearAll();
         HQGatePortcullisController.cleanup();
         HQSquadPatrolManager.cleanup();
         AttackRoamerManager.resetSessionState();
@@ -61,6 +64,7 @@ public final class WarfrontSessionLifecycle {
         SmokeScreenEntity.clearAll();
         AlliedFactionHelper.clearPendingKnockback();
         com.warfront.effect.CryoFreezeHandler.clearAll();
+        com.warfront.network.TurretManualAimPayload.clearRateLimits();
         RegionTriggerEvents.clearAll();
         FieldBattleManager.clearAll();
         QuickRespawnManager.clearSessionState();
@@ -90,6 +94,7 @@ public final class WarfrontSessionLifecycle {
         if (player == null) {
             return;
         }
+        com.warfront.network.TurretManualAimPayload.clearPlayer(player.getUUID());
         RequestRegionMapPayload.clearActiveSession(player);
         RequestRegionMapPayload.clearPlayerTerrainCache(player.getUUID());
         RegionTriggerEvents.removePlayer(player.getUUID());

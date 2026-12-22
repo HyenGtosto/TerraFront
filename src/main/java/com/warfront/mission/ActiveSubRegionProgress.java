@@ -268,7 +268,8 @@ public class ActiveSubRegionProgress {
                 || missionType == MissionType.RIVER_FISHING_VESSEL
                 || missionType == MissionType.RIVER_CARGO_BARGE
                 || missionType == MissionType.RIVER_DAM_DESTRUCTION
-                || missionType == MissionType.RIVER_SHIPYARD) {
+                || missionType == MissionType.RIVER_SHIPYARD
+                || missionType == MissionType.BASE_DESTROY_INTEL) {
             return Component.translatable("hud.warfront.mission.garrison_eliminated", currentProgress, targetProgress);
         }
         if (missionType == MissionType.WETLAND_SCOUT_AMBUSH) {
@@ -317,6 +318,11 @@ public class ActiveSubRegionProgress {
             int totalPaddockBlocks = trackedBlockPositions.size() + currentProgress;
             int pct = totalPaddockBlocks > 0 ? Math.min(100, (currentProgress * 100) / totalPaddockBlocks) : 0;
             return Component.translatable("hud.warfront.mission.paddock_destroyed_pct", pct, 50);
+        }
+        if (missionType == MissionType.BASE_DESTROY_SUPPLIES) {
+            int pct = com.warfront.mission.base.HQSupplyDepotMissionHandler
+                    .computeDestructionPercent(currentProgress, trackedBlockPositions.size());
+            return Component.translatable("hud.warfront.mission.supply_depot_destroyed_pct", pct, 80);
         }
         if (missionType == MissionType.OUTPOST_DESTROY_BUILDING || objectiveType == ObjectiveType.DESTROY_STRUCTURE) {
             int totalBlocks = trackedBlockPositions.size() + currentProgress;
@@ -401,6 +407,11 @@ public class ActiveSubRegionProgress {
             int totalCraneBlocks = trackedBlockPositions.size() + secondaryCurrentProgress;
             int pct = totalCraneBlocks > 0 ? Math.min(100, (secondaryCurrentProgress * 100) / totalCraneBlocks) : 0;
             return Component.translatable("hud.warfront.mission.shipyard_crane_destroyed_pct", pct, 50);
+        }
+        if (missionType == MissionType.BASE_DESTROY_INTEL) {
+            int totalRadarBlocks = trackedBlockPositions.size() + secondaryCurrentProgress;
+            int pct = totalRadarBlocks > 0 ? Math.min(100, (secondaryCurrentProgress * 100) / totalRadarBlocks) : 0;
+            return Component.translatable("hud.warfront.mission.radar_tower_destroyed_pct", pct, 50);
         }
         if (missionType == MissionType.WETLAND_ALCHEMICAL_COMPOUND) {
             return Component.translatable("hud.warfront.mission.alchemy_gear_destroyed", secondaryCurrentProgress, secondaryTargetProgress);

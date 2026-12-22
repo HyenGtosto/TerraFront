@@ -232,11 +232,9 @@ public final class OfficerHuntMissionHandler implements MissionObjectiveHandler 
 
             if (data.survivalTicks % 20 == 0 && remainingSeconds > 0) {
                 if (player != null) {
-                    player.displayClientMessage(
-                            Component.translatable("chat.warfront.mission.officer_alarm_countdown",
-                                    remainingSeconds, data.responseKills, data.targetResponseKills),
-                            true
-                    );
+                    com.warfront.util.WarfrontMessages.sendActionBar(
+                            player, "actionbar.warfront.mission.officer_alarm_countdown",
+                            remainingSeconds, data.responseKills, data.targetResponseKills);
                 }
             }
 
@@ -293,8 +291,9 @@ public final class OfficerHuntMissionHandler implements MissionObjectiveHandler 
         progress.trackedEntityUuids().clear();
         spawnCampEntities(level, result, instanceId, regionX, regionZ, subX, subZ, progress, data);
 
-        if (isRetryRepair && player != null) {
-            player.displayClientMessage(Component.translatable("chat.warfront.mission.officer_camp_repaired"), true);
+        if (isRetryRepair) {
+            ActiveCampaignMissionManager.notifyAttackingPlayersActionbar(
+                    level, regionX, regionZ, "actionbar.warfront.mission.officer_camp_repaired");
         }
 
         RegionData regions = RegionData.get(level);
@@ -458,8 +457,8 @@ public final class OfficerHuntMissionHandler implements MissionObjectiveHandler 
                     regions.setDirty();
                 }
 
-                ActiveCampaignMissionManager.notifyAttackingPlayersActionbar(level, regionX, regionZ,
-                        Component.translatable("chat.warfront.mission.officer_alarm_started"));
+                ActiveCampaignMissionManager.notifyAttackingPlayersActionbar(
+                        level, regionX, regionZ, "actionbar.warfront.mission.officer_alarm_started");
                 ActiveCampaignMissionManager.broadcastHudUpdate(level, regionX, regionZ, subX, subZ, progress);
                 return true;
             }
@@ -641,12 +640,8 @@ public final class OfficerHuntMissionHandler implements MissionObjectiveHandler 
             }
         }
 
-        if (player != null) {
-            player.sendSystemMessage(Component.translatable("chat.warfront.mission.officer_neutralized"));
-        } else {
-            ActiveCampaignMissionManager.notifyAttackingPlayers(level, regionX, regionZ,
-                    Component.translatable("chat.warfront.mission.officer_neutralized"));
-        }
+        ActiveCampaignMissionManager.notifyAttackingPlayersChat(
+                level, regionX, regionZ, "chat.warfront.mission.officer_neutralized");
 
         ActiveCampaignMissionManager.completeMission(level, regionX, regionZ, subX, subZ, progress);
     }

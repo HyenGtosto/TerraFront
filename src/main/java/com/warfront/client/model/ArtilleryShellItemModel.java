@@ -3,11 +3,13 @@ package com.warfront.client.model;
 import com.warfront.Warfront;
 import com.warfront.item.ArtilleryShellItem;
 import net.minecraft.resources.ResourceLocation;
+import software.bernie.geckolib.cache.GeckoLibCache;
+import software.bernie.geckolib.cache.object.BakedGeoModel;
 import software.bernie.geckolib.model.DefaultedEntityGeoModel;
 
 /**
- * Reuses {@code high_explosive_shell.geo.json} and selects the matching entity shell texture
- * for each {@link ArtilleryShellItem} variant rendered in inventory, hand, and world drops.
+ * Reuses an isolated clone of {@code high_explosive_shell.geo.json} and selects the matching
+ * entity shell texture so flying artillery projectiles never rotate inventory/dropped shell items.
  */
 public class ArtilleryShellItemModel extends DefaultedEntityGeoModel<ArtilleryShellItem> {
 
@@ -21,6 +23,8 @@ public class ArtilleryShellItemModel extends DefaultedEntityGeoModel<ArtillerySh
             ResourceLocation.fromNamespaceAndPath(Warfront.MOD_ID, "textures/entity/smoke_shell.png");
     private static final ResourceLocation CRYO_TEXTURE =
             ResourceLocation.fromNamespaceAndPath(Warfront.MOD_ID, "textures/entity/cryo_shell.png");
+
+    private BakedGeoModel activeClone;
 
     public ArtilleryShellItemModel() {
         super(ResourceLocation.fromNamespaceAndPath(Warfront.MOD_ID, "high_explosive_shell"));
@@ -36,5 +40,20 @@ public class ArtilleryShellItemModel extends DefaultedEntityGeoModel<ArtillerySh
             case CRYO -> CRYO_TEXTURE;
             case NONE -> HE_TEXTURE;
         };
+    }
+
+    @Override
+    public BakedGeoModel getBakedModel(ResourceLocation location) {
+        BakedGeoModel source = GeckoLibCache.getBakedModels().get(location);
+        if (source == null) {
+            return super.getBakedModel(location);
+        }
+
+        BakedGeoModel clone = IsolatedGeoModelCache.getOrClone(location, source, null);
+        if (clone != this.activeClone) {
+            getAnimationProcessor().setActiveModel(clone);
+            this.activeClone = clone;
+        }
+        return clone;
     }
 }

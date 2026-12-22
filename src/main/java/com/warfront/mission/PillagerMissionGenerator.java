@@ -326,7 +326,7 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
         HQ_INTEL_DEF = new MissionDefinition(
                 "pillager_base_command_center",
                 MissionType.BASE_DESTROY_INTEL,
-                ObjectiveType.DESTROY_STRUCTURE,
+                ObjectiveType.MULTI_OBJECTIVE,
                 Faction.PILLAGER_CONQUERORS,
                 EnumSet.of(BaseTier.BASE_TIER_2),
                 0.0f, 100.0f,

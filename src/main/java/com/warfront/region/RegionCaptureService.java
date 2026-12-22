@@ -236,7 +236,8 @@ final class RegionCaptureService {
                         data.addLog(level, regionX, regionZ, Component.translatable("log.warfront.intel_base_tier_1_demolished", regionX, regionZ, attNameComp));
                     }
                     data.addLog(level, regionX, regionZ, Component.translatable("log.warfront.region_conquered", regionX, regionZ, attNameComp));
-                    RegionData.broadcastTitle(level, Component.translatable("title.warfront.attack_successful"), Component.translatable("subtitle.warfront.attack_successful", regionX, regionZ, attNameComp));
+                    RegionData.broadcastTitleToFactions(level, Component.translatable("title.warfront.attack_successful"), Component.translatable("subtitle.warfront.attack_successful", regionX, regionZ, attNameComp), effectivePfId);
+                    com.warfront.util.WarfrontMessages.sendChatToFactions(level, com.warfront.util.WarfrontMessages.collectNonNullIds(effectivePfId), "chat.warfront.war.attack_successful", regionX, regionZ, attNameComp);
                 }
                 if (level != null) {
                     RequestRegionMapPayload.notifyActiveMapTerminals(level);
@@ -338,7 +339,8 @@ final class RegionCaptureService {
                 RequestRegionMapPayload.notifyActiveMapTerminals(level);
             }
             data.addLog(level, regionX, regionZ, Component.translatable("log.warfront.wilderness_repelled", regionX, regionZ, defNameComp));
-            RegionData.broadcastTitle(level, Component.translatable("title.warfront.wilderness_secured"), Component.translatable("subtitle.warfront.wilderness_secured", regionX, regionZ, defNameComp));
+            RegionData.broadcastTitleToFactions(level, Component.translatable("title.warfront.wilderness_secured"), Component.translatable("subtitle.warfront.wilderness_secured", regionX, regionZ, defNameComp), winningDefenderPfId);
+            com.warfront.util.WarfrontMessages.sendChatToFactions(level, com.warfront.util.WarfrontMessages.collectNonNullIds(winningDefenderPfId), "chat.warfront.war.wilderness_secured", regionX, regionZ, defNameComp);
             Warfront.LOGGER.info("Wilderness incursion repelled: Region ({}, {}) claimed by {}.", regionX, regionZ, defNameComp.getString());
         } else {
             revertRegionSubRegionsToOwner(data, regionX, regionZ);
@@ -348,7 +350,8 @@ final class RegionCaptureService {
                 RequestRegionMapPayload.notifyActiveMapTerminals(level);
             }
             data.addLog(level, regionX, regionZ, Component.translatable("log.warfront.defense_successful", regionX, regionZ, defNameComp));
-            RegionData.broadcastTitle(level, Component.translatable("title.warfront.defense_successful"), Component.translatable("subtitle.warfront.defense_successful", regionX, regionZ, defNameComp));
+            RegionData.broadcastTitleToFactions(level, Component.translatable("title.warfront.defense_successful"), Component.translatable("subtitle.warfront.defense_successful", regionX, regionZ, defNameComp), winningDefenderPfId);
+            com.warfront.util.WarfrontMessages.sendChatToFactions(level, com.warfront.util.WarfrontMessages.collectNonNullIds(winningDefenderPfId), "chat.warfront.war.defense_successful", regionX, regionZ, defNameComp);
             Warfront.LOGGER.info("Defense successful: Region ({}, {}), frontline cleared by {}.", regionX, regionZ, defNameComp.getString());
         }
         data.setDirty();
@@ -385,6 +388,10 @@ final class RegionCaptureService {
         ActiveCampaignMissionManager.endCampaignWithScenario(level, regionX, regionZ, 0, dominoThreshold, false);
         data.addLog(level, regionX, regionZ, Component.translatable("log.warfront.defense_collapsed",
                 regionX, regionZ, defenderComp, attacker.displayName()));
+        if (defPfId != null) {
+            com.warfront.util.WarfrontMessages.sendChatToFactions(level, com.warfront.util.WarfrontMessages.collectNonNullIds(defPfId),
+                    "chat.warfront.war.defense_defeated", regionX, regionZ, defenderComp, attacker.displayName());
+        }
         Warfront.LOGGER.info("Defense collapsed (loss quota exceeded): Region ({}, {}) [{}] conquered by {}.",
                 regionX, regionZ, defenderComp.getString(), attacker.commandName());
         if (level != null) {
@@ -458,7 +465,8 @@ final class RegionCaptureService {
             Warfront.LOGGER.info("Region collapsed manually: Region ({}, {}) captured by {}.", regionX, regionZ, attNameComp.getString());
         }
 
-        RegionData.broadcastTitle(level, Component.translatable("title.warfront.attack_successful"), Component.translatable("subtitle.warfront.attack_successful", regionX, regionZ, attNameComp));
+        RegionData.broadcastTitleToFactions(level, Component.translatable("title.warfront.attack_successful"), Component.translatable("subtitle.warfront.attack_successful", regionX, regionZ, attNameComp), winningPfId);
+        com.warfront.util.WarfrontMessages.sendChatToFactions(level, com.warfront.util.WarfrontMessages.collectNonNullIds(winningPfId), "chat.warfront.war.attack_successful", regionX, regionZ, attNameComp);
         if (level != null) {
             RequestRegionMapPayload.notifyActiveMapTerminals(level);
         }
@@ -572,6 +580,9 @@ final class RegionCaptureService {
         if (stationedArmy != null) {
             if (faction != stationedArmy.faction()) {
                 data.removeClusterArmy(stationedArmy.parentHqKey());
+                if (effectiveLevel != null) {
+                    com.warfront.region.army.ArmyEncampmentManager.teardownEncampmentForRegion(effectiveLevel, regionX, regionZ);
+                }
             } else if (baseTier != BaseTier.BASE_TIER_0 && effectiveLevel != null) {
                 ClusterArmyManager.evacuateArmyFromRegion(effectiveLevel, data, stationedArmy, new Random());
             }
@@ -659,6 +670,7 @@ final class RegionCaptureService {
 
             data.initializedHqArmyKeySet().remove(regionId);
             data.removeClusterArmy(regionId);
+            com.warfront.region.army.ArmyEncampmentManager.teardownEncampmentForRegion(effectiveLevel, rx, rz);
 
             BlockPos anchor = null;
             if (baseTier != BaseTier.BASE_TIER_0) {

@@ -71,7 +71,7 @@ public final class StimServerEvents {
         boolean wasLocked = state.isOverdoseLocked();
         if (state.tickServer()) {
             if (wasLocked && !state.isOverdoseLocked()) {
-                player.displayClientMessage(Component.translatable("message.warfront.stim.overdose_cleared"), true);
+                com.warfront.util.WarfrontMessages.sendActionBar(player, "actionbar.warfront.stim.overdose_cleared");
                 player.level().playSound(null, player.getX(), player.getY(), player.getZ(),
                         SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.5F, 1.1F);
             }

@@ -86,6 +86,39 @@ public class FriendlyMortarBlockEntity extends AbstractPlayerFortificationBlockE
         return LoadedShellType.fromItem(stack.getItem()) != LoadedShellType.NONE;
     }
 
+    @Override
+    public boolean isMortarEmplacement() {
+        return true;
+    }
+
+    public LoadedShellType getCurrentLoadedShell() {
+        return this.currentLoadedShell;
+    }
+
+    public void applyManualAim(float targetYaw, float targetPitch, float targetGroundY) {
+        this.targetYaw = Mth.wrapDegrees(targetYaw);
+        this.targetPitch = Mth.clamp(targetPitch, TurretControlMath.MORTAR_MIN_PITCH, TurretControlMath.MORTAR_MAX_PITCH);
+        this.targetGroundY = targetGroundY;
+        this.hasTarget = true;
+    }
+
+    public void mirrorClientManualAim(float targetYaw, float targetPitch) {
+        if (this.rotationLockTicks > 0) {
+            return;
+        }
+        this.targetYaw = Mth.wrapDegrees(targetYaw);
+        this.targetPitch = Mth.clamp(targetPitch, TurretControlMath.MORTAR_MIN_PITCH, TurretControlMath.MORTAR_MAX_PITCH);
+    }
+
+    public boolean tryManualFire(ServerLevel serverLevel, ServerPlayer operator) {
+        if (this.deactivated || !isOperational() || this.currentLoadedShell == LoadedShellType.NONE
+                || this.reloadCooldown > 0 || this.rotationLockTicks > 0) {
+            return false;
+        }
+        fireMortar(serverLevel, operator, TurretControlMath.MANUAL_COOLDOWN_TICKS);
+        return true;
+    }
+
     public void serverTick() {
         if (level == null || !(level instanceof ServerLevel serverLevel)) return;
 
@@ -133,44 +166,48 @@ public class FriendlyMortarBlockEntity extends AbstractPlayerFortificationBlockE
             if (this.rotationLockTicks == 0) {
                 stateChanged = true;
             }
-            syncAnglesIfChanged(serverLevel, stateChanged, 10);
+            syncAnglesIfChanged(serverLevel, stateChanged, hasActiveManualOperator(serverLevel) ? 2 : 10);
             return;
         }
 
-        // 3. Target Acquisition & Aiming (Only operates if fueled)
-        if (isOperational() && this.currentLoadedShell != LoadedShellType.NONE) {
-            this.scanInterval++;
-            if (this.scanInterval >= 20 || !this.hasTarget) {
-                this.scanInterval = 0;
-                acquireTarget(serverLevel);
-            }
+        boolean manned = hasActiveManualOperator(serverLevel);
 
-            if (this.currentAimTarget != null) {
-                calculateAimAngles(this.currentAimTarget);
-                this.hasTarget = true;
+        // 3. Target Acquisition & Aiming (Automated only when unmanned)
+        if (!manned) {
+            if (isOperational() && this.currentLoadedShell != LoadedShellType.NONE) {
+                this.scanInterval++;
+                if (this.scanInterval >= 20 || !this.hasTarget) {
+                    this.scanInterval = 0;
+                    acquireTarget(serverLevel);
+                }
+
+                if (this.currentAimTarget != null) {
+                    calculateAimAngles(this.currentAimTarget);
+                    this.hasTarget = true;
+                } else {
+                    this.hasTarget = false;
+                }
             } else {
                 this.hasTarget = false;
+                this.currentAimTarget = null;
             }
-        } else {
-            this.hasTarget = false;
-            this.currentAimTarget = null;
         }
 
         // 4. Slew angles toward target (10 deg/sec yaw, 5 deg/sec pitch)
         slewAngles(YAW_SPEED_DEG_PER_TICK, PITCH_SPEED_DEG_PER_TICK);
 
-        // 5. Fire mortar when aligned and ready
-        if (this.hasTarget && this.reloadCooldown <= 0 && isOperational() && this.currentLoadedShell != LoadedShellType.NONE) {
+        // 5. Auto-fire mortar when unmanned, aligned, and ready
+        if (!manned && this.hasTarget && this.reloadCooldown <= 0 && isOperational() && this.currentLoadedShell != LoadedShellType.NONE) {
             float absYawDiff = Math.abs(Mth.degreesDifference(this.currentYaw, this.targetYaw));
             float absPitchDiff = Math.abs(this.currentPitch - this.targetPitch);
 
             if (absYawDiff <= 0.8F && absPitchDiff <= 0.5F) {
-                fireMortar(serverLevel);
+                fireMortar(serverLevel, null, COOLDOWN_TICKS);
                 stateChanged = true;
             }
         }
 
-        syncAnglesIfChanged(serverLevel, stateChanged, 10);
+        syncAnglesIfChanged(serverLevel, stateChanged, manned ? 2 : 10);
     }
 
     public void clientTick() {
@@ -189,6 +226,9 @@ public class FriendlyMortarBlockEntity extends AbstractPlayerFortificationBlockE
         }
         if (this.recoilTicks > 0) {
             this.recoilTicks--;
+        }
+        if (this.reloadCooldown > 0) {
+            this.reloadCooldown--;
         }
         MortarAudioBridge.onClientTick(this);
     }
@@ -319,7 +359,7 @@ public class FriendlyMortarBlockEntity extends AbstractPlayerFortificationBlockE
         }
     }
 
-    private void fireMortar(ServerLevel serverLevel) {
+    private void fireMortar(ServerLevel serverLevel, @Nullable Player operator, int cooldownTicks) {
         double pitchRad = Math.toRadians(this.currentPitch);
         double yawRad = Math.toRadians(this.currentYaw);
 
@@ -334,6 +374,9 @@ public class FriendlyMortarBlockEntity extends AbstractPlayerFortificationBlockE
         double spawnZ = worldPosition.getZ() + 0.5D + (-barrelLength * Math.cos(yawRad) * Math.cos(pitchRad));
 
         FriendlyArtilleryShellEntity shell = new FriendlyArtilleryShellEntity(serverLevel, spawnX, spawnY, spawnZ, this.currentLoadedShell, this.targetGroundY);
+        if (operator != null) {
+            shell.setOwner(operator);
+        }
         shell.setDeltaMovement(vx, vy, vz);
         serverLevel.addFreshEntity(shell);
 
@@ -344,7 +387,7 @@ public class FriendlyMortarBlockEntity extends AbstractPlayerFortificationBlockE
         serverLevel.sendParticles(ParticleTypes.FLAME, spawnX, spawnY, spawnZ, 10, 0.2D, 0.2D, 0.2D, 0.15D);
 
         this.recoilTicks = 15;
-        this.reloadCooldown = COOLDOWN_TICKS;
+        this.reloadCooldown = cooldownTicks;
         this.rotationLockTicks = POST_FIRE_ROTATION_LOCK_TICKS;
         this.currentLoadedShell = LoadedShellType.NONE;
 

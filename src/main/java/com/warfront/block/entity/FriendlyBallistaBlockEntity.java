@@ -13,6 +13,7 @@ import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.LivingEntity;
@@ -88,6 +89,30 @@ public class FriendlyBallistaBlockEntity extends AbstractPlayerFortificationBloc
         return stack.is(WarfrontItems.BALLISTA_BOLT_ITEM.get());
     }
 
+    @Override
+    public boolean isMortarEmplacement() {
+        return false;
+    }
+
+    public void applyManualAim(float targetYaw, float targetPitch) {
+        this.targetYaw = Mth.wrapDegrees(targetYaw);
+        this.targetPitch = Mth.clamp(targetPitch, MIN_PITCH, MAX_PITCH);
+        this.hasTarget = true;
+    }
+
+    public void mirrorClientManualAim(float targetYaw, float targetPitch) {
+        this.targetYaw = Mth.wrapDegrees(targetYaw);
+        this.targetPitch = Mth.clamp(targetPitch, MIN_PITCH, MAX_PITCH);
+    }
+
+    public boolean tryManualFire(ServerLevel serverLevel, ServerPlayer operator) {
+        if (this.deactivated || !isOperational() || !this.boltChambered || this.reloadCooldown > 0) {
+            return false;
+        }
+        fireBallista(serverLevel, operator, TurretControlMath.MANUAL_COOLDOWN_TICKS);
+        return true;
+    }
+
     public boolean isBoltChambered() {
         return this.boltChambered;
     }
@@ -134,50 +159,54 @@ public class FriendlyBallistaBlockEntity extends AbstractPlayerFortificationBloc
             stateChanged = true;
         }
 
-        // 4. Target Acquisition & Direct-Fire Aiming
-        LivingEntity currentTarget = null;
-        if (isOperational() && this.boltChambered) {
-            this.scanInterval++;
-            if (this.scanInterval >= 20 || this.targetEntityUuid == null) {
-                this.scanInterval = 0;
-                acquireTarget(serverLevel);
-            }
+        boolean manned = hasActiveManualOperator(serverLevel);
 
-            if (this.targetEntityUuid != null) {
-                if (serverLevel.getEntity(this.targetEntityUuid) instanceof LivingEntity living && isValidTarget(living)) {
-                    currentTarget = living;
-                    this.hasTarget = true;
-                } else {
-                    this.targetEntityUuid = null;
-                    this.hasTarget = false;
+        // 4. Target Acquisition & Direct-Fire Aiming (Automated only when unmanned)
+        if (!manned) {
+            LivingEntity currentTarget = null;
+            if (isOperational() && this.boltChambered) {
+                this.scanInterval++;
+                if (this.scanInterval >= 20 || this.targetEntityUuid == null) {
+                    this.scanInterval = 0;
+                    acquireTarget(serverLevel);
                 }
-            }
-        } else {
-            this.hasTarget = false;
-            this.targetEntityUuid = null;
-        }
 
-        if (currentTarget != null) {
-            calculateAimAngles(currentTarget);
+                if (this.targetEntityUuid != null) {
+                    if (serverLevel.getEntity(this.targetEntityUuid) instanceof LivingEntity living && isValidTarget(living)) {
+                        currentTarget = living;
+                        this.hasTarget = true;
+                    } else {
+                        this.targetEntityUuid = null;
+                        this.hasTarget = false;
+                    }
+                }
+            } else {
+                this.hasTarget = false;
+                this.targetEntityUuid = null;
+            }
+
+            if (currentTarget != null) {
+                calculateAimAngles(currentTarget);
+            }
         }
 
         // 5. Slew angles toward target
         slewAngles(YAW_SPEED_DEG_PER_TICK, PITCH_SPEED_DEG_PER_TICK);
 
-        // 6. Fire ballista when aligned and ready
-        if (this.hasTarget && this.reloadCooldown <= 0 && isOperational() && this.boltChambered) {
+        // 6. Auto-fire ballista when unmanned, aligned, and ready
+        if (!manned && this.hasTarget && this.reloadCooldown <= 0 && isOperational() && this.boltChambered) {
             float absYawDiff = Math.abs(Mth.degreesDifference(this.currentYaw, this.targetYaw));
             float absPitchDiff = Math.abs(this.currentPitch - this.targetPitch);
 
             if (absYawDiff <= YAW_SPEED_DEG_PER_TICK && absPitchDiff <= PITCH_SPEED_DEG_PER_TICK) {
                 this.currentYaw = this.targetYaw;
                 this.currentPitch = this.targetPitch;
-                fireBallista(serverLevel);
+                fireBallista(serverLevel, null, COOLDOWN_TICKS);
                 stateChanged = true;
             }
         }
 
-        syncAnglesIfChanged(serverLevel, stateChanged, 10);
+        syncAnglesIfChanged(serverLevel, stateChanged, manned ? 2 : 10);
     }
 
     public void clientTick() {
@@ -189,6 +218,9 @@ public class FriendlyBallistaBlockEntity extends AbstractPlayerFortificationBloc
         clientSlewTick(YAW_SPEED_DEG_PER_TICK, PITCH_SPEED_DEG_PER_TICK);
         if (this.fireAnimTicks > 0) {
             this.fireAnimTicks--;
+        }
+        if (this.reloadCooldown > 0) {
+            this.reloadCooldown--;
         }
     }
 
@@ -299,7 +331,7 @@ public class FriendlyBallistaBlockEntity extends AbstractPlayerFortificationBloc
         this.targetPitch = rawPitch;
     }
 
-    private void fireBallista(ServerLevel serverLevel) {
+    private void fireBallista(ServerLevel serverLevel, @Nullable Player operator, int cooldownTicks) {
         double pitchRad = Math.toRadians(this.currentPitch);
         double yawRad = Math.toRadians(this.currentYaw);
 
@@ -317,6 +349,9 @@ public class FriendlyBallistaBlockEntity extends AbstractPlayerFortificationBloc
         double spawnZ = worldPosition.getZ() + 0.5D + dirZ * spawnOffset;
 
         BallistaBoltEntity bolt = new BallistaBoltEntity(serverLevel, spawnX, spawnY, spawnZ, false, this.ownerFactionId);
+        if (operator != null) {
+            bolt.setOwner(operator);
+        }
         bolt.setDeltaMovement(vx, vy, vz);
         serverLevel.addFreshEntity(bolt);
 
@@ -327,7 +362,7 @@ public class FriendlyBallistaBlockEntity extends AbstractPlayerFortificationBloc
         serverLevel.sendParticles(ParticleTypes.CRIT, spawnX, spawnY, spawnZ, 10, 0.2D, 0.2D, 0.2D, 0.15D);
 
         this.fireAnimTicks = 85;
-        this.reloadCooldown = COOLDOWN_TICKS;
+        this.reloadCooldown = cooldownTicks;
         this.boltChambered = false;
 
         triggerAnim("fire_controller", "fire_cycle");

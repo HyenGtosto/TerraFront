@@ -330,6 +330,9 @@ public class BallistaBoltEntity extends Projectile implements GeoEntity {
         if (target instanceof Player player && player.isCreative()) {
             return false;
         }
+        if (getOwner() != null && target == getOwner()) {
+            return false;
+        }
         if (this.pillagerFired) {
             if (AlliedFactionHelper.isPillager(target)) {
                 return false;

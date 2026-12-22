@@ -37,7 +37,7 @@ public final class ClaimCoreEvents {
         if (level.dimension() != Level.OVERWORLD) {
             event.setCanceled(true);
             if (event.getEntity() instanceof ServerPlayer player) {
-                player.sendSystemMessage(Component.translatable("chat.warfront.claim.overworld_only"), true);
+                com.warfront.util.WarfrontMessages.sendActionBar(player, "actionbar.warfront.claim.overworld_only");
             }
             return;
         }
@@ -47,7 +47,7 @@ public final class ClaimCoreEvents {
             PlayerFaction pf = PlayerFactionData.get(level).getFactionByPlayer(player.getUUID());
             if (pf == null) {
                 event.setCanceled(true);
-                player.sendSystemMessage(Component.translatable("chat.warfront.claim.must_be_in_faction"), true);
+                com.warfront.util.WarfrontMessages.sendActionBar(player, "actionbar.warfront.claim.must_be_in_faction");
                 return;
             }
             playerFactionId = pf.getId();
@@ -78,7 +78,7 @@ public final class ClaimCoreEvents {
         if (level.dimension() != Level.OVERWORLD) {
             cancelFortificationPlacement(event, level);
             if (event.getEntity() instanceof ServerPlayer player) {
-                player.sendSystemMessage(Component.translatable("chat.warfront." + keyPrefix + ".overworld_only"), true);
+                com.warfront.util.WarfrontMessages.sendActionBar(player, "actionbar.warfront." + keyPrefix + ".overworld_only");
             }
             return;
         }
@@ -91,7 +91,7 @@ public final class ClaimCoreEvents {
         PlayerFaction pf = PlayerFactionData.get(level).getFactionByPlayer(player.getUUID());
         if (pf == null) {
             cancelFortificationPlacement(event, level);
-            player.sendSystemMessage(Component.translatable("chat.warfront." + keyPrefix + ".must_be_in_faction"), true);
+            com.warfront.util.WarfrontMessages.sendActionBar(player, "actionbar.warfront." + keyPrefix + ".must_be_in_faction");
             return;
         }
 
@@ -100,14 +100,14 @@ public final class ClaimCoreEvents {
 
         if (region.owner() != Faction.HUMANITY || region.playerFactionId() == null || !region.playerFactionId().equals(pf.getId())) {
             cancelFortificationPlacement(event, level);
-            player.sendSystemMessage(Component.translatable("chat.warfront." + keyPrefix + ".not_own_faction_territory"), true);
+            com.warfront.util.WarfrontMessages.sendActionBar(player, "actionbar.warfront." + keyPrefix + ".not_own_faction_territory");
             return;
         }
 
         int regionCount = PlayerConstructionTracker.getInstance().getBuildingCountInRegion(level, region.x(), region.z(), blockType);
         if (regionCount > 3) {
             cancelFortificationPlacement(event, level);
-            player.sendSystemMessage(Component.translatable("chat.warfront." + keyPrefix + ".region_limit_reached"), true);
+            com.warfront.util.WarfrontMessages.sendActionBar(player, "actionbar.warfront." + keyPrefix + ".region_limit_reached");
             return;
         }
 
@@ -116,7 +116,7 @@ public final class ClaimCoreEvents {
         int subRegionBallistas = PlayerConstructionTracker.getInstance().getBuildingCountInSubRegion(level, region.x(), region.z(), subPos.subX(), subPos.subZ(), WarfrontBlocks.FRIENDLY_BALLISTA.get());
         if ((subRegionMortars + subRegionBallistas) > 2) {
             cancelFortificationPlacement(event, level);
-            player.sendSystemMessage(Component.translatable("chat.warfront.fortification.subregion_combination_limit_reached"), true);
+            com.warfront.util.WarfrontMessages.sendActionBar(player, "actionbar.warfront.fortification.subregion_combination_limit_reached");
         }
     }
 

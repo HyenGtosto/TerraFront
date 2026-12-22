@@ -4,6 +4,7 @@ import com.warfront.faction.PlayerFaction;
 import com.warfront.faction.PlayerFactionData;
 import com.warfront.region.Faction;
 import com.warfront.region.RegionData;
+import com.warfront.util.WarfrontMessages;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -239,39 +240,62 @@ public final class CampaignPresenceTracker {
     }
 
     /**
-     * Sends action bar countdown notification to attacking faction players.
+     * Sends action bar notification to online players in the relevant faction(s) of the active campaign.
+     * No-op if the campaign has no player faction IDs.
      */
-    public static void notifyAttackingPlayersActionbar(ServerLevel level, int regionX, int regionZ, Component message) {
-        sendNotificationToCampaignPlayers(level, regionX, regionZ, message, true);
+    public static void notifyAttackingPlayersActionbar(
+            ServerLevel level, int regionX, int regionZ, String key, Object... args) {
+        Set<UUID> relevantFactions = resolveActiveSiegeFactionIds(level, regionX, regionZ);
+        if (relevantFactions.isEmpty()) {
+            return;
+        }
+        WarfrontMessages.sendActionBarToFactions(level, relevantFactions, key, args);
     }
 
     /**
-     * Sends system chat message to attacking faction players.
+     * Sends chat message to online players in the relevant faction(s) of the active campaign.
+     * No-op if the campaign has no player faction IDs.
      */
-    public static void notifyAttackingPlayers(ServerLevel level, int regionX, int regionZ, Component message) {
-        sendNotificationToCampaignPlayers(level, regionX, regionZ, message, false);
+    public static void notifyAttackingPlayersChat(
+            ServerLevel level, int regionX, int regionZ, String key, Object... args) {
+        Set<UUID> relevantFactions = resolveActiveSiegeFactionIds(level, regionX, regionZ);
+        if (relevantFactions.isEmpty()) {
+            return;
+        }
+        WarfrontMessages.sendChatToFactions(level, relevantFactions, key, args);
     }
 
-    private static void sendNotificationToCampaignPlayers(
-            ServerLevel level, int regionX, int regionZ, Component message, boolean actionBar) {
+    private static Set<UUID> resolveActiveSiegeFactionIds(ServerLevel level, int regionX, int regionZ) {
         RegionData regions = RegionData.get(level);
-        if (regions == null || message == null) return;
+        if (regions == null) {
+            return Set.of();
+        }
         RegionData.SiegeCampaign siege = regions.getSiege(regionX, regionZ);
-        if (siege == null) return;
+        if (siege == null) {
+            return Set.of();
+        }
+        return resolveCampaignPlayerFactionIds(regions, regionX, regionZ, siege);
+    }
 
-        UUID targetFactionId = resolveCampaignPlayerFactionId(regions, regionX, regionZ, siege);
-        PlayerFactionData factionData = PlayerFactionData.get(level);
-
-        for (ServerPlayer player : level.players()) {
-            if (targetFactionId == null) {
-                player.sendSystemMessage(message, actionBar);
-            } else if (factionData != null) {
-                PlayerFaction pf = factionData.getFactionByPlayer(player.getUUID());
-                if (pf != null && targetFactionId.equals(pf.getId())) {
-                    player.sendSystemMessage(message, actionBar);
-                }
+    public static Set<UUID> resolveCampaignPlayerFactionIds(
+            RegionData regions,
+            int regionX, int regionZ,
+            RegionData.SiegeCampaign siege) {
+        if (siege == null) {
+            return Set.of();
+        }
+        UUID regOwnerPfId = null;
+        if (siege.attacker() != Faction.HUMANITY && regions != null) {
+            RegionData.Region reg = regions.regionAt(regionX, regionZ);
+            if (reg != null) {
+                regOwnerPfId = reg.playerFactionId();
             }
         }
+        return WarfrontMessages.collectNonNullIds(
+                siege.attackerPlayerFactionId(),
+                siege.defenderPlayerFactionId(),
+                regOwnerPfId
+        );
     }
 
     public static UUID resolveCampaignPlayerFactionId(
@@ -338,7 +362,7 @@ public final class CampaignPresenceTracker {
                         }
                     }
                     if (pNotice != null) {
-                        pNotice.sendSystemMessage(Component.translatable("chat.warfront.mission.reentered", rx, rz), true);
+                        WarfrontMessages.sendActionBar(pNotice, "actionbar.warfront.mission.reentered", rx, rz);
                     }
                 }
 
@@ -372,21 +396,21 @@ public final class CampaignPresenceTracker {
                                 toFail.add(p);
                             }
                         }
+                        if (!toFail.isEmpty()) {
+                            notifyAttackingPlayersChat(level, rx, rz, "chat.warfront.mission.abandoned", rx, rz);
+                        }
                         for (ActiveSubRegionProgress p : toFail) {
                             if (p != null && !p.isCompleted()) {
                                 ActiveCampaignMissionManager.failMission(level, rx, rz, p.subX(), p.subZ(), p,
                                         Component.translatable("log.warfront.mission.abandon_reason"));
                             }
                         }
-
-                        notifyAttackingPlayers(level, rx, rz,
-                                Component.translatable("chat.warfront.mission.abandoned", rx, rz));
                     } else {
                         REGION_ABANDON_COUNTDOWN.put(regionKey, countdown);
                         if (countdown % 20 == 0) {
                             int secs = countdown / 20;
                             notifyAttackingPlayersActionbar(level, rx, rz,
-                                    Component.translatable("chat.warfront.mission.abandon_warning", rx, rz, secs));
+                                    "actionbar.warfront.mission.abandon_warning", rx, rz, secs);
                         }
                     }
                 }

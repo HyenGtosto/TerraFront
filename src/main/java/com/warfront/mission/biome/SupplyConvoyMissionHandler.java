@@ -268,13 +268,10 @@ public final class SupplyConvoyMissionHandler implements MissionObjectiveHandler
         ActiveSubRegionProgress progress =
                 ActiveCampaignMissionManager.getActiveProgress(rx, rz, sx, sz);
         if (progress != null && !progress.isCompleted()) {
+            ActiveCampaignMissionManager.notifyAttackingPlayersChat(
+                    level, rx, rz, "chat.warfront.mission.convoy_escaped");
             ActiveCampaignMissionManager.failMission(level, rx, rz, sx, sz, progress,
                     net.minecraft.network.chat.Component.translatable("log.warfront.mission.convoy_escaped_reason"));
-            for (ServerPlayer player : level.players()) {
-                if (player.distanceToSqr(cart) < 16384.0D) {
-                    player.sendSystemMessage(net.minecraft.network.chat.Component.translatable("chat.warfront.mission.convoy_escaped"));
-                }
-            }
         }
     }
 

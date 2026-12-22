@@ -45,10 +45,30 @@ public class MortarBlockEntity extends AbstractTurretBlockEntity implements Mort
 
     private int recoilTicks = 0;
     private int rotationLockTicks = 0;
+    private boolean ammoDepleted = false;
     private UUID targetPlayerUuid = null;
 
     public MortarBlockEntity(BlockPos pos, BlockState state) {
         super(WarfrontBlockEntities.MORTAR.get(), pos, state, 45.0F);
+    }
+
+    public boolean isAmmoDepleted() {
+        return this.ammoDepleted;
+    }
+
+    public void setAmmoDepleted(boolean depleted) {
+        if (this.ammoDepleted == depleted) {
+            return;
+        }
+        this.ammoDepleted = depleted;
+        if (depleted) {
+            this.targetPlayerUuid = null;
+            this.hasTarget = false;
+        }
+        setChanged();
+        if (this.level instanceof ServerLevel serverLevel) {
+            serverLevel.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
+        }
     }
 
     public void serverTick() {
@@ -64,6 +84,14 @@ public class MortarBlockEntity extends AbstractTurretBlockEntity implements Mort
             this.prevYaw = this.currentYaw;
             this.prevPitch = this.currentPitch;
             syncAnglesIfChanged(serverLevel, this.rotationLockTicks == 0, 5);
+            return;
+        }
+
+        if (this.ammoDepleted) {
+            this.targetPlayerUuid = null;
+            this.hasTarget = false;
+            this.prevYaw = this.currentYaw;
+            this.prevPitch = this.currentPitch;
             return;
         }
 
@@ -271,6 +299,7 @@ public class MortarBlockEntity extends AbstractTurretBlockEntity implements Mort
         saveAimNbt(tag);
         tag.putInt("RecoilTicks", this.recoilTicks);
         tag.putInt("RotationLockTicks", this.rotationLockTicks);
+        tag.putBoolean("AmmoDepleted", this.ammoDepleted);
     }
 
     @Override
@@ -279,12 +308,14 @@ public class MortarBlockEntity extends AbstractTurretBlockEntity implements Mort
         loadAimNbt(tag);
         this.recoilTicks = tag.getInt("RecoilTicks");
         this.rotationLockTicks = tag.getInt("RotationLockTicks");
+        this.ammoDepleted = tag.getBoolean("AmmoDepleted");
     }
 
     @Override
     protected void writeExtraUpdateTag(CompoundTag tag) {
         tag.putInt("RecoilTicks", this.recoilTicks);
         tag.putInt("RotationLockTicks", this.rotationLockTicks);
+        tag.putBoolean("AmmoDepleted", this.ammoDepleted);
     }
 
     @Override
@@ -295,6 +326,7 @@ public class MortarBlockEntity extends AbstractTurretBlockEntity implements Mort
         }
         this.recoilTicks = newRecoil;
         this.rotationLockTicks = tag.getInt("RotationLockTicks");
+        this.ammoDepleted = tag.getBoolean("AmmoDepleted");
     }
 
     @Override

@@ -57,6 +57,8 @@ public final class MissionHandlerRegistry {
         // Base Outpost & Headquarters Mission Handlers
         HANDLERS.put(MissionType.OUTPOST_DESTROY_BUILDING, com.warfront.mission.base.OutpostDestructionMissionHandler.getInstance());
         HANDLERS.put(MissionType.BASE_KILL_COMMANDER, com.warfront.mission.base.HQKillCommanderMissionHandler.getInstance());
+        HANDLERS.put(MissionType.BASE_DESTROY_INTEL, com.warfront.mission.base.HQIntelligenceCenterMissionHandler.getInstance());
+        HANDLERS.put(MissionType.BASE_DESTROY_SUPPLIES, com.warfront.mission.base.HQSupplyDepotMissionHandler.getInstance());
 
         // Mobile Field Army Battle Handler
         HANDLERS.put(MissionType.FIELD_BATTLE, ArmyFieldBattleMissionHandler.getInstance());

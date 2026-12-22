@@ -430,10 +430,8 @@ public final class WetlandSupplyCacheMissionHandler implements MissionObjectiveH
             }
 
             if (progress.currentProgress() >= progress.targetProgress() || progress.trackedEntityUuids().isEmpty()) {
-                ActiveCampaignMissionManager.notifyAttackingPlayers(
-                        level, regionX, regionZ,
-                        Component.translatable("chat.warfront.mission.supply_cache_cleared")
-                );
+                ActiveCampaignMissionManager.notifyAttackingPlayersChat(
+                        level, regionX, regionZ, "chat.warfront.mission.supply_cache_cleared");
                 ActiveCampaignMissionManager.completeMission(level, regionX, regionZ, subX, subZ, progress);
             } else {
                 ActiveCampaignMissionManager.broadcastHudUpdate(level, regionX, regionZ, subX, subZ, progress);

@@ -72,10 +72,7 @@ public class MortarBlock extends Block implements EntityBlock {
     @Override
     public void attack(BlockState state, Level level, BlockPos pos, Player player) {
         if (!level.isClientSide()) {
-            player.displayClientMessage(
-                    Component.translatable("chat.warfront.mortar.immune_to_mining"),
-                    true
-            );
+            com.warfront.util.WarfrontMessages.sendActionBar(player, "actionbar.warfront.mortar.immune_to_mining");
             if (level instanceof ServerLevel serverLevel) {
                 serverLevel.sendParticles(ParticleTypes.CRIT, pos.getX() + 0.5D, pos.getY() + 0.8D, pos.getZ() + 0.5D, 5, 0.2D, 0.2D, 0.2D, 0.1D);
             }

@@ -330,7 +330,18 @@ public final class MapActionPanelController {
                     boolean reachable = (selectedRegion.reachableMask() & (1 << bit)) != 0;
                     subRegionMissionButtons[i].visible = true;
 
-                    if (isSettled || !reachable) {
+                    if (isArmyRegion) {
+                        boolean buttonActive = com.warfront.region.army.FieldArmyConfig.isArmyMissionButtonEnabled(
+                                inFaction,
+                                selectedRegion.regionReachable(),
+                                selectedRegion.underSiege(),
+                                selectedRegion.existingSiegeMask(),
+                                selectedRegion.conqueredMask());
+                        subRegionMissionButtons[i].active = buttonActive;
+                        if (!buttonActive) {
+                            state.setSubRegionMissionToggled(i, false);
+                        }
+                    } else if (isSettled || !reachable) {
                         subRegionMissionButtons[i].active = false;
                         state.setSubRegionMissionToggled(i, false);
                     } else {
@@ -354,7 +365,10 @@ public final class MapActionPanelController {
             }
 
             int launchableMask = isArmyRegion
-                    ? (selectedRegion.underSiege() ? 0 : 0xF)
+                    ? com.warfront.region.army.FieldArmyConfig.computeArmyLaunchableMask(
+                            selectedRegion.underSiege(),
+                            selectedRegion.existingSiegeMask(),
+                            selectedRegion.conqueredMask())
                     : (isDefense
                         ? (selectedRegion.reachableMask() & ~selectedRegion.conqueredMask() & ~selectedRegion.lostMask() & ~selectedRegion.existingSiegeMask())
                         : (selectedRegion.reachableMask() & ~selectedRegion.conqueredMask() & ~selectedRegion.existingSiegeMask()));

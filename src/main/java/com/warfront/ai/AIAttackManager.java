@@ -241,6 +241,10 @@ public final class AIAttackManager {
                             com.warfront.mission.ActiveCampaignMissionManager.endCampaignWithScenario(level, trx, trz, 0, dominoThreshold, false);
                             regions.addLog(level, trx, trz,
                                     Component.translatable("log.warfront.siege_expired_conquered", trx, trz, defenderComp, attacker.displayName()));
+                            if (defPfId != null) {
+                                com.warfront.util.WarfrontMessages.sendChatToFactions(level, com.warfront.util.WarfrontMessages.collectNonNullIds(defPfId),
+                                        "chat.warfront.war.defense_defeated", trx, trz, defenderComp, attacker.displayName());
+                            }
                             Warfront.LOGGER.info("Siege expired: Region ({}, {}) [{}] conquered by {}.", trx, trz, defenderComp.getString(), attacker.commandName());
                         }
                     } else {
@@ -304,6 +308,10 @@ public final class AIAttackManager {
                                     String.format(java.util.Locale.ROOT, "%.0f", resLoss),
                                     statusComp);
                             regions.addLog(level, trx, trz, outcome);
+                            if (attackerPfId != null) {
+                                com.warfront.util.WarfrontMessages.sendChatToFactions(level, com.warfront.util.WarfrontMessages.collectNonNullIds(attackerPfId),
+                                        "chat.warfront.war.campaign_partial_victory", trx, trz, heldSectors);
+                            }
                             Warfront.LOGGER.info("Campaign partial victory: Region ({}, {}) , {} sectors. New base stats: stab={}, res={}. {}",
                                     trx, trz, heldSectors, newStab, newRes, statusComp.getString());
                         } else {
@@ -316,12 +324,20 @@ public final class AIAttackManager {
                                 // Encircled bases gain no +10R/+10S hardening and lose reinforcement state
                                 regions.cancelReinforcement(trx, trz);
                                 regions.addLog(level, trx, trz, Component.translatable("log.warfront.campaign_defeat", trx, trz));
+                                if (attackerPfId != null) {
+                                    com.warfront.util.WarfrontMessages.sendChatToFactions(level, com.warfront.util.WarfrontMessages.collectNonNullIds(attackerPfId),
+                                            "chat.warfront.war.campaign_defeat", trx, trz);
+                                }
                                 Warfront.LOGGER.info("Campaign expired with defeat on encircled Region ({}, {}). No hardening applied.", trx, trz);
                             } else {
                                 float hardenedStab = Math.min(100.0F, targetRegion.stability() + 10.0F);
                                 float hardenedRes = Math.min(100.0F, targetRegion.resistance() + 10.0F);
                                 regions.setRegion(level, trx, trz, enemyFaction, hardenedStab, hardenedRes, targetRegion.baseTier(), targetRegion.clusterId());
                                 regions.addLog(level, trx, trz, Component.translatable("log.warfront.campaign_defeat", trx, trz));
+                                if (attackerPfId != null) {
+                                    com.warfront.util.WarfrontMessages.sendChatToFactions(level, com.warfront.util.WarfrontMessages.collectNonNullIds(attackerPfId),
+                                            "chat.warfront.war.campaign_defeat", trx, trz);
+                                }
                                 Warfront.LOGGER.info("Campaign expired with defeat: Region ({}, {}). Hardened base to stab={}, res={}.", trx, trz, hardenedStab, hardenedRes);
                             }
                         }

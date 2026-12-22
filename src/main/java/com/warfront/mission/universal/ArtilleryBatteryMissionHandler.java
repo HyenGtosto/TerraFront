@@ -105,9 +105,8 @@ public final class ArtilleryBatteryMissionHandler implements MissionObjectiveHan
                 long missionSeed = (regions != null) ? regions.calculateMissionSeed(regionX, regionZ) : 0L;
                 long siteSeed = missionSeed ^ (subX * 104729L) ^ (subZ * 224737L);
                 buildAndPopulateBattery(level, regionX, regionZ, subX, subZ, progress, progress.missionSiteAnchor(), rot, siteSeed, true);
-                if (player != null) {
-                    player.displayClientMessage(Component.translatable("chat.warfront.mission.battery_repaired"), true);
-                }
+                ActiveCampaignMissionManager.notifyAttackingPlayersActionbar(
+                        level, regionX, regionZ, "actionbar.warfront.mission.battery_repaired");
                 return;
             }
 
@@ -338,14 +337,8 @@ public final class ArtilleryBatteryMissionHandler implements MissionObjectiveHan
             return false;
         }
 
-        if (player != null) {
-            player.sendSystemMessage(Component.translatable("chat.warfront.mission.battery_neutralized"));
-        } else {
-            ActiveCampaignMissionManager.notifyAttackingPlayers(
-                    level, regionX, regionZ,
-                    Component.translatable("chat.warfront.mission.battery_neutralized")
-            );
-        }
+        ActiveCampaignMissionManager.notifyAttackingPlayersChat(
+                level, regionX, regionZ, "chat.warfront.mission.battery_neutralized");
         ActiveCampaignMissionManager.completeMission(level, regionX, regionZ, subX, subZ, progress);
         return true;
     }

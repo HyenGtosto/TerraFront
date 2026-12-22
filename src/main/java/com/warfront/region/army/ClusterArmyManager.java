@@ -23,6 +23,37 @@ import java.util.Set;
 public final class ClusterArmyManager {
     private static final int[][] CARDINAL_OFFSETS = new int[][] { { 0, -1 }, { 0, 1 }, { -1, 0 }, { 1, 0 } };
     private static final int MAX_BFS_DEPTH_REGIONS = 48;
+    public static final double ARMY_PROXIMITY_LOCK_RADIUS_BLOCKS = 192.0D;
+
+    /**
+     * Pure horizontal distance check used to freeze mobile army relocation when a player is nearby.
+     */
+    public static boolean isWithinProximityLock(double playerX, double playerZ, int rx, int rz) {
+        double centerX = rx * RegionData.REGION_SIZE_BLOCKS + RegionData.REGION_SIZE_BLOCKS * 0.5D;
+        double centerZ = rz * RegionData.REGION_SIZE_BLOCKS + RegionData.REGION_SIZE_BLOCKS * 0.5D;
+        double dx = playerX - centerX;
+        double dz = playerZ - centerZ;
+        return (dx * dx + dz * dz) <= (ARMY_PROXIMITY_LOCK_RADIUS_BLOCKS * ARMY_PROXIMITY_LOCK_RADIUS_BLOCKS);
+    }
+
+    /**
+     * Returns true if any alive non-spectator player is within the 192m physical camp buffer
+     * around the specified region.
+     */
+    public static boolean isPlayerNearArmyRegion(ServerLevel level, int rx, int rz) {
+        if (level == null) {
+            return false;
+        }
+        for (net.minecraft.server.level.ServerPlayer player : level.players()) {
+            if (!player.isAlive() || player.isSpectator()) {
+                continue;
+            }
+            if (isWithinProximityLock(player.getX(), player.getZ(), rx, rz)) {
+                return true;
+            }
+        }
+        return false;
+    }
 
     /**
      * All 6 possible combinations of choosing 2 HQs out of the 4 cardinal HQs
@@ -39,6 +70,42 @@ public final class ClusterArmyManager {
     };
 
     private ClusterArmyManager() {
+    }
+
+    /**
+     * Ensures every uninitialized AI BASE_TIER_2 HQ in the given inclusive region box
+     * spawns its linked mobile army immediately using cached region state.
+     */
+    public static boolean ensureArmiesInitializedInBox(
+            ServerLevel level,
+            RegionData regions,
+            int minRX,
+            int maxRX,
+            int minRZ,
+            int maxRZ
+    ) {
+        if (level == null || regions == null) {
+            return false;
+        }
+        boolean anyInitialized = false;
+        for (int rx = minRX; rx <= maxRX; rx++) {
+            for (int rz = minRZ; rz <= maxRZ; rz++) {
+                long key = ChunkPos.asLong(rx, rz);
+                if (regions.isHqArmyInitialized(key)) {
+                    continue;
+                }
+                RegionData.RegionState state = regions.getRawOrSavedRegionState(rx, rz);
+                if (state != null
+                        && state.owner() != null
+                        && state.owner().isAI()
+                        && state.baseTier() == BaseTier.BASE_TIER_2) {
+                    if (ensureBaseTier2ArmyInitialized(level, regions, rx, rz, state)) {
+                        anyInitialized = true;
+                    }
+                }
+            }
+        }
+        return anyInitialized;
     }
 
     /**
@@ -268,6 +335,7 @@ public final class ClusterArmyManager {
             if (curState.owner() != army.faction()) {
                 // Region was lost -> army destroyed
                 regions.removeClusterArmy(army.parentHqKey());
+                ArmyEncampmentManager.teardownEncampmentForArmy(level, army.parentHqKey(), curX, curZ);
                 ProceduralRegionGenerator.getInstance().invalidateFullStateCacheAround(curX, curZ);
                 anyMoved = true;
                 continue;
@@ -288,6 +356,7 @@ public final class ClusterArmyManager {
             // Mega Base 2-army cap enforcement: prune excess armies spawned under previous logic
             if (!shouldHqFieldArmy(level, hqX, hqZ, army.faction())) {
                 regions.removeClusterArmy(army.parentHqKey());
+                ArmyEncampmentManager.teardownEncampmentForArmy(level, army.parentHqKey(), curX, curZ);
                 ProceduralRegionGenerator.getInstance().invalidateFullStateCacheAround(curX, curZ);
                 anyMoved = true;
                 Warfront.LOGGER.info("[Warfront Army] Pruned excess Army '{}' from unselected Mega Base HQ ({}, {}).",
@@ -298,9 +367,10 @@ public final class ClusterArmyManager {
             // If current region somehow upgraded to a base (e.g. Outpost/HQ), immediately relocate to a connected NONE region if possible
             boolean mustEvacuateBase = (curState.baseTier() != BaseTier.BASE_TIER_0);
 
-            // Siege Lock or Player Encirclement: Do not move if under siege, staging an attack, or encircled by players
+            // Siege Lock, Player Encirclement, or Nearby Player: Do not relocate while players can see the physical camp
             if (!mustEvacuateBase && (isRegionLockedBySiege(regions, curX, curZ)
-                    || regions.isEncircledByPlayer(curX, curZ, army.faction()))) {
+                    || regions.isEncircledByPlayer(curX, curZ, army.faction())
+                    || isPlayerNearArmyRegion(level, curX, curZ))) {
                 continue;
             }
 
@@ -334,6 +404,7 @@ public final class ClusterArmyManager {
             if (nextX != curX || nextZ != curZ) {
                 ClusterArmy movedArmy = army.withPosition(nextX, nextZ);
                 regions.putClusterArmy(movedArmy);
+                ArmyEncampmentManager.teardownEncampmentForArmy(level, army.parentHqKey(), curX, curZ);
                 ProceduralRegionGenerator.getInstance().invalidateFullStateCacheAround(curX, curZ);
                 ProceduralRegionGenerator.getInstance().invalidateFullStateCacheAround(nextX, nextZ);
                 anyMoved = true;
@@ -451,6 +522,7 @@ public final class ClusterArmyManager {
         int nextX = ChunkPos.getX(nextKey);
         int nextZ = ChunkPos.getZ(nextKey);
         regions.putClusterArmy(army.withPosition(nextX, nextZ));
+        ArmyEncampmentManager.teardownEncampmentForArmy(level, army.parentHqKey(), curX, curZ);
         ProceduralRegionGenerator.getInstance().invalidateFullStateCacheAround(curX, curZ);
         ProceduralRegionGenerator.getInstance().invalidateFullStateCacheAround(nextX, nextZ);
         return true;

@@ -302,8 +302,9 @@ public final class PlainsScoutPaddockMissionHandler implements MissionObjectiveH
                 alchemistUuid
         ));
 
-        if (isRetryRepair && player != null) {
-            player.displayClientMessage(Component.translatable("chat.warfront.mission.scout_paddock_repaired"), true);
+        if (isRetryRepair) {
+            ActiveCampaignMissionManager.notifyAttackingPlayersActionbar(
+                    level, regionX, regionZ, "actionbar.warfront.mission.scout_paddock_repaired");
         }
 
         RegionData regions = RegionData.get(level);
@@ -662,10 +663,8 @@ public final class PlainsScoutPaddockMissionHandler implements MissionObjectiveH
 
         SubregionPatrolManager.clearSubregionOccupationLoop(level, regionX, regionZ, subX, subZ);
 
-        ActiveCampaignMissionManager.notifyAttackingPlayers(
-                level, regionX, regionZ,
-                Component.translatable("chat.warfront.mission.scout_paddock_destroyed")
-        );
+        ActiveCampaignMissionManager.notifyAttackingPlayersChat(
+                level, regionX, regionZ, "chat.warfront.mission.scout_paddock_destroyed");
         ActiveCampaignMissionManager.completeMission(level, regionX, regionZ, subX, subZ, progress);
         return true;
     }

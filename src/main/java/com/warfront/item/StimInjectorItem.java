@@ -79,8 +79,8 @@ public class StimInjectorItem extends Item {
             int remainingTicks = Math.max(0, state.getRecentStimCount() - 1) * StimConstants.TOLERANCE_DECAY_TICKS
                     + state.getDecayTicksRemaining();
             int remainingSeconds = (remainingTicks + 19) / 20;
-            serverPlayer.displayClientMessage(
-                    Component.translatable("message.warfront.stim.overdose_locked", remainingSeconds), true);
+            com.warfront.util.WarfrontMessages.sendActionBar(
+                    serverPlayer, "actionbar.warfront.stim.overdose_locked", remainingSeconds);
             level.playSound(null, serverPlayer.getX(), serverPlayer.getY(), serverPlayer.getZ(),
                     SoundEvents.UI_BUTTON_CLICK.value(), SoundSource.PLAYERS, 0.5F, 0.6F);
             return InteractionResultHolder.fail(stack);
@@ -164,7 +164,7 @@ public class StimInjectorItem extends Item {
                 SoundEvents.WITHER_HURT, SoundSource.PLAYERS, 0.75F, 1.1F);
         serverLevel.playSound(null, player.getX(), player.getY(), player.getZ(),
                 SoundEvents.GENERIC_EXTINGUISH_FIRE, SoundSource.PLAYERS, 0.65F, 0.9F);
-        player.displayClientMessage(Component.translatable("message.warfront.stim.overdose"), true);
+        com.warfront.util.WarfrontMessages.sendActionBar(player, "actionbar.warfront.stim.overdose");
     }
 
     @Override

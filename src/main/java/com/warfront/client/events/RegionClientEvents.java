@@ -45,18 +45,29 @@ public final class RegionClientEvents {
         NeoForge.EVENT_BUS.addListener(RegionClientEvents::onInteractionKeyMappingTriggered);
         NeoForge.EVENT_BUS.addListener(com.warfront.client.events.CryoClientHandler::onMovementInputUpdate);
         NeoForge.EVENT_BUS.addListener(com.warfront.client.events.CryoClientHandler::onInteractionKeyMappingTriggered);
+        NeoForge.EVENT_BUS.addListener(com.warfront.client.events.TurretControlClientHandler::onClientTick);
+        NeoForge.EVENT_BUS.addListener(com.warfront.client.events.TurretControlClientHandler::onInteractionKeyMappingTriggered);
+        NeoForge.EVENT_BUS.addListener(com.warfront.client.events.TurretControlClientHandler::onMovementInputUpdate);
+        NeoForge.EVENT_BUS.addListener(com.warfront.client.events.TurretControlClientHandler::onScreenOpening);
         NeoForge.EVENT_BUS.addListener(com.warfront.client.stim.StimClientHandler::onClientTick);
         NeoForge.EVENT_BUS.addListener(com.warfront.client.sound.MissionMusicManager::onClientTick);
         NeoForge.EVENT_BUS.addListener(com.warfront.client.stim.StimClientHandler::onRenderLevelStage);
         NeoForge.EVENT_BUS.addListener(com.warfront.client.renderer.BeaconSignalClientRenderer::onRenderLevelStage);
         NeoForge.EVENT_BUS.addListener(com.warfront.client.renderer.MissionWayfinderClientRenderer::onRenderLevelStage);
+        NeoForge.EVENT_BUS.addListener(com.warfront.client.map.TerminalCameraController::onClientTick);
+        NeoForge.EVENT_BUS.addListener(com.warfront.client.map.TerminalCameraController::onComputeCameraAngles);
+        NeoForge.EVENT_BUS.addListener(com.warfront.client.map.TerminalCameraController::onComputeFov);
+        NeoForge.EVENT_BUS.addListener(com.warfront.client.map.TerminalCameraController::onRenderHand);
+        NeoForge.EVENT_BUS.addListener(com.warfront.client.map.TerminalCameraController::onRenderGuiLayer);
         NeoForge.EVENT_BUS.addListener(RegionClientEvents::onScreenInitPost);
     }
 
     public static void registerClientReloadListeners(
             net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent event) {
-        event.registerReloadListener((net.minecraft.server.packs.resources.ResourceManagerReloadListener) rm ->
-                com.warfront.client.map.MapOverlayRenderer.clearTextureCache());
+        event.registerReloadListener((net.minecraft.server.packs.resources.ResourceManagerReloadListener) rm -> {
+            com.warfront.client.map.MapOverlayRenderer.clearTextureCache();
+            com.warfront.client.model.IsolatedGeoModelCache.clear();
+        });
     }
 
     public static void onClientSetup(net.neoforged.fml.event.lifecycle.FMLClientSetupEvent event) {
@@ -70,6 +81,9 @@ public final class RegionClientEvents {
             com.warfront.sound.MortarAudioBridge.registerClientHooks(
                     com.warfront.client.sound.MortarTurnAudioManager::tick,
                     com.warfront.client.sound.MortarTurnAudioManager::onRemoved
+            );
+            com.warfront.block.CommandTerminalClientBridge.registerClientHooks(
+                    com.warfront.client.map.TerminalCameraController::beginTransition
             );
         });
     }
@@ -96,10 +110,14 @@ public final class RegionClientEvents {
         QuickRespawnClientState.clear();
         WarfrontGeoEntityRenderer.clearRenderCaches();
         com.warfront.client.map.MapTerrainTextureBuilder.closeTexture();
+        com.warfront.client.map.ClientCommandMapCache.clear();
+        com.warfront.client.map.TerminalCameraController.forceReset();
         com.warfront.client.stim.StimClientHandler.clear();
         com.warfront.client.renderer.BeaconSignalClientRenderer.clear();
         com.warfront.client.sound.MortarTurnAudioManager.clear();
         com.warfront.client.sound.MissionMusicManager.clear();
+        com.warfront.client.events.TurretControlClientHandler.clear();
+        com.warfront.client.model.IsolatedGeoModelCache.clear();
     }
 
     public static void onScreenInitPost(net.neoforged.neoforge.client.event.ScreenEvent.Init.Post event) {
@@ -138,6 +156,11 @@ public final class RegionClientEvents {
                 ResourceLocation.fromNamespaceAndPath(Warfront.MOD_ID, "active_mission_hud"),
                 ActiveMissionHudOverlay::render
         );
+        event.registerAbove(
+                VanillaGuiLayers.HOTBAR,
+                ResourceLocation.fromNamespaceAndPath(Warfront.MOD_ID, "turret_gunner_hud"),
+                com.warfront.client.hud.TurretGunnerHudOverlay::render
+        );
     }
 
     public static void registerEntityRenderers(EntityRenderersEvent.RegisterRenderers event) {
@@ -161,6 +184,7 @@ public final class RegionClientEvents {
         event.registerEntityRenderer(ModEntities.FRIENDLY_ARTILLERY_SHELL.get(), FriendlyArtilleryShellRenderer::new);
         event.registerEntityRenderer(ModEntities.FRIENDLY_CLUSTER_BOMBLET.get(), com.warfront.client.renderer.FriendlyClusterBombletRenderer::new);
         event.registerEntityRenderer(ModEntities.SMOKE_SCREEN.get(), SmokeScreenRenderer::new);
+        event.registerEntityRenderer(ModEntities.EMPLACEMENT_SEAT.get(), com.warfront.client.renderer.EmplacementSeatRenderer::new);
         event.registerEntityRenderer(ModEntities.BALLISTA_BOLT.get(), com.warfront.client.renderer.BallistaBoltRenderer::new);
         event.registerEntityRenderer(ModEntities.PILLAGER_LEGIONNAIRE.get(), com.warfront.client.renderer.PillagerLegionnaireRenderer::new);
         event.registerEntityRenderer(ModEntities.JAVELIN_PROJECTILE.get(), com.warfront.client.renderer.JavelinProjectileRenderer::new);
@@ -169,6 +193,7 @@ public final class RegionClientEvents {
         event.registerBlockEntityRenderer(com.warfront.block.entity.WarfrontBlockEntities.AMMO_RACK.get(), context -> new com.warfront.client.renderer.AmmoRackBlockRenderer());
         event.registerBlockEntityRenderer(com.warfront.block.entity.WarfrontBlockEntities.FRIENDLY_MORTAR.get(), context -> new FriendlyMortarBlockRenderer());
         event.registerBlockEntityRenderer(com.warfront.block.entity.WarfrontBlockEntities.FRIENDLY_BALLISTA.get(), context -> new com.warfront.client.renderer.FriendlyBallistaBlockRenderer());
+        event.registerBlockEntityRenderer(com.warfront.block.entity.WarfrontBlockEntities.COMMAND_TERMINAL.get(), context -> new com.warfront.client.renderer.CommandTerminalBlockRenderer());
     }
 
     public static void registerParticleProviders(

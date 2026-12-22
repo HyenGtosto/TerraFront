@@ -38,6 +38,11 @@ public final class WarfrontBlockEntities {
                             WarfrontBlocks.LANDMINE.get(),
                             WarfrontBlocks.PILLAGER_LANDMINE.get()).build(null));
 
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<CommandTerminalBlockEntity>> COMMAND_TERMINAL =
+            BLOCK_ENTITIES.register("command_terminal", () ->
+                    BlockEntityType.Builder.of(CommandTerminalBlockEntity::new,
+                            WarfrontBlocks.COMMAND_TERMINAL.get()).build(null));
+
     private WarfrontBlockEntities() {
     }
 }

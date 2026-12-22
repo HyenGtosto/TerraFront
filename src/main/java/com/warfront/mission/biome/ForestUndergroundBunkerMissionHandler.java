@@ -366,14 +366,8 @@ public final class ForestUndergroundBunkerMissionHandler implements MissionObjec
             return false;
         }
 
-        if (player != null) {
-            player.sendSystemMessage(Component.translatable("chat.warfront.mission.underground_bunker_neutralized"));
-        } else {
-            ActiveCampaignMissionManager.notifyAttackingPlayers(
-                    level, regionX, regionZ,
-                    Component.translatable("chat.warfront.mission.underground_bunker_neutralized")
-            );
-        }
+        ActiveCampaignMissionManager.notifyAttackingPlayersChat(
+                level, regionX, regionZ, "chat.warfront.mission.underground_bunker_neutralized");
         ActiveCampaignMissionManager.completeMission(level, regionX, regionZ, subX, subZ, progress);
         return true;
     }

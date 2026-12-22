@@ -261,8 +261,9 @@ public final class DesertWaterWellsMissionHandler implements MissionObjectiveHan
                 initialLoot
         ));
 
-        if (isRetryRepair && player != null) {
-            player.displayClientMessage(Component.translatable("chat.warfront.mission.water_wells_repaired"), true);
+        if (isRetryRepair) {
+            ActiveCampaignMissionManager.notifyAttackingPlayersActionbar(
+                    level, regionX, regionZ, "actionbar.warfront.mission.water_wells_repaired");
         }
 
         RegionData regions = RegionData.get(level);
@@ -506,10 +507,8 @@ public final class DesertWaterWellsMissionHandler implements MissionObjectiveHan
             progress.structureBlockPositions().addAll(fullMerged);
         }
 
-        ActiveCampaignMissionManager.notifyAttackingPlayers(
-                level, regionX, regionZ,
-                Component.translatable("chat.warfront.mission.water_wells_destroyed")
-        );
+        ActiveCampaignMissionManager.notifyAttackingPlayersChat(
+                level, regionX, regionZ, "chat.warfront.mission.water_wells_destroyed");
         ActiveCampaignMissionManager.completeMission(level, regionX, regionZ, subX, subZ, progress);
         return true;
     }

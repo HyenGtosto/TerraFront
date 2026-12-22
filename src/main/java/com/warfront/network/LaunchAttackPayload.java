@@ -39,14 +39,14 @@ public record LaunchAttackPayload(int regionX, int regionZ, int subX, int subZ, 
         }
         ServerLevel level = player.serverLevel();
         if (level.dimension() != net.minecraft.world.level.Level.OVERWORLD) {
-            player.sendSystemMessage(net.minecraft.network.chat.Component.translatable("chat.warfront.attack.overworld_only"));
+            com.warfront.util.WarfrontMessages.sendChat(player, "chat.warfront.attack.overworld_only");
             return;
         }
         RegionData regions = RegionData.get(level);
 
         com.warfront.faction.PlayerFaction playerFaction = com.warfront.faction.PlayerFactionData.get(level).getFactionByPlayer(player.getUUID());
         if (playerFaction == null) {
-            player.sendSystemMessage(net.minecraft.network.chat.Component.translatable("chat.warfront.attack.must_be_in_faction"));
+            com.warfront.util.WarfrontMessages.sendChat(player, "chat.warfront.attack.must_be_in_faction");
             return;
         }
 
@@ -58,12 +58,12 @@ public record LaunchAttackPayload(int regionX, int regionZ, int subX, int subZ, 
                 && !com.warfront.region.generator.ProceduralRegionGenerator.getInstance().biomeAvailableForExpansion(level, payload.regionX(), payload.regionZ())) {
             Warfront.LOGGER.warn("Rejected attack/expansion on non-land unclaimed region ({}, {}) from {}.",
                     payload.regionX(), payload.regionZ(), player.getName().getString());
-            player.sendSystemMessage(Component.translatable("chat.warfront.attack.invalid_expansion_biome"));
+            com.warfront.util.WarfrontMessages.sendChat(player, "chat.warfront.attack.invalid_expansion_biome");
             return;
         }
 
         if (existingSiege != null && existingSiege.isFieldBattle()) {
-            player.sendSystemMessage(net.minecraft.network.chat.Component.translatable("chat.warfront.attack.field_battle_active"));
+            com.warfront.util.WarfrontMessages.sendChat(player, "chat.warfront.attack.field_battle_active");
             return;
         }
 
@@ -73,7 +73,7 @@ public record LaunchAttackPayload(int regionX, int regionZ, int subX, int subZ, 
                 // Defense Campaign Confirmation: player is activating defense missions for an ongoing AI siege
                 UUID ownerPfId = targetRegion.playerFactionId();
                 if (ownerPfId != null && !ownerPfId.equals(playerFaction.getId())) {
-                    player.sendSystemMessage(net.minecraft.network.chat.Component.translatable("chat.warfront.attack.defense_owner_only"));
+                    com.warfront.util.WarfrontMessages.sendChat(player, "chat.warfront.attack.defense_owner_only");
                     return;
                 }
                 defPfId = ownerPfId;
@@ -81,24 +81,24 @@ public record LaunchAttackPayload(int regionX, int regionZ, int subX, int subZ, 
                 // Wilderness Incursion Defense: player faction commits to defending unowned wilderness against AI expansion
                 if (existingSiege.defenderPlayerFactionId() != null && !existingSiege.defenderPlayerFactionId().equals(playerFaction.getId())) {
                     com.warfront.faction.PlayerFaction defPf = com.warfront.faction.PlayerFactionData.get(level).getFactionById(existingSiege.defenderPlayerFactionId());
-                    Component defComp = (defPf != null) ? Component.literal(defPf.getName()) : Component.translatable("chat.warfront.faction.another_faction");
-                    player.sendSystemMessage(Component.translatable("chat.warfront.attack.wilderness_already_defended", defComp));
+                    Component defComp = (defPf != null) ? Component.literal(defPf.getName()) : Component.translatable("faction.warfront.another_faction");
+                    com.warfront.util.WarfrontMessages.sendChat(player, "chat.warfront.attack.wilderness_already_defended", defComp);
                     return;
                 }
                 if (existingSiege.defenderPlayerFactionId() == null) {
                     if (!regions.isRegionReachable(payload.regionX(), payload.regionZ(), playerFaction.getId())) {
-                        player.sendSystemMessage(net.minecraft.network.chat.Component.translatable("chat.warfront.attack.bordering_required_defend"));
+                        com.warfront.util.WarfrontMessages.sendChat(player, "chat.warfront.attack.bordering_required_defend");
                         return;
                     }
                     if (!regions.isPlayerInUnlostFactionSubRegion(player.blockPosition(), playerFaction.getId())) {
-                        player.sendSystemMessage(net.minecraft.network.chat.Component.translatable("chat.warfront.attack.must_be_in_friendly_defend"));
+                        com.warfront.util.WarfrontMessages.sendChat(player, "chat.warfront.attack.must_be_in_friendly_defend");
                         return;
                     }
                 }
                 defPfId = playerFaction.getId();
             } else {
                 // Region is an AI region engaged in war between AI factions
-                player.sendSystemMessage(net.minecraft.network.chat.Component.translatable("chat.warfront.attack.ai_war_ongoing"));
+                com.warfront.util.WarfrontMessages.sendChat(player, "chat.warfront.attack.ai_war_ongoing");
                 return;
             }
 
@@ -106,7 +106,7 @@ public record LaunchAttackPayload(int regionX, int regionZ, int subX, int subZ, 
             if (requestedMask == 0) {
                 Warfront.LOGGER.warn("Rejected defense confirmation with empty mask on region ({}, {}) from {}.",
                         payload.regionX(), payload.regionZ(), player.getName().getString());
-                player.sendSystemMessage(Component.translatable("chat.warfront.attack.no_subregions_selected"));
+                com.warfront.util.WarfrontMessages.sendChat(player, "chat.warfront.attack.no_subregions_selected");
                 return;
             }
             int defendedMask = existingSiege.defendedSubRegionsMask() & 0xF;
@@ -115,11 +115,11 @@ public record LaunchAttackPayload(int regionX, int regionZ, int subX, int subZ, 
             int validDefenseMask = requestedMask & frontierMask & ~defendedMask & ~lostMask;
             if (validDefenseMask == 0) {
                 if ((requestedMask & lostMask) != 0) {
-                    player.sendSystemMessage(Component.translatable("chat.warfront.attack.defense_subregion_lost"));
+                    com.warfront.util.WarfrontMessages.sendChat(player, "chat.warfront.attack.defense_subregion_lost");
                 } else if ((requestedMask & defendedMask) != 0) {
-                    player.sendSystemMessage(Component.translatable("chat.warfront.attack.defense_subregion_already_defended"));
+                    com.warfront.util.WarfrontMessages.sendChat(player, "chat.warfront.attack.defense_subregion_already_defended");
                 } else {
-                    player.sendSystemMessage(Component.translatable("chat.warfront.attack.defense_backline_locked"));
+                    com.warfront.util.WarfrontMessages.sendChat(player, "chat.warfront.attack.defense_backline_locked");
                 }
                 return;
             }
@@ -146,6 +146,10 @@ public record LaunchAttackPayload(int regionX, int regionZ, int subX, int subZ, 
                 regions.addLog(level, payload.regionX(), payload.regionZ(), Component.translatable("log.warfront.wilderness_defense_launched",
                         playerFaction.getName(), payload.regionX(), payload.regionZ(), existingSiege.attacker().displayName()));
             }
+            com.warfront.util.WarfrontMessages.sendChatToFactions(level,
+                    com.warfront.util.WarfrontMessages.collectNonNullIds(defPfId),
+                    "chat.warfront.war.defense_started",
+                    playerFaction.getName(), payload.regionX(), payload.regionZ(), existingSiege.attacker().displayName());
             RequestRegionMapPayload.notifyActiveMapTerminals(level);
             return;
         }
@@ -158,21 +162,21 @@ public record LaunchAttackPayload(int regionX, int regionZ, int subX, int subZ, 
             if (!isAuthorizedDebug && !regions.isRegionVisitedForPlayer(level, player.getUUID(), payload.regionX(), payload.regionZ())) {
                 Warfront.LOGGER.warn("Rejected unvisited PvP attack on region ({}, {}) from {}.",
                         payload.regionX(), payload.regionZ(), player.getName().getString());
-                player.sendSystemMessage(Component.translatable("chat.warfront.attack.region_not_scouted"));
+                com.warfront.util.WarfrontMessages.sendChat(player, "chat.warfront.attack.region_not_scouted");
                 return;
             }
             if (!regions.isPlayerInUnlostFactionSubRegion(player.blockPosition(), playerFaction.getId())) {
-                player.sendSystemMessage(net.minecraft.network.chat.Component.translatable("chat.warfront.attack.must_be_in_friendly_attack"));
+                com.warfront.util.WarfrontMessages.sendChat(player, "chat.warfront.attack.must_be_in_friendly_attack");
                 return;
             }
 
             UUID defenderPfId = targetRegion.playerFactionId();
             if (defenderPfId != null && defenderPfId.equals(playerFaction.getId())) {
-                player.sendSystemMessage(net.minecraft.network.chat.Component.translatable("chat.warfront.attack.cannot_attack_own"));
+                com.warfront.util.WarfrontMessages.sendChat(player, "chat.warfront.attack.cannot_attack_own");
                 return;
             }
             if (existingSiege != null) {
-                player.sendSystemMessage(net.minecraft.network.chat.Component.translatable("chat.warfront.attack.already_under_siege"));
+                com.warfront.util.WarfrontMessages.sendChat(player, "chat.warfront.attack.already_under_siege");
                 return;
             }
 
@@ -188,7 +192,7 @@ public record LaunchAttackPayload(int regionX, int regionZ, int subX, int subZ, 
             }
 
             if (sources.isEmpty()) {
-                player.sendSystemMessage(net.minecraft.network.chat.Component.translatable("chat.warfront.attack.bordering_required_attack"));
+                com.warfront.util.WarfrontMessages.sendChat(player, "chat.warfront.attack.bordering_required_attack");
                 return;
             }
 
@@ -216,15 +220,25 @@ public record LaunchAttackPayload(int regionX, int regionZ, int subX, int subZ, 
             if (sources.size() > 1) {
                 regions.addLog(level, payload.regionX(), payload.regionZ(), Component.translatable("log.warfront.flank_field_battle_launched",
                         attackerName, sources.size(), payload.regionX(), payload.regionZ(), defenderComp));
-                regions.broadcastTitle(level,
+                RegionData.broadcastTitleToFactions(level,
                         Component.translatable("title.warfront.flank_assault"),
-                        Component.translatable("subtitle.warfront.flank_assault", attackerName, defenderComp, sources.size(), payload.regionX(), payload.regionZ()));
+                        Component.translatable("subtitle.warfront.flank_assault", attackerName, defenderComp, sources.size(), payload.regionX(), payload.regionZ()),
+                        playerFaction.getId(), defenderPfId);
+                com.warfront.util.WarfrontMessages.sendChatToFactions(level,
+                        com.warfront.util.WarfrontMessages.collectNonNullIds(playerFaction.getId(), defenderPfId),
+                        "chat.warfront.war.flank_field_battle_started",
+                        attackerName, sources.size(), payload.regionX(), payload.regionZ(), defenderComp);
             } else {
                 regions.addLog(level, payload.regionX(), payload.regionZ(), Component.translatable("log.warfront.field_battle_launched",
                         attackerName, payload.regionX(), payload.regionZ(), defenderComp));
-                regions.broadcastTitle(level,
+                RegionData.broadcastTitleToFactions(level,
                         Component.translatable("title.warfront.field_battle"),
-                        Component.translatable("subtitle.warfront.field_battle", attackerName, defenderComp, payload.regionX(), payload.regionZ()));
+                        Component.translatable("subtitle.warfront.field_battle", attackerName, defenderComp, payload.regionX(), payload.regionZ()),
+                        playerFaction.getId(), defenderPfId);
+                com.warfront.util.WarfrontMessages.sendChatToFactions(level,
+                        com.warfront.util.WarfrontMessages.collectNonNullIds(playerFaction.getId(), defenderPfId),
+                        "chat.warfront.war.field_battle_started",
+                        attackerName, payload.regionX(), payload.regionZ(), defenderComp);
             }
 
             Warfront.LOGGER.info("Field battle launched: {} vs {} at Region ({}, {}) with {} vectors.",
@@ -237,13 +251,13 @@ public record LaunchAttackPayload(int regionX, int regionZ, int subX, int subZ, 
         if (targetRegion.owner() == com.warfront.region.Faction.UNCLAIMED) {
             Warfront.LOGGER.warn("Rejected attack on unclaimed region ({}, {}) from {}.",
                     payload.regionX(), payload.regionZ(), player.getName().getString());
-            player.sendSystemMessage(Component.translatable("chat.warfront.attack.unclaimed_region"));
+            com.warfront.util.WarfrontMessages.sendChat(player, "chat.warfront.attack.unclaimed_region");
             return;
         }
         if (!isAuthorizedDebug && !regions.isRegionVisitedForPlayer(level, player.getUUID(), payload.regionX(), payload.regionZ())) {
             Warfront.LOGGER.warn("Rejected unvisited attack on region ({}, {}) from {}.",
                     payload.regionX(), payload.regionZ(), player.getName().getString());
-            player.sendSystemMessage(Component.translatable("chat.warfront.attack.region_not_scouted"));
+            com.warfront.util.WarfrontMessages.sendChat(player, "chat.warfront.attack.region_not_scouted");
             return;
         }
 
@@ -274,7 +288,7 @@ public record LaunchAttackPayload(int regionX, int regionZ, int subX, int subZ, 
         if (validRequestedMask == 0) {
             Warfront.LOGGER.warn("Rejected attack on region ({}, {}) with zero valid reachable subregions (reqMask={}) from {}.",
                     payload.regionX(), payload.regionZ(), payload.activeSubRegionsMask(), player.getName().getString());
-            player.sendSystemMessage(Component.translatable("chat.warfront.attack.no_valid_subregions"));
+            com.warfront.util.WarfrontMessages.sendChat(player, "chat.warfront.attack.no_valid_subregions");
             return;
         }
 
@@ -295,12 +309,12 @@ public record LaunchAttackPayload(int regionX, int regionZ, int subX, int subZ, 
 
         if (existingSiege == null) {
             if (!regions.isPlayerInUnlostFactionSubRegion(player.blockPosition(), playerFaction.getId())) {
-                player.sendSystemMessage(net.minecraft.network.chat.Component.translatable("chat.warfront.attack.must_be_in_friendly_attack"));
+                com.warfront.util.WarfrontMessages.sendChat(player, "chat.warfront.attack.must_be_in_friendly_attack");
                 return;
             }
 
             if (sources.isEmpty()) {
-                player.sendSystemMessage(net.minecraft.network.chat.Component.translatable("chat.warfront.attack.bordering_required_attack"));
+                com.warfront.util.WarfrontMessages.sendChat(player, "chat.warfront.attack.bordering_required_attack");
                 return;
             }
         }
@@ -309,8 +323,8 @@ public record LaunchAttackPayload(int regionX, int regionZ, int subX, int subZ, 
             UUID currentAttackerId = existingSiege.attackerPlayerFactionId();
             if (currentAttackerId != null && !currentAttackerId.equals(playerFaction.getId())) {
                 com.warfront.faction.PlayerFaction af = com.warfront.faction.PlayerFactionData.get(level).getFactionById(currentAttackerId);
-                Component attackingFactionComp = (af != null) ? Component.literal(af.getName()) : Component.translatable("chat.warfront.faction.another_faction");
-                player.sendSystemMessage(Component.translatable("chat.warfront.attack.already_under_siege_by", attackingFactionComp));
+                Component attackingFactionComp = (af != null) ? Component.literal(af.getName()) : Component.translatable("faction.warfront.another_faction");
+                com.warfront.util.WarfrontMessages.sendChat(player, "chat.warfront.attack.already_under_siege_by", attackingFactionComp);
                 return;
             }
             int conqueredMask = regions.computeConqueredMask(payload.regionX(), payload.regionZ(), playerFaction.getId());
@@ -348,15 +362,25 @@ public record LaunchAttackPayload(int regionX, int regionZ, int subX, int subZ, 
         if (sources.size() > 1) {
             regions.addLog(level, payload.regionX(), payload.regionZ(), Component.translatable("log.warfront.flank_attack_launched",
                     playerFaction.getName(), sources.size(), payload.regionX(), payload.regionZ(), targetFactionComp));
-            regions.broadcastTitle(level,
+            RegionData.broadcastTitleToFactions(level,
                     Component.translatable("title.warfront.flank_assault"),
-                    Component.translatable("subtitle.warfront.player_flank_assault", playerFaction.getName(), payload.regionX(), payload.regionZ(), sources.size()));
+                    Component.translatable("subtitle.warfront.player_flank_assault", playerFaction.getName(), payload.regionX(), payload.regionZ(), sources.size()),
+                    playerFaction.getId());
+            com.warfront.util.WarfrontMessages.sendChatToFactions(level,
+                    com.warfront.util.WarfrontMessages.collectNonNullIds(playerFaction.getId()),
+                    "chat.warfront.war.flank_attack_started",
+                    playerFaction.getName(), sources.size(), payload.regionX(), payload.regionZ(), targetFactionComp);
         } else {
             regions.addLog(level, payload.regionX(), payload.regionZ(), Component.translatable("log.warfront.attack_launched",
                     playerFaction.getName(), payload.regionX(), payload.regionZ(), targetFactionComp));
-            regions.broadcastTitle(level,
+            RegionData.broadcastTitleToFactions(level,
                     Component.translatable("title.warfront.attack_commenced"),
-                    Component.translatable("subtitle.warfront.attack_commenced", playerFaction.getName(), payload.regionX(), payload.regionZ()));
+                    Component.translatable("subtitle.warfront.attack_commenced", playerFaction.getName(), payload.regionX(), payload.regionZ()),
+                    playerFaction.getId());
+            com.warfront.util.WarfrontMessages.sendChatToFactions(level,
+                    com.warfront.util.WarfrontMessages.collectNonNullIds(playerFaction.getId()),
+                    "chat.warfront.war.attack_started",
+                    playerFaction.getName(), payload.regionX(), payload.regionZ(), targetFactionComp);
         }
 
         Warfront.LOGGER.info("Campaign launched/updated: {} ({}) → Region ({}, {}), active mask {}, vectors {}.",

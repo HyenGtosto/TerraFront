@@ -349,10 +349,8 @@ public final class TundraSniperHuntMissionHandler implements MissionObjectiveHan
 
         if (progress.currentProgress() >= progress.targetProgress() || progress.trackedEntityUuids().isEmpty()) {
             this.lastRehydrateTick.remove(progress.missionInstanceId());
-            ActiveCampaignMissionManager.notifyAttackingPlayers(
-                    level, regionX, regionZ,
-                    Component.translatable("chat.warfront.mission.arctic_snipers_cleared")
-            );
+            ActiveCampaignMissionManager.notifyAttackingPlayersChat(
+                    level, regionX, regionZ, "chat.warfront.mission.arctic_snipers_cleared");
             ActiveCampaignMissionManager.completeMission(level, regionX, regionZ, subX, subZ, progress);
         } else {
             ActiveCampaignMissionManager.broadcastHudUpdate(level, regionX, regionZ, subX, subZ, progress);

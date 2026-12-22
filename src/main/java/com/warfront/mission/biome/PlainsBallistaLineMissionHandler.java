@@ -224,8 +224,9 @@ public final class PlainsBallistaLineMissionHandler implements MissionObjectiveH
         progress.setSecondaryTargetProgress(ballistaCount);
         progress.setSecondaryCurrentProgress(0);
 
-        if (isRetryRepair && player != null) {
-            player.displayClientMessage(Component.translatable("chat.warfront.mission.plains_ballista_repaired"), true);
+        if (isRetryRepair) {
+            ActiveCampaignMissionManager.notifyAttackingPlayersActionbar(
+                    level, regionX, regionZ, "actionbar.warfront.mission.plains_ballista_repaired");
         }
 
         RegionData regions = RegionData.get(level);
@@ -421,11 +422,9 @@ public final class PlainsBallistaLineMissionHandler implements MissionObjectiveH
     ) {
         int destroyed = Math.max(0, data.totalBallistas - data.remainingBallistas.size());
         progress.setSecondaryCurrentProgress(destroyed);
-        ActiveCampaignMissionManager.notifyAttackingPlayers(
-                level, regionX, regionZ,
-                Component.translatable("chat.warfront.mission.ballista_destroyed",
-                        destroyed, Math.max(1, progress.secondaryTargetProgress()))
-        );
+        ActiveCampaignMissionManager.notifyAttackingPlayersActionbar(
+                level, regionX, regionZ, "actionbar.warfront.mission.ballista_destroyed",
+                destroyed, Math.max(1, progress.secondaryTargetProgress()));
     }
 
     private boolean checkCompletion(
@@ -463,10 +462,8 @@ public final class PlainsBallistaLineMissionHandler implements MissionObjectiveH
             progress.structureBlockPositions().addAll(fullMerged);
         }
 
-        ActiveCampaignMissionManager.notifyAttackingPlayers(
-                level, regionX, regionZ,
-                Component.translatable("chat.warfront.mission.plains_ballista_cleared")
-        );
+        ActiveCampaignMissionManager.notifyAttackingPlayersChat(
+                level, regionX, regionZ, "chat.warfront.mission.plains_ballista_cleared");
         ActiveCampaignMissionManager.completeMission(level, regionX, regionZ, subX, subZ, progress);
         return true;
     }

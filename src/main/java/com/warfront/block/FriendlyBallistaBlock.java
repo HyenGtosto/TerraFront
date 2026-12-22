@@ -65,7 +65,12 @@ public class FriendlyBallistaBlock extends Block implements EntityBlock {
     @Override
     protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hitResult) {
         if (player.isSecondaryUseActive()) {
-            return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+            if (!level.isClientSide() && level instanceof ServerLevel serverLevel
+                    && level.getBlockEntity(pos) instanceof FriendlyBallistaBlockEntity ballista
+                    && player instanceof ServerPlayer serverPlayer) {
+                ballista.tryMountPlayer(serverLevel, serverPlayer);
+            }
+            return ItemInteractionResult.sidedSuccess(level.isClientSide());
         }
         if (!level.isClientSide()) {
             BlockEntity be = level.getBlockEntity(pos);
@@ -78,6 +83,14 @@ public class FriendlyBallistaBlock extends Block implements EntityBlock {
 
     @Override
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hitResult) {
+        if (player.isSecondaryUseActive()) {
+            if (!level.isClientSide() && level instanceof ServerLevel serverLevel
+                    && level.getBlockEntity(pos) instanceof FriendlyBallistaBlockEntity ballista
+                    && player instanceof ServerPlayer serverPlayer) {
+                ballista.tryMountPlayer(serverLevel, serverPlayer);
+            }
+            return InteractionResult.sidedSuccess(level.isClientSide());
+        }
         if (!level.isClientSide()) {
             BlockEntity be = level.getBlockEntity(pos);
             if (be instanceof FriendlyBallistaBlockEntity ballista && player instanceof ServerPlayer serverPlayer) {
@@ -107,6 +120,9 @@ public class FriendlyBallistaBlock extends Block implements EntityBlock {
         if (!state.is(newState.getBlock())) {
             BlockEntity be = level.getBlockEntity(pos);
             if (be instanceof FriendlyBallistaBlockEntity ballista) {
+                if (!level.isClientSide() && level instanceof ServerLevel serverLevel) {
+                    ballista.clearManualSeat(serverLevel);
+                }
                 Containers.dropContents(level, pos, ballista);
                 level.updateNeighbourForOutputSignal(pos, this);
             }

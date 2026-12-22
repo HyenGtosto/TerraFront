@@ -140,6 +140,15 @@ public final class ModEntities {
                             .updateInterval(5)
                             .build("smoke_screen"));
 
+    public static final DeferredHolder<EntityType<?>, EntityType<EmplacementSeatEntity>> EMPLACEMENT_SEAT =
+            ENTITY_TYPES.register("emplacement_seat", () ->
+                    EntityType.Builder.<EmplacementSeatEntity>of(EmplacementSeatEntity::new, MobCategory.MISC)
+                            .sized(0.01f, 0.01f)
+                            .clientTrackingRange(10)
+                            .updateInterval(1)
+                            .noSave()
+                            .build("emplacement_seat"));
+
     public static final DeferredHolder<EntityType<?>, EntityType<PillagerCannoneerEntity>> PILLAGER_CANNONEER =
             ENTITY_TYPES.register("pillager_cannoneer", () ->
                     EntityType.Builder.of(PillagerCannoneerEntity::new, MobCategory.MONSTER)

@@ -420,6 +420,10 @@ public class PillagerMarksmanEntity extends AbstractWarfrontPillager implements 
                             // Prompt immediate spacing/sidestepping to clear the firing lane
                             this.repositionCooldown = 0;
                         } else if (shouldCheckLane) {
+                            if (!com.warfront.region.army.ArmyVolleyBudget.canFireNow(this.mob, this.mob.level().getGameTime())) {
+                                this.attackPhaseTicks = 21;
+                                return;
+                            }
                             this.currentPhase = STATE_SHOOTING;
                             this.attackPhaseTicks = 0;
                             this.mob.setCombatState(STATE_SHOOTING);

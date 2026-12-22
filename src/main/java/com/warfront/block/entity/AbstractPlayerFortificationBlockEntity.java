@@ -1,5 +1,8 @@
 package com.warfront.block.entity;
 
+import com.warfront.entity.EmplacementSeatEntity;
+import com.warfront.faction.PlayerFaction;
+import com.warfront.faction.PlayerFactionData;
 import com.warfront.region.Faction;
 import com.warfront.region.RegionData;
 import net.minecraft.core.BlockPos;
@@ -7,11 +10,14 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.NonNullList;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
 import net.minecraft.world.ContainerHelper;
 import net.minecraft.world.MenuProvider;
 import net.minecraft.world.WorldlyContainer;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.ContainerData;
 import net.minecraft.world.item.ItemStack;
@@ -47,6 +53,10 @@ public abstract class AbstractPlayerFortificationBlockEntity extends AbstractTur
     protected UUID ownerFactionId = null;
     protected boolean deactivated = false;
     private int territoryCheckInterval = 40;
+    @Nullable
+    private UUID activeSeatUuid = null;
+    protected boolean clientManualControlled = false;
+    protected boolean clientOperational = false;
 
     protected final ContainerData dataAccess = new ContainerData() {
         @Override
@@ -94,6 +104,112 @@ public abstract class AbstractPlayerFortificationBlockEntity extends AbstractTur
 
     public abstract boolean isValidAmmoItem(ItemStack stack);
 
+    public abstract boolean isMortarEmplacement();
+
+    public boolean isClientManualControlled() {
+        return this.clientManualControlled;
+    }
+
+    public boolean isClientOperational() {
+        return this.clientOperational;
+    }
+
+    public boolean hasClientChamberedAmmo() {
+        return hasChamberedAmmo();
+    }
+
+    public boolean canPlayerMount(ServerPlayer player) {
+        if (this.deactivated || player.isSpectator() || !player.isAlive()) {
+            return false;
+        }
+        if (this.ownerFactionId == null || player.hasPermissions(2)) {
+            return true;
+        }
+        if (this.level instanceof ServerLevel serverLevel) {
+            PlayerFaction pf = PlayerFactionData.get(serverLevel).getFactionByPlayer(player.getUUID());
+            return pf != null && this.ownerFactionId.equals(pf.getId());
+        }
+        return false;
+    }
+
+    public boolean tryMountPlayer(ServerLevel serverLevel, ServerPlayer player) {
+        if (player.isSpectator() || !player.isAlive() || player.isPassenger()) {
+            return false;
+        }
+        if (this.deactivated) {
+            com.warfront.util.WarfrontMessages.sendActionBar(player, "actionbar.warfront.turret.offline");
+            return false;
+        }
+        if (!canPlayerMount(player)) {
+            com.warfront.util.WarfrontMessages.sendActionBar(player, "actionbar.warfront.turret.not_owner");
+            return false;
+        }
+        if (hasActiveManualOperator(serverLevel)) {
+            com.warfront.util.WarfrontMessages.sendActionBar(player, "actionbar.warfront.turret.occupied");
+            return false;
+        }
+
+        EmplacementSeatEntity seat = new EmplacementSeatEntity(serverLevel, this.worldPosition, isMortarEmplacement());
+        this.activeSeatUuid = seat.getUUID();
+        serverLevel.addFreshEntity(seat);
+        player.setShiftKeyDown(false);
+        if (!player.startRiding(seat, true)) {
+            seat.discard();
+            this.activeSeatUuid = null;
+            return false;
+        }
+        player.setShiftKeyDown(false);
+
+        if (this.reloadCooldown > TurretControlMath.MANUAL_COOLDOWN_TICKS) {
+            this.reloadCooldown = TurretControlMath.MANUAL_COOLDOWN_TICKS;
+        }
+        setChanged();
+        serverLevel.sendBlockUpdated(this.worldPosition, getBlockState(), getBlockState(), 3);
+        return true;
+    }
+
+    public boolean hasActiveManualOperator(ServerLevel serverLevel) {
+        return getManualOperator(serverLevel) != null;
+    }
+
+    @Nullable
+    public ServerPlayer getManualOperator(ServerLevel serverLevel) {
+        if (this.activeSeatUuid == null) {
+            return null;
+        }
+        Entity entity = serverLevel.getEntity(this.activeSeatUuid);
+        if (entity instanceof EmplacementSeatEntity seat && seat.isAlive()) {
+            Entity passenger = seat.getFirstPassenger();
+            if (passenger instanceof ServerPlayer player && player.isAlive() && !player.isSpectator()) {
+                return player;
+            }
+        }
+        this.activeSeatUuid = null;
+        return null;
+    }
+
+    public void onSeatDiscarded(UUID seatUuid, ServerLevel serverLevel) {
+        if (this.activeSeatUuid != null && this.activeSeatUuid.equals(seatUuid)) {
+            this.activeSeatUuid = null;
+            this.hasTarget = false;
+            setChanged();
+            serverLevel.sendBlockUpdated(this.worldPosition, getBlockState(), getBlockState(), 3);
+        }
+    }
+
+    public void clearManualSeat(ServerLevel serverLevel) {
+        if (this.activeSeatUuid == null) {
+            return;
+        }
+        Entity entity = serverLevel.getEntity(this.activeSeatUuid);
+        this.activeSeatUuid = null;
+        if (entity instanceof EmplacementSeatEntity seat && seat.isAlive()) {
+            seat.forceEjectAndDiscard();
+        }
+        setChanged();
+        serverLevel.sendBlockUpdated(this.worldPosition, getBlockState(), getBlockState(), 3);
+    }
+
     /**
      * Verifies territorial control every 40 ticks (2s).
      *
@@ -106,6 +222,7 @@ public abstract class AbstractPlayerFortificationBlockEntity extends AbstractTur
             if (this.ownerFactionId != null) {
                 RegionData.Region reg = RegionData.get(serverLevel).regionAt(this.worldPosition);
                 if (reg.owner().isAI()) {
+                    clearManualSeat(serverLevel);
                     clearContent();
                     voidChamber();
                     serverLevel.destroyBlock(this.worldPosition, false);
@@ -116,6 +233,9 @@ public abstract class AbstractPlayerFortificationBlockEntity extends AbstractTur
                         && reg.playerFactionId().equals(this.ownerFactionId));
                 if (this.deactivated == shouldBeActive) {
                     this.deactivated = !shouldBeActive;
+                    if (this.deactivated) {
+                        clearManualSeat(serverLevel);
+                    }
                     setChanged();
                     serverLevel.sendBlockUpdated(this.worldPosition, getBlockState(), getBlockState(), 3);
                 }
@@ -296,10 +416,14 @@ public abstract class AbstractPlayerFortificationBlockEntity extends AbstractTur
     @Override
     protected void writeExtraUpdateTag(CompoundTag tag) {
         tag.putBoolean("Deactivated", this.deactivated);
+        tag.putBoolean("ManualControlled", this.activeSeatUuid != null);
+        tag.putBoolean("Operational", isOperational());
     }
 
     @Override
     protected void readExtraUpdateTag(CompoundTag tag) {
         this.deactivated = tag.getBoolean("Deactivated");
+        this.clientManualControlled = tag.getBoolean("ManualControlled");
+        this.clientOperational = tag.getBoolean("Operational");
     }
 }

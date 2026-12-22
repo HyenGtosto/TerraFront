@@ -219,8 +219,9 @@ public final class MountainRidgeBatteryMissionHandler implements MissionObjectiv
                 level, instanceId, regionX, regionZ, subX, subZ, progress,
                 res.cannoneerSpawns(), res.rapidbowSpawns(), res.ironcladSpawns());
 
-        if (isRetryRepair && player != null) {
-            player.displayClientMessage(Component.translatable("chat.warfront.mission.battery_repaired"), true);
+        if (isRetryRepair) {
+            ActiveCampaignMissionManager.notifyAttackingPlayersActionbar(
+                    level, regionX, regionZ, "actionbar.warfront.mission.battery_repaired");
         }
 
         RegionData regions = RegionData.get(level);
@@ -350,14 +351,8 @@ public final class MountainRidgeBatteryMissionHandler implements MissionObjectiv
             ActiveSubRegionProgress progress,
             ServerPlayer player
     ) {
-        if (player != null) {
-            player.sendSystemMessage(Component.translatable("chat.warfront.mission.battery_neutralized"));
-        } else {
-            ActiveCampaignMissionManager.notifyAttackingPlayers(
-                    level, regionX, regionZ,
-                    Component.translatable("chat.warfront.mission.battery_neutralized")
-            );
-        }
+        ActiveCampaignMissionManager.notifyAttackingPlayersChat(
+                level, regionX, regionZ, "chat.warfront.mission.battery_neutralized");
         ActiveCampaignMissionManager.completeMission(level, regionX, regionZ, subX, subZ, progress);
     }
 

@@ -91,7 +91,7 @@ public final class PlayerFactionData extends SavedData {
         PlayerFaction faction = new PlayerFaction(factionId, trimmedName, description, color, playerUuid);
         faction.addMember(new FactionMember(playerUuid, player.getName().getString(), FactionRole.LEADER));
         faction.addChatMessage(FactionChatMessage.createSystem(
-                Component.translatable("chat.warfront.faction.sys_created", trimmedName, player.getName().getString())));
+                Component.translatable("gui.warfront.faction.sys_created", trimmedName, player.getName().getString())));
 
         factionsById.put(factionId, faction);
         factionIdByName.put(nameKey, factionId);
@@ -173,13 +173,13 @@ public final class PlayerFactionData extends SavedData {
         faction.addMember(new FactionMember(requesterUuid, requesterName, FactionRole.MEMBER));
         playerToFactionMap.put(requesterUuid, faction.getId());
         faction.addChatMessage(FactionChatMessage.createSystem(
-                Component.translatable("chat.warfront.faction.sys_joined", requesterName)));
+                Component.translatable("gui.warfront.faction.sys_joined", requesterName)));
 
         setDirty();
         syncToFaction(faction, approver.server);
 
         if (requesterPlayer != null) {
-            requesterPlayer.sendSystemMessage(Component.translatable("chat.warfront.faction.accepted", faction.getName()));
+            com.warfront.util.WarfrontMessages.sendChat(requesterPlayer, "chat.warfront.faction.accepted", faction.getName());
             syncToPlayer(requesterPlayer);
         }
 
@@ -206,11 +206,11 @@ public final class PlayerFactionData extends SavedData {
 
         faction.addInvite(target.getUUID());
         faction.addChatMessage(FactionChatMessage.createSystem(
-                Component.translatable("chat.warfront.faction.sys_invited", inviter.getName().getString(), targetPlayerName)));
+                Component.translatable("gui.warfront.faction.sys_invited", inviter.getName().getString(), targetPlayerName)));
 
         setDirty();
         sendFeedback(inviter, true, Component.translatable("feedback.warfront.faction.invited_player", targetPlayerName));
-        target.sendSystemMessage(Component.translatable("chat.warfront.faction.invited_target", inviter.getName().getString(), faction.getName(), faction.getName()));
+        com.warfront.util.WarfrontMessages.sendChat(target, "chat.warfront.faction.invited_target", inviter.getName().getString(), faction.getName(), faction.getName());
         syncToFaction(faction, inviter.server);
         return true;
     }
@@ -241,7 +241,7 @@ public final class PlayerFactionData extends SavedData {
         faction.removeMember(targetUuid);
         playerToFactionMap.remove(targetUuid);
         faction.addChatMessage(FactionChatMessage.createSystem(
-                Component.translatable("chat.warfront.faction.sys_kicked", targetMember.name())));
+                Component.translatable("gui.warfront.faction.sys_kicked", targetMember.name())));
 
         setDirty();
         sendFeedback(kicker, true, Component.translatable("feedback.warfront.faction.kicked_player", targetMember.name()));
@@ -249,7 +249,7 @@ public final class PlayerFactionData extends SavedData {
 
         ServerPlayer kickedPlayer = kicker.server.getPlayerList().getPlayer(targetUuid);
         if (kickedPlayer != null) {
-            kickedPlayer.sendSystemMessage(Component.translatable("chat.warfront.faction.kicked_notify", faction.getName()));
+            com.warfront.util.WarfrontMessages.sendChat(kickedPlayer, "chat.warfront.faction.kicked_notify", faction.getName());
             syncToPlayer(kickedPlayer);
         }
 
@@ -286,7 +286,7 @@ public final class PlayerFactionData extends SavedData {
                     FactionMember oldLeader = faction.getMember(newOwnerUuid);
                     faction.addMember(new FactionMember(newOwnerUuid, oldLeader.name(), FactionRole.LEADER));
                     faction.addChatMessage(FactionChatMessage.createSystem(
-                            Component.translatable("chat.warfront.faction.sys_leadership_transferred", oldLeader.name())));
+                            Component.translatable("gui.warfront.faction.sys_leadership_transferred", oldLeader.name())));
                 }
             }
         }
@@ -294,7 +294,7 @@ public final class PlayerFactionData extends SavedData {
         faction.removeMember(playerUuid);
         playerToFactionMap.remove(playerUuid);
         faction.addChatMessage(FactionChatMessage.createSystem(
-                Component.translatable("chat.warfront.faction.sys_left", playerName)));
+                Component.translatable("gui.warfront.faction.sys_left", playerName)));
 
         setDirty();
         sendFeedback(player, true, Component.translatable("feedback.warfront.faction.left_faction", faction.getName()));
@@ -324,7 +324,7 @@ public final class PlayerFactionData extends SavedData {
             playerToFactionMap.remove(memberUuid);
             ServerPlayer memberPlayer = owner.server.getPlayerList().getPlayer(memberUuid);
             if (memberPlayer != null) {
-                memberPlayer.sendSystemMessage(Component.translatable("chat.warfront.faction.disbanded_notify", name));
+                com.warfront.util.WarfrontMessages.sendChat(memberPlayer, "chat.warfront.faction.disbanded_notify", name);
                 syncToPlayer(memberPlayer);
             }
         }
@@ -409,7 +409,7 @@ public final class PlayerFactionData extends SavedData {
         faction.setDescription(newDesc != null ? newDesc.trim() : "");
         faction.setColor(newColor);
         faction.addChatMessage(FactionChatMessage.createSystem(
-                Component.translatable("chat.warfront.faction.sys_settings_updated")));
+                Component.translatable("gui.warfront.faction.sys_settings_updated")));
 
         setDirty();
         sendFeedback(owner, true, Component.translatable("feedback.warfront.faction.settings_updated"));

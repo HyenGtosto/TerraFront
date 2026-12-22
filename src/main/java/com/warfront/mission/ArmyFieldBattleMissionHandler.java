@@ -34,7 +34,8 @@ public final class ArmyFieldBattleMissionHandler implements MissionObjectiveHand
             ActiveSubRegionProgress progress,
             ServerPlayer player
     ) {
-        // Entity spawning mechanics will be integrated in the upcoming Phase 2 entity encounter subphase
+        com.warfront.region.army.ArmyEncampmentManager.ensureFieldBattleEncampment(level, regionX, regionZ, progress);
+        com.warfront.region.army.FieldArmyDirectorManager.onPlayerEngaged(level, regionX, regionZ, progress);
     }
 
     @Override
@@ -67,6 +68,11 @@ public final class ArmyFieldBattleMissionHandler implements MissionObjectiveHand
             }
         }
 
+        if (mob != null) {
+            com.warfront.region.army.ArmyEncampmentManager.onEntityKilled(level, regionX, regionZ, mob);
+            com.warfront.region.army.FieldArmyDirectorManager.onEntityKilled(level, regionX, regionZ, mob);
+        }
+
         progress.incrementKills();
         RegionData regions = RegionData.get(level);
         if (regions != null) {
@@ -95,6 +101,8 @@ public final class ArmyFieldBattleMissionHandler implements MissionObjectiveHand
             net.minecraft.world.level.block.state.BlockState state,
             ServerPlayer player
     ) {
+        com.warfront.region.army.ArmyEncampmentManager.onBlockBroken(level, regionX, regionZ, pos, state, player);
+        com.warfront.region.army.FieldArmyDirectorManager.onPlayerSiteDamage(regionX, regionZ, player, level.getGameTime());
         return false;
     }
 
@@ -105,7 +113,9 @@ public final class ArmyFieldBattleMissionHandler implements MissionObjectiveHand
             int subX, int subZ,
             ActiveSubRegionProgress progress
     ) {
-        // Disengage tracked mission mobs into staggered terminal dispersal
+        // Disengage tracked mission mobs into staggered terminal dispersal and restore encampment snapshots
+        com.warfront.region.army.FieldArmyDirectorManager.onBattleCleanup(level, regionX, regionZ);
+        com.warfront.region.army.ArmyEncampmentManager.teardownEncampmentForRegion(level, regionX, regionZ);
         if (progress != null) {
             for (UUID uuid : progress.trackedEntityUuids()) {
                 net.minecraft.world.entity.Entity e = level.getEntity(uuid);

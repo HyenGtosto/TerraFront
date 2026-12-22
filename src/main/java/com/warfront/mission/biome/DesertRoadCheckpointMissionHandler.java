@@ -221,8 +221,9 @@ public final class DesertRoadCheckpointMissionHandler implements MissionObjectiv
                 res.eastApproachPos()
         ));
 
-        if (isRetryRepair && player != null) {
-            player.displayClientMessage(Component.translatable("chat.warfront.mission.road_checkpoint_repaired"), true);
+        if (isRetryRepair) {
+            ActiveCampaignMissionManager.notifyAttackingPlayersActionbar(
+                    level, regionX, regionZ, "actionbar.warfront.mission.road_checkpoint_repaired");
         }
 
         RegionData regions = RegionData.get(level);
@@ -303,7 +304,7 @@ public final class DesertRoadCheckpointMissionHandler implements MissionObjectiv
         level.playSound(null, anchor.above(6), SoundEvents.RAID_HORN.value(), SoundSource.HOSTILE, 16.0F, 0.9F);
 
         ActiveCampaignMissionManager.notifyAttackingPlayersActionbar(
-                level, rx, rz, Component.translatable("chat.warfront.mission.road_checkpoint_reinforcements"));
+                level, rx, rz, "actionbar.warfront.mission.road_checkpoint_reinforcements");
 
         UUID instanceId = progress.missionInstanceId();
         RegionData regions = RegionData.get(level);
@@ -498,10 +499,8 @@ public final class DesertRoadCheckpointMissionHandler implements MissionObjectiv
             progress.structureBlockPositions().addAll(merged);
         }
 
-        ActiveCampaignMissionManager.notifyAttackingPlayers(
-                level, regionX, regionZ,
-                Component.translatable("chat.warfront.mission.road_checkpoint_cleared")
-        );
+        ActiveCampaignMissionManager.notifyAttackingPlayersChat(
+                level, regionX, regionZ, "chat.warfront.mission.road_checkpoint_cleared");
         ActiveCampaignMissionManager.completeMission(level, regionX, regionZ, subX, subZ, progress);
         return true;
     }

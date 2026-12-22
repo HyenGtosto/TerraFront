@@ -287,10 +287,8 @@ public final class AridExcavationSiteMissionHandler implements MissionObjectiveH
         }
 
         if (data.defenseIntegrity <= 35 && player != null) {
-            player.displayClientMessage(
-                    Component.translatable("chat.warfront.mission.defense_integrity_critical", data.defenseIntegrity),
-                    true
-            );
+            com.warfront.util.WarfrontMessages.sendActionBar(
+                    player, "actionbar.warfront.mission.defense_integrity_critical", data.defenseIntegrity);
         }
 
         data.holdoutRemainingSeconds = Math.max(0, data.holdoutRemainingSeconds - 1);
@@ -384,8 +382,9 @@ public final class AridExcavationSiteMissionHandler implements MissionObjectiveH
         spawnStationaryOreConvoy(level, instanceId, regionX, regionZ, subX, subZ, res, data);
         siteMap.put(instanceId, data);
 
-        if (isRetryRepair && player != null) {
-            player.displayClientMessage(Component.translatable("chat.warfront.mission.excavation_repaired"), true);
+        if (isRetryRepair) {
+            ActiveCampaignMissionManager.notifyAttackingPlayersActionbar(
+                    level, regionX, regionZ, "actionbar.warfront.mission.excavation_repaired");
         }
 
         RegionData regions = RegionData.get(level);
@@ -584,10 +583,8 @@ public final class AridExcavationSiteMissionHandler implements MissionObjectiveH
 
         level.playSound(null, data.anchor.getX(), data.anchor.getY(), data.anchor.getZ(),
                 SoundEvents.BELL_RESONATE, SoundSource.HOSTILE, 2.0F, 0.9F);
-        ActiveCampaignMissionManager.notifyAttackingPlayers(
-                level, regionX, regionZ,
-                Component.translatable("chat.warfront.mission.excavation_grace_start", GRACE_SECONDS)
-        );
+        ActiveCampaignMissionManager.notifyAttackingPlayersActionbar(
+                level, regionX, regionZ, "actionbar.warfront.mission.excavation_grace_start", GRACE_SECONDS);
 
         launchEscapingConvoy(level, regionX, regionZ, subX, subZ, progress, data);
 
@@ -648,10 +645,8 @@ public final class AridExcavationSiteMissionHandler implements MissionObjectiveH
         cart.setOnEscapedCallback(() -> onConvoyEscaped(level, regionX, regionZ, progress, data));
         cart.setStationaryMode(false);
 
-        ActiveCampaignMissionManager.notifyAttackingPlayers(
-                level, regionX, regionZ,
-                Component.translatable("chat.warfront.mission.excavation_convoy_fleeing")
-        );
+        ActiveCampaignMissionManager.notifyAttackingPlayersActionbar(
+                level, regionX, regionZ, "actionbar.warfront.mission.excavation_convoy_fleeing");
     }
 
     private void onConvoyEscaped(
@@ -668,10 +663,8 @@ public final class AridExcavationSiteMissionHandler implements MissionObjectiveH
 
         level.playSound(null, data.anchor.getX(), data.anchor.getY(), data.anchor.getZ(),
                 SoundEvents.RAID_HORN.value(), SoundSource.HOSTILE, 2.5F, 0.85F);
-        ActiveCampaignMissionManager.notifyAttackingPlayers(
-                level, regionX, regionZ,
-                Component.translatable("chat.warfront.mission.excavation_convoy_escaped")
-        );
+        ActiveCampaignMissionManager.notifyAttackingPlayersActionbar(
+                level, regionX, regionZ, "actionbar.warfront.mission.excavation_convoy_escaped");
     }
 
     private void discardConvoyEntities(ServerLevel level, ExcavationSiteData data) {
@@ -716,10 +709,8 @@ public final class AridExcavationSiteMissionHandler implements MissionObjectiveH
 
         level.playSound(null, data.anchor.getX(), data.anchor.getY(), data.anchor.getZ(),
                 SoundEvents.RAID_HORN.value(), SoundSource.HOSTILE, 2.5F, 1.0F);
-        ActiveCampaignMissionManager.notifyAttackingPlayers(
-                level, regionX, regionZ,
-                Component.translatable("chat.warfront.mission.excavation_assault_start", HOLDOUT_SECONDS)
-        );
+        ActiveCampaignMissionManager.notifyAttackingPlayersActionbar(
+                level, regionX, regionZ, "actionbar.warfront.mission.excavation_assault_start", HOLDOUT_SECONDS);
 
         spawnAllAroundAssaultWave(level, regionX, regionZ, subX, subZ, progress, data, now);
         ActiveCampaignMissionManager.broadcastHudUpdate(level, regionX, regionZ, subX, subZ, progress);
@@ -821,10 +812,8 @@ public final class AridExcavationSiteMissionHandler implements MissionObjectiveH
         progress.structureBlockPositions().clear();
         progress.structureBlockPositions().addAll(fullMerged);
 
-        ActiveCampaignMissionManager.notifyAttackingPlayers(
-                level, regionX, regionZ,
-                Component.translatable("chat.warfront.mission.excavation_secured")
-        );
+        ActiveCampaignMissionManager.notifyAttackingPlayersChat(
+                level, regionX, regionZ, "chat.warfront.mission.excavation_secured");
         ActiveCampaignMissionManager.completeMission(level, regionX, regionZ, subX, subZ, progress);
     }
 

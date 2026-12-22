@@ -73,6 +73,9 @@ public final class Warfront {
         NeoForge.EVENT_BUS.addListener(com.warfront.event.MissionBlockEventHandler::onPistonPre);
         NeoForge.EVENT_BUS.addListener(com.warfront.mission.site.snapshot.PendingSalvageManager::onContainerClose);
         NeoForge.EVENT_BUS.addListener(com.warfront.ai.AIAttackManager::onServerTick);
+        NeoForge.EVENT_BUS.addListener(com.warfront.region.army.ArmyEncampmentManager::onServerTick);
+        NeoForge.EVENT_BUS.addListener(com.warfront.region.army.FieldArmyDirectorManager::onServerTick);
+        NeoForge.EVENT_BUS.addListener(com.warfront.region.army.FieldArmyDirectorManager::onMobDespawn);
         NeoForge.EVENT_BUS.addListener(com.warfront.ai.GarrisonAlertManager::onServerTick);
         NeoForge.EVENT_BUS.addListener(com.warfront.ai.WallBreakerDistressManager::onServerTick);
         NeoForge.EVENT_BUS.addListener(com.warfront.mission.FieldBattleManager::onServerTick);
@@ -101,6 +104,7 @@ public final class Warfront {
         NeoForge.EVENT_BUS.addListener(com.warfront.effect.CryoFreezeHandler::onLivingIncomingDamage);
         NeoForge.EVENT_BUS.addListener(com.warfront.effect.CryoFreezeHandler::onEntityJoinLevel);
         NeoForge.EVENT_BUS.addListener(com.warfront.effect.CryoFreezeHandler::onLivingChangeTarget);
+        NeoForge.EVENT_BUS.addListener(com.warfront.entity.EmplacementSeatEntity::onEntityMount);
         NeoForge.EVENT_BUS.addListener(com.warfront.entity.AlliedFactionHelper::onLivingChangeTarget);
         NeoForge.EVENT_BUS.addListener(com.warfront.entity.AlliedFactionHelper::onProjectileImpact);
         NeoForge.EVENT_BUS.addListener(com.warfront.entity.AlliedFactionHelper::onLivingIncomingDamage);

@@ -187,10 +187,9 @@ public final class PlainsTrenchRedoubtMissionHandler implements MissionObjective
                     changed = true;
                     int destroyedCount = progress.secondaryTargetProgress() - data.remainingMortars.size();
                     progress.setSecondaryCurrentProgress(destroyedCount);
-                    ActiveCampaignMissionManager.notifyAttackingPlayers(
-                            level, regionX, regionZ,
-                            Component.translatable("chat.warfront.mission.trench_mortar_destroyed",
-                                    destroyedCount, progress.secondaryTargetProgress()));
+                    ActiveCampaignMissionManager.notifyAttackingPlayersActionbar(
+                            level, regionX, regionZ, "actionbar.warfront.mission.trench_mortar_destroyed",
+                            destroyedCount, progress.secondaryTargetProgress());
                 }
             }
 
@@ -269,9 +268,8 @@ public final class PlainsTrenchRedoubtMissionHandler implements MissionObjective
         }
 
         if (data.defenseIntegrity <= 35 && player != null) {
-            player.displayClientMessage(
-                    Component.translatable("chat.warfront.mission.defense_integrity_critical", data.defenseIntegrity),
-                    true);
+            com.warfront.util.WarfrontMessages.sendActionBar(
+                    player, "actionbar.warfront.mission.defense_integrity_critical", data.defenseIntegrity);
         }
 
         data.holdoutRemainingSeconds = Math.max(0, data.holdoutRemainingSeconds - 1);
@@ -355,8 +353,9 @@ public final class PlainsTrenchRedoubtMissionHandler implements MissionObjective
         progress.setSecondaryTargetProgress(mortarCount);
         progress.setSecondaryCurrentProgress(0);
 
-        if (isRetryRepair && player != null) {
-            player.displayClientMessage(Component.translatable("chat.warfront.mission.trench_repaired"), true);
+        if (isRetryRepair) {
+            ActiveCampaignMissionManager.notifyAttackingPlayersActionbar(
+                    level, regionX, regionZ, "actionbar.warfront.mission.trench_repaired");
         }
 
         RegionData regions = RegionData.get(level);
@@ -465,9 +464,8 @@ public final class PlainsTrenchRedoubtMissionHandler implements MissionObjective
         progress.setSecondaryCurrentProgress(0);
 
         level.playSound(null, data.anchor, SoundEvents.RAID_HORN.value(), SoundSource.HOSTILE, 1.5F, 1.0F);
-        ActiveCampaignMissionManager.notifyAttackingPlayers(
-                level, regionX, regionZ,
-                Component.translatable("chat.warfront.mission.trench_grace_start", GRACE_SECONDS));
+        ActiveCampaignMissionManager.notifyAttackingPlayersActionbar(
+                level, regionX, regionZ, "actionbar.warfront.mission.trench_grace_start", GRACE_SECONDS);
 
         RegionData regions = RegionData.get(level);
         if (regions != null) regions.setDirty();
@@ -494,9 +492,8 @@ public final class PlainsTrenchRedoubtMissionHandler implements MissionObjective
         progress.setSecondaryCurrentProgress(HOLDOUT_SECONDS);
 
         level.playSound(null, data.anchor, SoundEvents.RAID_HORN.value(), SoundSource.HOSTILE, 2.0F, 0.85F);
-        ActiveCampaignMissionManager.notifyAttackingPlayers(
-                level, regionX, regionZ,
-                Component.translatable("chat.warfront.mission.trench_assault_start", HOLDOUT_SECONDS));
+        ActiveCampaignMissionManager.notifyAttackingPlayersActionbar(
+                level, regionX, regionZ, "actionbar.warfront.mission.trench_assault_start", HOLDOUT_SECONDS);
 
         spawnAllAroundAssaultWave(level, regionX, regionZ, subX, subZ, progress, data, now);
         ActiveCampaignMissionManager.broadcastHudUpdate(level, regionX, regionZ, subX, subZ, progress);
@@ -600,9 +597,8 @@ public final class PlainsTrenchRedoubtMissionHandler implements MissionObjective
         progress.structureBlockPositions().clear();
         progress.structureBlockPositions().addAll(fullStructure);
 
-        ActiveCampaignMissionManager.notifyAttackingPlayers(
-                level, regionX, regionZ,
-                Component.translatable("chat.warfront.mission.trench_secured"));
+        ActiveCampaignMissionManager.notifyAttackingPlayersChat(
+                level, regionX, regionZ, "chat.warfront.mission.trench_secured");
         ActiveCampaignMissionManager.completeMission(level, regionX, regionZ, subX, subZ, progress);
     }
 
@@ -832,10 +828,9 @@ public final class PlainsTrenchRedoubtMissionHandler implements MissionObjective
             RegionData regions = RegionData.get(level);
             if (regions != null) regions.setDirty();
 
-            ActiveCampaignMissionManager.notifyAttackingPlayers(
-                    level, regionX, regionZ,
-                    Component.translatable("chat.warfront.mission.trench_mortar_destroyed",
-                            destroyed, progress.secondaryTargetProgress()));
+            ActiveCampaignMissionManager.notifyAttackingPlayersActionbar(
+                    level, regionX, regionZ, "actionbar.warfront.mission.trench_mortar_destroyed",
+                    destroyed, progress.secondaryTargetProgress());
 
             if (data.phase1GarrisonUuids.isEmpty() && data.remainingMortars.isEmpty()) {
                 beginGracePeriod(level, regionX, regionZ, subX, subZ, progress, data, level.getGameTime());

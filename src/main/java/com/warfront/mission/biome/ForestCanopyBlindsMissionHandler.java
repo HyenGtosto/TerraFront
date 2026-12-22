@@ -176,10 +176,8 @@ public final class ForestCanopyBlindsMissionHandler implements MissionObjectiveH
             if (regions != null) regions.setDirty();
 
             if (progress.currentProgress() >= progress.targetProgress() || progress.trackedEntityUuids().isEmpty()) {
-                ActiveCampaignMissionManager.notifyAttackingPlayers(
-                        level, regionX, regionZ,
-                        Component.translatable("chat.warfront.mission.canopy_blinds_neutralized")
-                );
+                ActiveCampaignMissionManager.notifyAttackingPlayersChat(
+                        level, regionX, regionZ, "chat.warfront.mission.canopy_blinds_neutralized");
                 ActiveCampaignMissionManager.completeMission(level, regionX, regionZ, subX, subZ, progress);
             } else {
                 ActiveCampaignMissionManager.broadcastHudUpdate(level, regionX, regionZ, subX, subZ, progress);

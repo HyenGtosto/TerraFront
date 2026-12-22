@@ -199,8 +199,9 @@ public final class MountainLookoutPostMissionHandler implements MissionObjective
         );
         lookoutSiteMap.put(instanceId, siteData);
 
-        if (isRetryRepair && player != null) {
-            player.displayClientMessage(Component.translatable("chat.warfront.mission.lookout_post_repaired"), true);
+        if (isRetryRepair) {
+            ActiveCampaignMissionManager.notifyAttackingPlayersActionbar(
+                    level, regionX, regionZ, "actionbar.warfront.mission.lookout_post_repaired");
         }
 
         RegionData regions = RegionData.get(level);
@@ -362,10 +363,8 @@ public final class MountainLookoutPostMissionHandler implements MissionObjective
             progress.structureBlockPositions().addAll(fullMerged);
         }
 
-        ActiveCampaignMissionManager.notifyAttackingPlayers(
-                level, regionX, regionZ,
-                Component.translatable("chat.warfront.mission.lookout_post_neutralized")
-        );
+        ActiveCampaignMissionManager.notifyAttackingPlayersChat(
+                level, regionX, regionZ, "chat.warfront.mission.lookout_post_neutralized");
         ActiveCampaignMissionManager.completeMission(level, regionX, regionZ, subX, subZ, progress);
         return true;
     }

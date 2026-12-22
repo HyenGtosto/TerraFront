@@ -156,20 +156,38 @@ public final class BaseGarrisonManager {
             boolean baseCompletelyEmpty = (livingCount == 0);
 
             PillagerHQGarrisonDefinition hqDef = (def instanceof PillagerHQGarrisonDefinition h) ? h : null;
-            Boolean cachedKeepIsSlotA = (hqDef != null)
-                    ? com.warfront.region.base.HQLayoutGeometry.resolveKeepIsSlotA(level, state.baseAnchor())
+            PillagerHQGarrisonDefinition.HQWingSlotCache wingCache = (hqDef != null)
+                    ? PillagerHQGarrisonDefinition.HQWingSlotCache.resolve(level, state.baseAnchor())
                     : null;
+            if (ensureMissingApplicableSlots(level, state, def, hqDef, wingCache)) {
+                data.setDirty();
+            }
+
+            RegionData.SiegeCampaign siege = (regions != null) ? regions.getSiege(rx, rz) : null;
+            int completedSubMask = (siege != null) ? ((~siege.activeSubRegionsMask()) & 0xF) : 0;
 
             for (GarrisonSlot slot : state.getSlots()) {
                 boolean applicable = (hqDef != null)
-                        ? hqDef.isSlotApplicableWithCachedKeep(slot.slotIndex(), cachedKeepIsSlotA)
+                        ? hqDef.isSlotApplicableWithCache(slot.slotIndex(), wingCache)
                         : def.isSlotApplicable(level, state.baseAnchor(), slot.slotIndex());
                 if (!applicable) {
                     continue;
                 }
+                if (hqDef != null && wingCache != null) {
+                    Boolean wingIsSlotA = wingCache.isSlotAForWing(slot.slotIndex());
+                    if (wingIsSlotA != null) {
+                        int wingBit = com.warfront.region.base.HQLayoutGeometry.resolveWingSubBit(state.baseAnchor(), wingIsSlotA);
+                        int wingSubX = wingBit & 1;
+                        int wingSubZ = (wingBit >> 1) & 1;
+                        if ((completedSubMask & (1 << wingBit)) != 0
+                                || ActiveCampaignMissionManager.hasActiveMission(rx, rz, wingSubX, wingSubZ)) {
+                            continue;
+                        }
+                    }
+                }
                 UUID uuid = slot.getEntityUuid();
                 BlockPos spawnPos = (hqDef != null)
-                        ? hqDef.getSlotSpawnPos(level, state.baseAnchor(), slot.slotIndex(), cachedKeepIsSlotA)
+                        ? hqDef.getSlotSpawnPos(level, state.baseAnchor(), slot.slotIndex(), wingCache)
                         : def.getSlotSpawnPos(level, state.baseAnchor(), slot.slotIndex());
 
                 if (uuid != null) {
@@ -250,31 +268,46 @@ public final class BaseGarrisonManager {
             return;
         }
 
-        boolean isKeepMission = progress.missionType() == com.warfront.mission.MissionType.BASE_KILL_COMMANDER;
+        com.warfront.mission.MissionType mType = progress.missionType();
+        boolean isKeepMission = mType == com.warfront.mission.MissionType.BASE_KILL_COMMANDER;
+        boolean isIntelMission = mType == com.warfront.mission.MissionType.BASE_DESTROY_INTEL;
+        boolean isSupplyMission = mType == com.warfront.mission.MissionType.BASE_DESTROY_SUPPLIES;
 
         int livingEnlisted = 0;
         int instantRespawned = 0;
 
         PillagerHQGarrisonDefinition hqDef = (def instanceof PillagerHQGarrisonDefinition h) ? h : null;
-        Boolean cachedKeepIsSlotA = (hqDef != null)
-                ? com.warfront.region.base.HQLayoutGeometry.resolveKeepIsSlotA(level, anchor)
+        PillagerHQGarrisonDefinition.HQWingSlotCache wingCache = (hqDef != null)
+                ? PillagerHQGarrisonDefinition.HQWingSlotCache.resolve(level, anchor)
                 : null;
+        if (ensureMissingApplicableSlots(level, state, def, hqDef, wingCache)) {
+            data.setDirty();
+        }
 
         for (GarrisonSlot slot : state.getSlots()) {
             boolean applicable = (hqDef != null)
-                    ? hqDef.isSlotApplicableWithCachedKeep(slot.slotIndex(), cachedKeepIsSlotA)
+                    ? hqDef.isSlotApplicableWithCache(slot.slotIndex(), wingCache)
                     : def.isSlotApplicable(level, anchor, slot.slotIndex());
             if (!applicable) {
                 continue;
             }
-            // Tri-Partite HQ Filtering: BASE_KILL_COMMANDER only activates Keep wing and fortress shell walls
-            if (isKeepMission && !slot.roleId().startsWith("WING_A_") && !slot.roleId().startsWith("WALL_")) {
+            String roleId = slot.roleId();
+            // Per-wing HQ Filtering: only activate fortress shell walls + the targeted wing
+            if (isKeepMission && !roleId.startsWith("WING_A_") && !roleId.startsWith("WALL_")) {
+                continue;
+            }
+            if (isIntelMission && !roleId.startsWith("WING_INTEL_") && !roleId.startsWith("WALL_")) {
+                continue;
+            }
+            if (isSupplyMission && !roleId.startsWith("WING_SUPPLY_") && !roleId.startsWith("WALL_")) {
                 continue;
             }
 
-            boolean enlistInProgress = !isKeepMission;
+            boolean enlistInProgress = isIntelMission
+                    ? roleId.startsWith("WING_INTEL_")
+                    : (!isKeepMission && !isSupplyMission);
             BlockPos spawnPos = (hqDef != null)
-                    ? hqDef.getSlotSpawnPos(level, anchor, slot.slotIndex(), cachedKeepIsSlotA)
+                    ? hqDef.getSlotSpawnPos(level, anchor, slot.slotIndex(), wingCache)
                     : def.getSlotSpawnPos(level, anchor, slot.slotIndex());
             UUID uuid = slot.getEntityUuid();
             Entity existing = (uuid != null) ? level.getEntity(uuid) : null;
@@ -392,6 +425,69 @@ public final class BaseGarrisonManager {
         data.removeGarrison(rx, rz);
         data.setDirty();
         Warfront.LOGGER.info("[Warfront] Garrison cleared and purged for conquered Region ({}, {}).", rx, rz);
+    }
+
+    /**
+     * Disperses surviving garrison mobs belonging to a specific HQ wing role prefix
+     * and clears their slot UUIDs so defeated wing defenders do not respawn during the siege.
+     */
+    public static void disperseWingSlotsOnVictory(ServerLevel level, int rx, int rz, String rolePrefix) {
+        if (level == null || rolePrefix == null || rolePrefix.isEmpty()) {
+            return;
+        }
+        BaseGarrisonData gData = BaseGarrisonData.get(level);
+        if (gData == null) {
+            return;
+        }
+        BaseGarrisonState gState = gData.getGarrison(rx, rz);
+        if (gState == null) {
+            return;
+        }
+        boolean modified = false;
+        for (GarrisonSlot slot : gState.getSlots()) {
+            if (slot.roleId().startsWith(rolePrefix)) {
+                UUID gUuid = slot.getEntityUuid();
+                if (gUuid != null) {
+                    Entity gEntity = level.getEntity(gUuid);
+                    if (gEntity instanceof Mob gMob && gMob.isAlive()) {
+                        level.sendParticles(ParticleTypes.POOF, gMob.getX(), gMob.getY() + 0.5D, gMob.getZ(), 12, 0.3D, 0.5D, 0.3D, 0.05D);
+                        gMob.discard();
+                    }
+                    MissionEntityTracker.unregisterMissionMob(gUuid);
+                    slot.setEntityUuid(null);
+                    slot.setRespawnGameTime(-1L);
+                    modified = true;
+                }
+            }
+        }
+        if (modified) {
+            gData.setDirty();
+        }
+    }
+
+    private static boolean ensureMissingApplicableSlots(
+            ServerLevel level,
+            BaseGarrisonState state,
+            BaseGarrisonDefinition def,
+            PillagerHQGarrisonDefinition hqDef,
+            PillagerHQGarrisonDefinition.HQWingSlotCache wingCache
+    ) {
+        boolean added = false;
+        int slotCount = def.getSlotCount();
+        for (int i = 0; i < slotCount; i++) {
+            if (state.getSlot(i) != null) {
+                continue;
+            }
+            boolean applicable = (hqDef != null)
+                    ? hqDef.isSlotApplicableWithCache(i, wingCache)
+                    : def.isSlotApplicable(level, state.baseAnchor(), i);
+            if (!applicable) {
+                continue;
+            }
+            state.addSlot(new GarrisonSlot(i, def.getSlotRoleId(i), null, 0L));
+            added = true;
+        }
+        return added;
     }
 
     /**

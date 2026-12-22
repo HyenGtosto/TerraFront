@@ -50,6 +50,9 @@ public final class WarfrontClientPayloadHandlers {
     public static void handleRegionMap(RegionMapPayload payload, IPayloadContext context) {
         context.enqueueWork(() -> {
             ClientRegionTerrainCache.ingest(payload);
+            if (payload.viewType() == com.warfront.map.MapViewType.COMMAND) {
+                com.warfront.client.map.ClientCommandMapCache.updateFromPayload(payload);
+            }
             if (Minecraft.getInstance().screen instanceof RegionMapScreen screen) {
                 if (screen.getViewType() != payload.viewType()) {
                     return;

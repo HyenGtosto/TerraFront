@@ -903,8 +903,11 @@ public final class RegionData extends SavedData {
         }
     }
 
-    public static void broadcastTitle(ServerLevel level, Component title, Component subtitle) {
+    public static void broadcastTitleToFactions(ServerLevel level, Component title, Component subtitle, UUID... factionIds) {
         if (level == null || level.getServer() == null) return;
+        List<ServerPlayer> recipients = com.warfront.util.WarfrontMessages.resolveFactionPlayersInLevel(
+                level, com.warfront.util.WarfrontMessages.collectNonNullIds(factionIds));
+        if (recipients.isEmpty()) return;
         net.minecraft.network.protocol.game.ClientboundSetTitlesAnimationPacket animPacket =
                 new net.minecraft.network.protocol.game.ClientboundSetTitlesAnimationPacket(5, 30, 5); // 30 ticks = 1.5 seconds
         net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket titlePacket =
@@ -912,13 +915,11 @@ public final class RegionData extends SavedData {
         net.minecraft.network.protocol.game.ClientboundSetSubtitleTextPacket subtitlePacket =
                 (subtitle != null) ? new net.minecraft.network.protocol.game.ClientboundSetSubtitleTextPacket(subtitle) : null;
 
-        for (net.minecraft.server.level.ServerPlayer player : level.getServer().getPlayerList().getPlayers()) {
-            if (player.level() == level) {
-                player.connection.send(animPacket);
-                player.connection.send(titlePacket);
-                if (subtitlePacket != null) {
-                    player.connection.send(subtitlePacket);
-                }
+        for (ServerPlayer player : recipients) {
+            player.connection.send(animPacket);
+            player.connection.send(titlePacket);
+            if (subtitlePacket != null) {
+                player.connection.send(subtitlePacket);
             }
         }
     }

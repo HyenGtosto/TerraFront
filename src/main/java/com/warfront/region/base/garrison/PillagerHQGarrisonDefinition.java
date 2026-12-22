@@ -6,6 +6,8 @@ import com.warfront.entity.pillager.*;
 import com.warfront.ai.goal.hq.HQStablesScoutGuardGoal;
 import com.warfront.ai.goal.hq.HQWallIroncladPatrolGoal;
 import com.warfront.ai.goal.hq.HQWallSentryGuardGoal;
+import com.warfront.mission.MissionProfile;
+import com.warfront.mission.MissionType;
 import com.warfront.region.RegionData;
 import com.warfront.region.base.HQLayoutGeometry;
 import net.minecraft.core.BlockPos;
@@ -25,28 +27,71 @@ import javax.annotation.Nullable;
 
 /**
  * Concrete garrison definition for the modular Pillager Headquarters ($52 \times 93$ shell).
- * Governs 60 persistent tracked slots partitioned across two operational layers:
+ * Governs 116 persistent tracked slots partitioned across the fortress shell and its 3 modular wings:
  * <ul>
- *   <li>Slots 0–48: Fortress Shell Wall, Tower &amp; Courtyard Sentries (49 entities)
- *       - 4 Corner Towers (20 entities: 4 loot warriors, 8 outlook rapidbows, 8 ballista warriors)
- *       - Long Side Walls (22 entities: 8 Cannoneers, 12 Marksmen/Riflemen with P(R) upgrade, 2 patrolling Ironclads)
- *       - Entrance Walls (6 entities: 4 cannoneers, 2 gatehouse elites)
- *       - Ground Courtyard Gate-to-Gate Patrol (1 patrolling Ironclad)</li>
- *   <li>Slots 49–59: Commander's Keep (11 entities)
- *       - Commander, Watchtower Cannoneer, Entrance Ironclad Bulwark, Office Elite,
- *         First Floor Warrior, 2 First Floor Marksmen, 2 Map Rapidbows, 2 Stables Scouts</li>
+ *   <li>Slots 0–48: Fortress Shell Wall, Tower &amp; Courtyard Sentries (49 entities)</li>
+ *   <li>Slots 49–59: Commander's Keep (11 entities, role prefix {@code WING_A_} kept for save compatibility)</li>
+ *   <li>Slots 60–87: Intelligence Center &amp; Radar Station (28 entities, role prefix {@code WING_INTEL_})</li>
+ *   <li>Slots 88–115: Supply Depot &amp; Freight Loading Dock (28 entities, role prefix {@code WING_SUPPLY_})</li>
  * </ul>
  */
 public final class PillagerHQGarrisonDefinition implements BaseGarrisonDefinition {
 
     public static final PillagerHQGarrisonDefinition INSTANCE = new PillagerHQGarrisonDefinition();
-    public static final int TOTAL_SLOTS = 60;
+    public static final int TOTAL_SLOTS = 116;
     public static final int SHELL_SLOT_END = 48;
     public static final int KEEP_SLOT_START = 49;
     public static final int KEEP_SLOT_END = 59;
+    public static final int INTEL_SLOT_START = 60;
+    public static final int INTEL_SLOT_END = 87;
+    public static final int SUPPLY_SLOT_START = 88;
+    public static final int SUPPLY_SLOT_END = 115;
 
     public static final Vec3i SHELL_SIZE = new Vec3i(52, 17, 93);
     public static final Vec3i KEEP_SIZE = HQLayoutGeometry.KEEP_SIZE;
+
+    /**
+     * Cached slot-placement lookup for all 3 modular HQ wings resolved from a single contract roll.
+     * A {@code null} entry means that wing is not present in this HQ's 2-of-3 {@link MissionProfile.HQWingContract}.
+     */
+    public record HQWingSlotCache(
+            @Nullable Boolean keepIsSlotA,
+            @Nullable Boolean intelIsSlotA,
+            @Nullable Boolean supplyIsSlotA
+    ) {
+        public static HQWingSlotCache resolve(@Nullable ServerLevel level, @Nullable BlockPos anchor) {
+            if (level == null || anchor == null) {
+                return new HQWingSlotCache(null, null, null);
+            }
+            int rx = Math.floorDiv(anchor.getX(), RegionData.REGION_SIZE_BLOCKS);
+            int rz = Math.floorDiv(anchor.getZ(), RegionData.REGION_SIZE_BLOCKS);
+            MissionProfile.HQWingContract contract = MissionProfile.getHQWingContract(level.getSeed(), rx, rz, anchor);
+            int subABit = HQLayoutGeometry.getSubABit(anchor);
+            int subBBit = HQLayoutGeometry.getSubBBit(anchor);
+            MissionType typeA = contract.getTypeForBit(subABit);
+            MissionType typeB = contract.getTypeForBit(subBBit);
+            return new HQWingSlotCache(
+                    findSlot(typeA, typeB, MissionType.BASE_KILL_COMMANDER),
+                    findSlot(typeA, typeB, MissionType.BASE_DESTROY_INTEL),
+                    findSlot(typeA, typeB, MissionType.BASE_DESTROY_SUPPLIES)
+            );
+        }
+
+        @Nullable
+        private static Boolean findSlot(@Nullable MissionType typeA, @Nullable MissionType typeB, MissionType target) {
+            if (typeA == target) return Boolean.TRUE;
+            if (typeB == target) return Boolean.FALSE;
+            return null;
+        }
+
+        @Nullable
+        public Boolean isSlotAForWing(int slotIndex) {
+            if (slotIndex >= KEEP_SLOT_START && slotIndex <= KEEP_SLOT_END) return keepIsSlotA;
+            if (slotIndex >= INTEL_SLOT_START && slotIndex <= INTEL_SLOT_END) return intelIsSlotA;
+            if (slotIndex >= SUPPLY_SLOT_START && slotIndex <= SUPPLY_SLOT_END) return supplyIsSlotA;
+            return null;
+        }
+    }
 
     private PillagerHQGarrisonDefinition() {
     }
@@ -136,6 +181,66 @@ public final class PillagerHQGarrisonDefinition implements BaseGarrisonDefinitio
             case 57 -> "WING_A_MAP_RAPIDBOW_2";
             case 58 -> "WING_A_STABLES_SCOUT_1";
             case 59 -> "WING_A_STABLES_SCOUT_2";
+
+            // --- Intelligence Center & Radar Station (Slots 60-87, 28 entities) ---
+            case 60 -> "WING_INTEL_STAIRS_F1_IRONCLAD_1";
+            case 61 -> "WING_INTEL_STAIRS_F1_IRONCLAD_2";
+            case 62 -> "WING_INTEL_STAIRS_F2_IRONCLAD_1";
+            case 63 -> "WING_INTEL_STAIRS_F2_IRONCLAD_2";
+            case 64 -> "WING_INTEL_RADAR_DOOR_IRONCLAD";
+            case 65 -> "WING_INTEL_F1_MARKSMAN_1";
+            case 66 -> "WING_INTEL_F1_MARKSMAN_2";
+            case 67 -> "WING_INTEL_F1_RIFLEMAN_1";
+            case 68 -> "WING_INTEL_F1_RIFLEMAN_2";
+            case 69 -> "WING_INTEL_F1_RIFLEMAN_3";
+            case 70 -> "WING_INTEL_F1_MARKSMAN_3";
+            case 71 -> "WING_INTEL_F1_ALCHEMIST";
+            case 72 -> "WING_INTEL_F2_RAPIDBOW_1";
+            case 73 -> "WING_INTEL_F2_RAPIDBOW_2";
+            case 74 -> "WING_INTEL_F2_RIFLEMAN_1";
+            case 75 -> "WING_INTEL_F2_RIFLEMAN_2";
+            case 76 -> "WING_INTEL_F2_MARKSMAN_1";
+            case 77 -> "WING_INTEL_F2_MARKSMAN_2";
+            case 78 -> "WING_INTEL_F2_ALCHEMIST";
+            case 79 -> "WING_INTEL_ROOF_RIFLEMAN_1";
+            case 80 -> "WING_INTEL_ROOF_RAPIDBOW";
+            case 81 -> "WING_INTEL_ROOF_RIFLEMAN_2";
+            case 82 -> "WING_INTEL_ROOF_RIFLEMAN_3";
+            case 83 -> "WING_INTEL_ROOF_MARKSMAN";
+            case 84 -> "WING_INTEL_RADAR_MARKSMAN_1";
+            case 85 -> "WING_INTEL_RADAR_MARKSMAN_2";
+            case 86 -> "WING_INTEL_RADAR_ROOF_RAPIDBOW_1";
+            case 87 -> "WING_INTEL_RADAR_ROOF_RAPIDBOW_2";
+
+            // --- Supply Depot & Freight Loading Dock (Slots 88-115, 28 entities) ---
+            case 88 -> "WING_SUPPLY_WAREHOUSE_ELITE";
+            case 89 -> "WING_SUPPLY_WAREHOUSE_WARRIOR_1";
+            case 90 -> "WING_SUPPLY_WAREHOUSE_LEGIONNAIRE_1";
+            case 91 -> "WING_SUPPLY_WAREHOUSE_MARKSMAN_1";
+            case 92 -> "WING_SUPPLY_WAREHOUSE_LEGIONNAIRE_2";
+            case 93 -> "WING_SUPPLY_WAREHOUSE_IRONCLAD_1";
+            case 94 -> "WING_SUPPLY_WAREHOUSE_IRONCLAD_2";
+            case 95 -> "WING_SUPPLY_WAREHOUSE_MARKSMAN_2";
+            case 96 -> "WING_SUPPLY_WAREHOUSE_WARRIOR_2";
+            case 97 -> "WING_SUPPLY_WAREHOUSE_MARKSMAN_3";
+            case 98 -> "WING_SUPPLY_WAREHOUSE_LEGIONNAIRE_3";
+            case 99 -> "WING_SUPPLY_WAREHOUSE_MARKSMAN_4";
+            case 100 -> "WING_SUPPLY_ROAD_WARRIOR_1";
+            case 101 -> "WING_SUPPLY_ROAD_MARKSMAN_1";
+            case 102 -> "WING_SUPPLY_ROAD_LEGIONNAIRE_1";
+            case 103 -> "WING_SUPPLY_ROAD_ALCHEMIST";
+            case 104 -> "WING_SUPPLY_ROAD_ELITE";
+            case 105 -> "WING_SUPPLY_ROAD_LEGIONNAIRE_2";
+            case 106 -> "WING_SUPPLY_ROAD_MARKSMAN_2";
+            case 107 -> "WING_SUPPLY_ROAD_WARRIOR_2";
+            case 108 -> "WING_SUPPLY_DOCK_IRONCLAD_1";
+            case 109 -> "WING_SUPPLY_DOCK_IRONCLAD_2";
+            case 110 -> "WING_SUPPLY_DOCK_WARRIOR_1";
+            case 111 -> "WING_SUPPLY_DOCK_WARRIOR_2";
+            case 112 -> "WING_SUPPLY_DOCK_LEGIONNAIRE";
+            case 113 -> "WING_SUPPLY_DOCK_ALCHEMIST";
+            case 114 -> "WING_SUPPLY_DOCK_MARKSMAN_1";
+            case 115 -> "WING_SUPPLY_DOCK_MARKSMAN_2";
 
             default -> "UNKNOWN_" + slotIndex;
         };
@@ -271,47 +376,139 @@ public final class PillagerHQGarrisonDefinition implements BaseGarrisonDefinitio
         };
     }
 
+    public static BlockPos getLocalIntelPos(int slotIndex) {
+        return switch (slotIndex) {
+            case 60 -> new BlockPos(13, 1, 24);
+            case 61 -> new BlockPos(15, 1, 24);
+            case 62 -> new BlockPos(6, 7, 31);
+            case 63 -> new BlockPos(8, 7, 31);
+            case 64 -> new BlockPos(28, 1, 19);
+            case 65 -> new BlockPos(13, 1, 17);
+            case 66 -> new BlockPos(13, 1, 20);
+            case 67 -> new BlockPos(9, 1, 18);
+            case 68 -> new BlockPos(6, 1, 12);
+            case 69 -> new BlockPos(14, 1, 12);
+            case 70 -> new BlockPos(11, 1, 7);
+            case 71 -> new BlockPos(11, 1, 29);
+            case 72 -> new BlockPos(9, 7, 10);
+            case 73 -> new BlockPos(11, 7, 10);
+            case 74 -> new BlockPos(5, 7, 10);
+            case 75 -> new BlockPos(15, 7, 10);
+            case 76 -> new BlockPos(6, 7, 18);
+            case 77 -> new BlockPos(14, 7, 18);
+            case 78 -> new BlockPos(10, 7, 21);
+            case 79 -> new BlockPos(16, 13, 11);
+            case 80 -> new BlockPos(16, 13, 17);
+            case 81 -> new BlockPos(16, 13, 23);
+            case 82 -> new BlockPos(5, 13, 14);
+            case 83 -> new BlockPos(10, 13, 6);
+            case 84 -> new BlockPos(31, 1, 16);
+            case 85 -> new BlockPos(31, 1, 22);
+            case 86 -> new BlockPos(27, 7, 15);
+            case 87 -> new BlockPos(27, 7, 23);
+            default -> BlockPos.ZERO;
+        };
+    }
+
+    public static Direction getLocalIntelFacing(int slotIndex) {
+        return switch (slotIndex) {
+            case 60, 61, 83 -> Direction.NORTH;
+            case 62, 63, 65, 66, 67, 79, 80, 81 -> Direction.EAST;
+            case 64, 82, 84, 85, 86, 87 -> Direction.WEST;
+            default -> Direction.SOUTH;
+        };
+    }
+
+    public static BlockPos getLocalSupplyPos(int slotIndex) {
+        return switch (slotIndex) {
+            case 88 -> new BlockPos(8, 1, 11);
+            case 89 -> new BlockPos(11, 1, 11);
+            case 90 -> new BlockPos(7, 1, 8);
+            case 91 -> new BlockPos(10, 1, 13);
+            case 92 -> new BlockPos(8, 1, 15);
+            case 93 -> new BlockPos(8, 1, 18);
+            case 94 -> new BlockPos(8, 1, 20);
+            case 95 -> new BlockPos(7, 1, 22);
+            case 96 -> new BlockPos(11, 1, 25);
+            case 97 -> new BlockPos(11, 1, 27);
+            case 98 -> new BlockPos(8, 1, 26);
+            case 99 -> new BlockPos(8, 1, 30);
+            case 100 -> new BlockPos(16, 1, 6);
+            case 101 -> new BlockPos(19, 1, 6);
+            case 102 -> new BlockPos(17, 1, 11);
+            case 103 -> new BlockPos(18, 1, 14);
+            case 104 -> new BlockPos(17, 1, 18);
+            case 105 -> new BlockPos(18, 1, 22);
+            case 106 -> new BlockPos(16, 1, 28);
+            case 107 -> new BlockPos(19, 1, 28);
+            case 108 -> new BlockPos(24, 2, 14);
+            case 109 -> new BlockPos(24, 2, 22);
+            case 110 -> new BlockPos(25, 2, 10);
+            case 111 -> new BlockPos(25, 2, 26);
+            case 112 -> new BlockPos(26, 2, 18);
+            case 113 -> new BlockPos(28, 2, 15);
+            case 114 -> new BlockPos(28, 2, 10);
+            case 115 -> new BlockPos(28, 2, 20);
+            default -> BlockPos.ZERO;
+        };
+    }
+
+    public static Direction getLocalSupplyFacing(int slotIndex) {
+        return switch (slotIndex) {
+            case 90 -> Direction.SOUTH;
+            case 99, 100, 101, 102, 103, 104 -> Direction.NORTH;
+            case 105, 106, 107 -> Direction.SOUTH;
+            case 108, 109, 110, 111, 112, 113, 114, 115 -> Direction.WEST;
+            default -> Direction.EAST;
+        };
+    }
+
+    @Nullable
+    public static MissionType getWingMissionTypeForSlot(int slotIndex) {
+        if (slotIndex >= KEEP_SLOT_START && slotIndex <= KEEP_SLOT_END) return MissionType.BASE_KILL_COMMANDER;
+        if (slotIndex >= INTEL_SLOT_START && slotIndex <= INTEL_SLOT_END) return MissionType.BASE_DESTROY_INTEL;
+        if (slotIndex >= SUPPLY_SLOT_START && slotIndex <= SUPPLY_SLOT_END) return MissionType.BASE_DESTROY_SUPPLIES;
+        return null;
+    }
+
     @Override
     public boolean isSlotApplicable(ServerLevel level, BlockPos anchor, int slotIndex) {
-        if (slotIndex >= KEEP_SLOT_START && slotIndex <= KEEP_SLOT_END) {
-            return HQLayoutGeometry.resolveKeepIsSlotA(level, anchor) != null;
+        MissionType wingType = getWingMissionTypeForSlot(slotIndex);
+        if (wingType != null) {
+            return HQLayoutGeometry.resolveWingIsSlotA(level, anchor, wingType) != null;
         }
-        return slotIndex >= 0 && slotIndex <= KEEP_SLOT_END;
+        return slotIndex >= 0 && slotIndex <= SHELL_SLOT_END;
     }
 
     @Override
     public BlockPos getSlotSpawnPos(BlockPos anchor, int slotIndex) {
-        return getSlotSpawnPosInternal(null, anchor, slotIndex);
+        return getSlotSpawnPosInternal(null, anchor, slotIndex, null);
     }
 
     @Override
     public BlockPos getSlotSpawnPos(ServerLevel level, BlockPos anchor, int slotIndex) {
-        return getSlotSpawnPosInternal(level, anchor, slotIndex);
+        return getSlotSpawnPosInternal(level, anchor, slotIndex, null);
     }
 
     /**
-     * Resolves slot spawn position using a pre-resolved {@code cachedKeepIsSlotA} flag to avoid
-     * repeated {@link HQLayoutGeometry#resolveKeepIsSlotA} lookups across Keep slots.
+     * Resolves slot spawn position using a pre-resolved {@link HQWingSlotCache} to avoid
+     * repeated {@link MissionProfile#getHQWingContract} lookups across all wing slots.
      */
-    BlockPos getSlotSpawnPos(@Nullable ServerLevel level, BlockPos anchor, int slotIndex, @Nullable Boolean cachedKeepIsSlotA) {
-        return getSlotSpawnPosInternal(level, anchor, slotIndex, cachedKeepIsSlotA);
+    BlockPos getSlotSpawnPos(@Nullable ServerLevel level, BlockPos anchor, int slotIndex, @Nullable HQWingSlotCache wingCache) {
+        return getSlotSpawnPosInternal(level, anchor, slotIndex, wingCache);
     }
 
-    boolean isSlotApplicableWithCachedKeep(int slotIndex, @Nullable Boolean cachedKeepIsSlotA) {
-        if (slotIndex >= KEEP_SLOT_START && slotIndex <= KEEP_SLOT_END) {
-            return cachedKeepIsSlotA != null;
+    boolean isSlotApplicableWithCache(int slotIndex, @Nullable HQWingSlotCache wingCache) {
+        if (slotIndex >= 0 && slotIndex <= SHELL_SLOT_END) {
+            return true;
         }
-        return slotIndex >= 0 && slotIndex <= KEEP_SLOT_END;
+        if (slotIndex < KEEP_SLOT_START || slotIndex > SUPPLY_SLOT_END || wingCache == null) {
+            return false;
+        }
+        return wingCache.isSlotAForWing(slotIndex) != null;
     }
 
-    private BlockPos getSlotSpawnPosInternal(@Nullable ServerLevel level, BlockPos anchor, int slotIndex) {
-        return getSlotSpawnPosInternal(level, anchor, slotIndex,
-                (slotIndex >= KEEP_SLOT_START && slotIndex <= KEEP_SLOT_END)
-                        ? HQLayoutGeometry.resolveKeepIsSlotA(level, anchor)
-                        : null);
-    }
-
-    private BlockPos getSlotSpawnPosInternal(@Nullable ServerLevel level, BlockPos anchor, int slotIndex, @Nullable Boolean resolvedIsSlotA) {
+    private BlockPos getSlotSpawnPosInternal(@Nullable ServerLevel level, BlockPos anchor, int slotIndex, @Nullable HQWingSlotCache wingCache) {
         boolean isEastWest = HQLayoutGeometry.isEastWest(anchor);
         BlockPos shellBoxMin = HQLayoutGeometry.getShellBoxMin(anchor);
 
@@ -323,18 +520,28 @@ public final class PillagerHQGarrisonDefinition implements BaseGarrisonDefinitio
             BlockPos shellOrigin = HQLayoutGeometry.getRotatedOrigin(shellBoxMin, SHELL_SIZE, shellRot);
 
             BlockPos localPos = getLocalShellPos(slotIndex);
-            return shellOrigin.offset(StructureTemplate.transform(localPos, Mirror.NONE, shellRot, BlockPos.ZERO));
-        } else if (slotIndex >= KEEP_SLOT_START && slotIndex <= KEEP_SLOT_END) {
-            // Commander's Keep slots (placed dynamically in Slot A or Slot B per HQWingContract)
+            return HQLayoutGeometry.transformLocalToWorld(shellOrigin, shellRot, localPos);
+        }
+
+        MissionType wingType = getWingMissionTypeForSlot(slotIndex);
+        if (wingType != null) {
+            Boolean resolvedIsSlotA = (wingCache != null)
+                    ? wingCache.isSlotAForWing(slotIndex)
+                    : HQLayoutGeometry.resolveWingIsSlotA(level, anchor, wingType);
             if (level != null && resolvedIsSlotA == null) {
                 return anchor;
             }
             boolean isSlotA = (resolvedIsSlotA == null) || resolvedIsSlotA;
-            Rotation keepRot = HQLayoutGeometry.getKeepRotation(anchor, isSlotA);
-            BlockPos keepOrigin = HQLayoutGeometry.getKeepOrigin(anchor, isSlotA);
+            Rotation wingRot = HQLayoutGeometry.getWingRotation(anchor, isSlotA, wingType);
+            BlockPos wingOrigin = HQLayoutGeometry.getWingOrigin(anchor, isSlotA, wingType);
 
-            BlockPos localPos = getLocalKeepPos(slotIndex);
-            return keepOrigin.offset(StructureTemplate.transform(localPos, Mirror.NONE, keepRot, BlockPos.ZERO));
+            BlockPos localPos = switch (wingType) {
+                case BASE_KILL_COMMANDER -> getLocalKeepPos(slotIndex);
+                case BASE_DESTROY_INTEL -> getLocalIntelPos(slotIndex);
+                case BASE_DESTROY_SUPPLIES -> getLocalSupplyPos(slotIndex);
+                default -> BlockPos.ZERO;
+            };
+            return HQLayoutGeometry.transformLocalToWorld(wingOrigin, wingRot, localPos);
         }
 
         return anchor;
@@ -352,11 +559,20 @@ public final class PillagerHQGarrisonDefinition implements BaseGarrisonDefinitio
             Rotation shellRot = HQLayoutGeometry.getRotationBetween(
                     HQLayoutGeometry.SHELL_INITIAL_FACING, targetShellFacing);
             return shellRot.rotate(getLocalShellFacing(slotIndex));
-        } else if (slotIndex >= KEEP_SLOT_START && slotIndex <= KEEP_SLOT_END) {
-            Boolean resolvedIsSlotA = HQLayoutGeometry.resolveKeepIsSlotA(level, anchor);
+        }
+
+        MissionType wingType = getWingMissionTypeForSlot(slotIndex);
+        if (wingType != null) {
+            Boolean resolvedIsSlotA = HQLayoutGeometry.resolveWingIsSlotA(level, anchor, wingType);
             boolean isSlotA = (resolvedIsSlotA == null) || resolvedIsSlotA;
-            Rotation keepRot = HQLayoutGeometry.getKeepRotation(anchor, isSlotA);
-            return keepRot.rotate(getLocalKeepFacing(slotIndex));
+            Rotation wingRot = HQLayoutGeometry.getWingRotation(anchor, isSlotA, wingType);
+            Direction localFacing = switch (wingType) {
+                case BASE_KILL_COMMANDER -> getLocalKeepFacing(slotIndex);
+                case BASE_DESTROY_INTEL -> getLocalIntelFacing(slotIndex);
+                case BASE_DESTROY_SUPPLIES -> getLocalSupplyFacing(slotIndex);
+                default -> Direction.SOUTH;
+            };
+            return wingRot.rotate(localFacing);
         }
 
         return Direction.SOUTH;
@@ -394,12 +610,12 @@ public final class PillagerHQGarrisonDefinition implements BaseGarrisonDefinitio
             if (!hasGoal) {
                 scout.goalSelector.addGoal(1, new HQStablesScoutGuardGoal(scout, pos, facing, 14.0D, 18.0D));
             }
-        } else if (slotIndex >= KEEP_SLOT_START && slotIndex <= KEEP_SLOT_END) {
+        } else if (slotIndex >= KEEP_SLOT_START && slotIndex <= SUPPLY_SLOT_END) {
             boolean hasGoal = mob.goalSelector.getAvailableGoals().stream()
                     .anyMatch(w -> w.getGoal() instanceof MissionPostGuardGoal);
             if (!hasGoal) {
-                double leash = getKeepSlotLeash(slotIndex);
-                double speed = getKeepSlotSpeed(slotIndex);
+                double leash = getWingSlotLeash(slotIndex);
+                double speed = getWingSlotSpeed(slotIndex);
                 mob.goalSelector.addGoal(1, new MissionPostGuardGoal(mob, pos, leash, speed));
             }
         }
@@ -423,20 +639,53 @@ public final class PillagerHQGarrisonDefinition implements BaseGarrisonDefinitio
         return shellOrigin.offset(StructureTemplate.transform(localEnd, Mirror.NONE, shellRot, BlockPos.ZERO));
     }
 
-    private static double getKeepSlotLeash(int slotIndex) {
-        return switch (slotIndex) {
-            case 50 -> 4.0D;
-            case 51 -> 6.0D;
-            case 56, 57 -> 5.0D;
-            default -> 8.0D;
-        };
+    private static double getWingSlotLeash(int slotIndex) {
+        if (slotIndex >= KEEP_SLOT_START && slotIndex <= KEEP_SLOT_END) {
+            return switch (slotIndex) {
+                case 50 -> 4.0D;
+                case 51 -> 6.0D;
+                case 56, 57 -> 5.0D;
+                default -> 8.0D;
+            };
+        }
+        if (slotIndex >= INTEL_SLOT_START && slotIndex <= INTEL_SLOT_END) {
+            return switch (slotIndex) {
+                case 60, 61, 62, 63, 86, 87 -> 3.5D;
+                case 64, 72, 73, 79, 80, 81, 82, 83 -> 4.0D;
+                case 84, 85 -> 5.0D;
+                default -> 7.0D;
+            };
+        }
+        if (slotIndex >= SUPPLY_SLOT_START && slotIndex <= SUPPLY_SLOT_END) {
+            return switch (slotIndex) {
+                case 114, 115 -> 5.0D;
+                case 93, 94, 108, 109, 113 -> 6.0D;
+                case 91, 95, 97, 99 -> 7.0D;
+                case 101, 103, 106 -> 8.0D;
+                case 110, 111, 112 -> 9.0D;
+                default -> 10.0D;
+            };
+        }
+        return 8.0D;
     }
 
-    private static double getKeepSlotSpeed(int slotIndex) {
+    private static double getWingSlotSpeed(int slotIndex) {
+        if (slotIndex >= KEEP_SLOT_START && slotIndex <= KEEP_SLOT_END) {
+            return switch (slotIndex) {
+                case 49 -> 1.15D;
+                case 50, 51, 56, 57 -> 1.0D;
+                default -> 1.10D;
+            };
+        }
+        if (slotIndex >= INTEL_SLOT_START && slotIndex <= INTEL_SLOT_END) {
+            return switch (slotIndex) {
+                case 60, 61, 62, 63, 64, 72, 73, 80, 86, 87 -> 1.0D;
+                default -> 1.08D;
+            };
+        }
         return switch (slotIndex) {
-            case 49 -> 1.15D;
-            case 50, 51, 56, 57 -> 1.0D;
-            default -> 1.10D;
+            case 93, 94, 108, 109 -> 1.0D;
+            default -> 1.12D;
         };
     }
 
@@ -492,8 +741,9 @@ public final class PillagerHQGarrisonDefinition implements BaseGarrisonDefinitio
             return spawnAndConfigure(ModEntities.PILLAGER_ELITE.get().create(level), level, pos, yaw, anchor, slotIndex);
         }
 
-        // 7. Commander's Keep Defenders (Slots 49-59)
-        Mob keepMob = switch (slotIndex) {
+        // 7. Commander's Keep (49-59), Intelligence Center (60-87) & Supply Depot (88-115) Defenders
+        Mob wingMob = switch (slotIndex) {
+            // Commander's Keep
             case 49 -> ModEntities.PILLAGER_COMMANDER.get().create(level);
             case 50 -> ModEntities.PILLAGER_CANNONEER.get().create(level);
             case 51 -> ModEntities.PILLAGER_IRONCLAD.get().create(level);
@@ -502,9 +752,24 @@ public final class PillagerHQGarrisonDefinition implements BaseGarrisonDefinitio
             case 54, 55 -> ModEntities.PILLAGER_MARKSMAN.get().create(level);
             case 56, 57 -> ModEntities.PILLAGER_RAPIDBOW.get().create(level);
             case 58, 59 -> ModEntities.PILLAGER_SCOUT.get().create(level);
+
+            // Intelligence Center & Radar Station (28: 5 Ironclads, 8 Riflemen, 8 Marksmen, 5 Rapidbows, 2 Alchemists)
+            case 60, 61, 62, 63, 64 -> ModEntities.PILLAGER_IRONCLAD.get().create(level);
+            case 65, 66, 70, 76, 77, 83, 84, 85 -> ModEntities.PILLAGER_MARKSMAN.get().create(level);
+            case 67, 68, 69, 74, 75, 79, 81, 82 -> ModEntities.PILLAGER_RIFLEMAN.get().create(level);
+            case 71, 78 -> ModEntities.PILLAGER_ALCHEMIST.get().create(level);
+            case 72, 73, 80, 86, 87 -> ModEntities.PILLAGER_RAPIDBOW.get().create(level);
+
+            // Supply Depot & Freight Dock (28: 2 Elites, 4 Ironclads, 6 Warriors, 6 Legionnaires, 8 Marksmen, 2 Alchemists)
+            case 88, 104 -> ModEntities.PILLAGER_ELITE.get().create(level);
+            case 89, 96, 100, 107, 110, 111 -> ModEntities.PILLAGER_WARRIOR.get().create(level);
+            case 90, 92, 98, 102, 105, 112 -> ModEntities.PILLAGER_LEGIONNAIRE.get().create(level);
+            case 91, 95, 97, 99, 101, 106, 114, 115 -> ModEntities.PILLAGER_MARKSMAN.get().create(level);
+            case 93, 94, 108, 109 -> ModEntities.PILLAGER_IRONCLAD.get().create(level);
+            case 103, 113 -> ModEntities.PILLAGER_ALCHEMIST.get().create(level);
             default -> null;
         };
-        return spawnAndConfigure(keepMob, level, pos, yaw, anchor, slotIndex);
+        return spawnAndConfigure(wingMob, level, pos, yaw, anchor, slotIndex);
     }
 
     @Nullable

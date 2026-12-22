@@ -406,8 +406,8 @@ public final class PersistentBaseProtectionManager {
         boolean anySubregionAtWar = false;
         List<Map.Entry<BlockPos, BlockState>> damagedEntries = new ArrayList<>();
         RegionData.SiegeCampaign siege = (regions != null) ? regions.getSiege(rx, rz) : null;
-        // Precompute 4-bit active war mask once instead of calling hasActiveMission per block (~20k blocks on HQ)
-        int warSubMask = (siege != null) ? (siege.activeSubRegionsMask() & 0xF) : 0;
+        // Completed subregions have their bit cleared in activeSubRegionsMask during an active siege.
+        int warSubMask = (siege != null) ? ((~siege.activeSubRegionsMask()) & 0xF) : 0;
         for (int bit = 0; bit < 4; bit++) {
             if ((warSubMask & (1 << bit)) == 0
                     && ActiveCampaignMissionManager.hasActiveMission(rx, rz, bit & 1, (bit >> 1) & 1)) {
@@ -495,6 +495,95 @@ public final class PersistentBaseProtectionManager {
             }
             PRISTINE_PLACED_BASES.add(regKey);
         }
+    }
+
+    /**
+     * Instantly repairs damaged/missing blueprint blocks belonging strictly to one subregion
+     * {@code (subX, subZ)} so starting one HQ wing mission does not repair an already-completed
+     * or actively contested neighboring wing.
+     */
+    public static int instantRepairBaseSubregion(
+            ServerLevel level, int rx, int rz, int subX, int subZ, BlockPos anchor, RegionData.RegionState state
+    ) {
+        if (level == null || anchor == null) {
+            return 0;
+        }
+
+        Map<BlockPos, BlockState> blueprint = getOrComputePristineBlocks(level, rx, rz, state);
+        if (blueprint == null || blueprint.isEmpty()) {
+            Warfront.LOGGER.warn("[Warfront] instantRepairBaseSubregion: Blueprint is empty for Region ({}, {}) with baseTier {} and anchor {}.",
+                    rx, rz, state != null ? state.baseTier() : "null", anchor);
+            return 0;
+        }
+
+        int targetBit = ((subZ & 1) << 1) | (subX & 1);
+        RegionData regions = RegionData.get(level);
+        RegionData.SiegeCampaign siege = (regions != null) ? regions.getSiege(rx, rz) : null;
+        int otherWarMask = (siege != null) ? (((~siege.activeSubRegionsMask()) & 0xF) & ~(1 << targetBit)) : 0;
+        for (int bit = 0; bit < 4; bit++) {
+            if (bit != targetBit && ActiveCampaignMissionManager.hasActiveMission(rx, rz, bit & 1, (bit >> 1) & 1)) {
+                otherWarMask |= (1 << bit);
+            }
+        }
+        if (otherWarMask == 0
+                && state != null
+                && state.owner() == com.warfront.region.Faction.PILLAGER_CONQUERORS
+                && state.baseTier() == com.warfront.region.BaseTier.BASE_TIER_2) {
+            com.warfront.region.base.hq.HQGatePortcullisController.getOrCreate(level, anchor)
+                    .resetBreachesAndRepairClosedGates(level);
+        }
+
+        List<Map.Entry<BlockPos, BlockState>> damagedEntries = new ArrayList<>();
+        int floorMinY = anchor.getY() - 1;
+
+        for (Map.Entry<BlockPos, BlockState> entry : blueprint.entrySet()) {
+            BlockPos pos = entry.getKey();
+            BlockState expected = entry.getValue();
+
+            if (pos.getY() < floorMinY || expected.isAir()) {
+                continue;
+            }
+
+            int localX = Math.floorMod(pos.getX(), RegionData.REGION_SIZE_BLOCKS);
+            int localZ = Math.floorMod(pos.getZ(), RegionData.REGION_SIZE_BLOCKS);
+            int subBit = ((localZ >> 6) << 1) | (localX >> 6);
+            if (subBit != targetBit) {
+                continue;
+            }
+
+            if (com.warfront.region.base.hq.HQGatePortcullisController.isGatePositionManaged(pos)) {
+                continue;
+            }
+
+            if (!level.hasChunkAt(pos)) {
+                continue;
+            }
+
+            BlockState current = level.getBlockState(pos);
+            if (!current.is(expected.getBlock())) {
+                damagedEntries.add(entry);
+            }
+        }
+
+        if (damagedEntries.isEmpty()) {
+            return 0;
+        }
+
+        damagedEntries.sort((a, b) -> Integer.compare(a.getKey().getY(), b.getKey().getY()));
+        for (Map.Entry<BlockPos, BlockState> entry : damagedEntries) {
+            level.setBlock(entry.getKey(), entry.getValue(), 3);
+        }
+
+        level.playSound(null, anchor, SoundEvents.ANVIL_USE, SoundSource.BLOCKS, 1.0F, 1.0F);
+        level.sendParticles(ParticleTypes.HAPPY_VILLAGER, anchor.getX() + 0.5D, anchor.getY() + 1.0D, anchor.getZ() + 0.5D, 20, 1.5D, 1.0D, 1.5D, 0.05D);
+        Warfront.LOGGER.info("[Warfront] Instantly repaired subregion ({}, {}) of base at {} in Region ({}, {}). Restored {} blocks.",
+                subX, subZ, anchor, rx, rz, damagedEntries.size());
+
+        if (regions != null && !regions.isBasePlaced(rx, rz)) {
+            regions.markBasePlaced(rx, rz, anchor);
+        }
+
+        return damagedEntries.size();
     }
 
     /**

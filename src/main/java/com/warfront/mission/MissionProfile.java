@@ -146,7 +146,9 @@ public final class MissionProfile {
      */
     public static SubRegionMission[] generateFieldBattleMissions(
             int regionX, int regionZ, Faction faction, float resistance, float stability, long seed) {
-        int targetKills = Math.max(25, 30 + (int) (resistance * 0.15F));
+        int targetKills = (faction == Faction.UNDEAD_HORDE)
+                ? Math.max(25, 30 + (int) (resistance * 0.15F))
+                : Math.clamp(35 + Math.round(resistance * 0.85F), 55, 105);
         String roleName = (faction == Faction.UNDEAD_HORDE) ? "SWARM_HORDE" : "LEGION_VANGUARD";
         String nameKey = (faction == Faction.UNDEAD_HORDE)
                 ? "mission.warfront.field_battle.zombie.name"

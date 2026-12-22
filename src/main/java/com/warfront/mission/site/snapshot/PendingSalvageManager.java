@@ -323,10 +323,8 @@ public final class PendingSalvageManager {
                 if (site.salvageBlocks().isEmpty()) {
                     completedSites.add(site.missionInstanceId());
                 } else if (player != null) {
-                    player.displayClientMessage(
-                            Component.translatable("chat.warfront.salvage.progress", site.salvageBlocks().size()),
-                            true
-                    );
+                    com.warfront.util.WarfrontMessages.sendActionBar(
+                            player, "actionbar.warfront.salvage.progress", site.salvageBlocks().size());
                 }
             }
         }
@@ -406,8 +404,8 @@ public final class PendingSalvageManager {
         }
 
         if (player != null) {
-            player.sendSystemMessage(Component.translatable("chat.warfront.salvage.decaying",
-                    site.subX(), site.subZ()));
+            com.warfront.util.WarfrontMessages.sendActionBar(
+                    player, "actionbar.warfront.salvage.decaying", site.subX(), site.subZ());
         }
 
         Warfront.LOGGER.info("All salvage loot collected for site {}; triggered gradual demolition.", siteId);

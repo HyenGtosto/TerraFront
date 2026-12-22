@@ -24,15 +24,22 @@ import net.minecraft.world.level.ChunkPos;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
-public record RequestRegionMapPayload(MapViewType viewType) implements CustomPacketPayload {
+public record RequestRegionMapPayload(MapViewType viewType, boolean openScreen) implements CustomPacketPayload {
     private static final Map<UUID, MapViewType> ACTIVE_MAP_SESSIONS = new ConcurrentHashMap<>();
     private static final Map<UUID, Long> LAST_EXPLICIT_REQUEST_TICK = new ConcurrentHashMap<>();
+    private static final Map<UUID, Long> LAST_BACKGROUND_REQUEST_TICK = new ConcurrentHashMap<>();
     private static final Map<UUID, Set<Long>> SENT_TERRAIN_REGIONS = new ConcurrentHashMap<>();
     private static final Map<UUID, Long> PLAYER_TERRAIN_SESSION = new ConcurrentHashMap<>();
     private static final long MIN_EXPLICIT_REQUEST_INTERVAL_TICKS = 10L;
+    private static final long MIN_BACKGROUND_REQUEST_INTERVAL_TICKS = 40L;
+    private static final double TERMINAL_SYNC_RADIUS_SQ = 48.0D * 48.0D;
 
     public RequestRegionMapPayload() {
-        this(MapViewType.COMMAND);
+        this(MapViewType.COMMAND, true);
+    }
+
+    public RequestRegionMapPayload(MapViewType viewType) {
+        this(viewType, true);
     }
 
     public static final Type<RequestRegionMapPayload> TYPE = new Type<>(
@@ -40,7 +47,8 @@ public record RequestRegionMapPayload(MapViewType viewType) implements CustomPac
 
     public static final StreamCodec<RegistryFriendlyByteBuf, RequestRegionMapPayload> STREAM_CODEC = StreamCodec.composite(
             ByteBufCodecs.VAR_INT, p -> p.viewType().id(),
-            id -> new RequestRegionMapPayload(MapViewType.byId(id)));
+            ByteBufCodecs.BOOL, RequestRegionMapPayload::openScreen,
+            (id, open) -> new RequestRegionMapPayload(MapViewType.byId(id), open));
 
     public static void setActiveSession(ServerPlayer player, MapViewType viewType) {
         if (player != null && viewType != null) {
@@ -53,6 +61,7 @@ public record RequestRegionMapPayload(MapViewType viewType) implements CustomPac
             UUID id = player.getUUID();
             ACTIVE_MAP_SESSIONS.remove(id);
             LAST_EXPLICIT_REQUEST_TICK.remove(id);
+            LAST_BACKGROUND_REQUEST_TICK.remove(id);
         }
     }
 
@@ -66,6 +75,7 @@ public record RequestRegionMapPayload(MapViewType viewType) implements CustomPac
     public static void clearSessionsAndRateLimits() {
         ACTIVE_MAP_SESSIONS.clear();
         LAST_EXPLICIT_REQUEST_TICK.clear();
+        LAST_BACKGROUND_REQUEST_TICK.clear();
         SENT_TERRAIN_REGIONS.clear();
         PLAYER_TERRAIN_SESSION.clear();
     }
@@ -91,6 +101,19 @@ public record RequestRegionMapPayload(MapViewType viewType) implements CustomPac
             if (!(context.player() instanceof ServerPlayer player)) {
                 return;
             }
+            if (!payload.openScreen()) {
+                if (payload.viewType() != MapViewType.COMMAND) {
+                    return;
+                }
+                long now = player.serverLevel().getGameTime();
+                Long lastBg = LAST_BACKGROUND_REQUEST_TICK.get(player.getUUID());
+                if (lastBg != null && now >= lastBg && now - lastBg < MIN_BACKGROUND_REQUEST_INTERVAL_TICKS) {
+                    return;
+                }
+                LAST_BACKGROUND_REQUEST_TICK.put(player.getUUID(), now);
+                sendBackgroundSnapshot(player, MapViewType.COMMAND);
+                return;
+            }
             if (payload.viewType().isDebug() && !canUseDebugMap(player)) {
                 Warfront.LOGGER.warn("Rejected unauthorized DEBUG map snapshot request from {}", player.getName().getString());
                 return;
@@ -103,6 +126,36 @@ public record RequestRegionMapPayload(MapViewType viewType) implements CustomPac
             LAST_EXPLICIT_REQUEST_TICK.put(player.getUUID(), now);
             sendSnapshot(player, payload.viewType(), true);
         });
+    }
+
+    /**
+     * Sends a silent background snapshot (used by placed 2x2 Command Terminals) without
+     * opening a screen or registering an active screen session.
+     */
+    public static void sendBackgroundSnapshot(ServerPlayer player, MapViewType viewType) {
+        if (player == null || viewType == null) {
+            return;
+        }
+        if (player.serverLevel().dimension() != net.minecraft.world.level.Level.OVERWORLD) {
+            int diameter = viewType.chunkDiameter();
+            int centerX = player.chunkPosition().x;
+            int centerZ = player.chunkPosition().z;
+            PacketDistributor.sendToPlayer(player, new RegionMapPayload(
+                    centerX, centerZ,
+                    centerX - diameter / 2, centerZ - diameter / 2,
+                    0, 0L, new int[0], Collections.emptyList(),
+                    java.util.Collections.emptyList(),
+                    java.util.Collections.emptyList(),
+                    java.util.Collections.emptyList(),
+                    java.util.Collections.emptyList(),
+                    java.util.Collections.emptyList(),
+                    false,
+                    viewType,
+                    false
+            ));
+            return;
+        }
+        buildAndSendSnapshot(player, viewType, false);
     }
 
     public static void sendSnapshot(ServerPlayer player, MapViewType viewType, boolean isExplicitRequest) {
@@ -162,6 +215,10 @@ public record RequestRegionMapPayload(MapViewType viewType) implements CustomPac
 
         int savedCount = 0;
         int proceduralCount = 0;
+
+        // Ensure natural procedural HQs in/around the map viewport initialize their armies before markers are built.
+        com.warfront.region.army.ClusterArmyManager.ensureArmiesInitializedInBox(
+                level, regions, minRegionX - 2, maxRegionX + 2, minRegionZ - 2, maxRegionZ + 2);
 
         for (int rx = minRegionX; rx <= maxRegionX; rx++) {
             for (int rz = minRegionZ; rz <= maxRegionZ; rz++) {
@@ -273,6 +330,9 @@ public record RequestRegionMapPayload(MapViewType viewType) implements CustomPac
             MapViewType activeType = getActiveSession(player);
             if (activeType != null) {
                 sendSnapshot(player, activeType, false);
+            } else if (player.serverLevel() == level
+                    && com.warfront.block.CommandTerminalRegistry.hasNearbyTerminal(player, TERMINAL_SYNC_RADIUS_SQ)) {
+                sendBackgroundSnapshot(player, MapViewType.COMMAND);
             }
         }
     }

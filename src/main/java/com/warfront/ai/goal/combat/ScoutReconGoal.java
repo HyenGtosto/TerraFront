@@ -333,10 +333,7 @@ public class ScoutReconGoal extends Goal {
         );
 
         // Notify spotted player
-        player.displayClientMessage(
-                net.minecraft.network.chat.Component.translatable("chat.warfront.scout.spotted"),
-                true
-        );
+        com.warfront.util.WarfrontMessages.sendActionBar(player, "actionbar.warfront.scout.spotted");
 
         // Particle alert cue
         if (this.scout.level() instanceof ServerLevel sl) {

@@ -26,7 +26,7 @@ public final class MapTerrainTextureBuilder {
         this.textureNeedsUpdate = true;
     }
 
-    public boolean isChunkSieged(RegionMapState state, int chunkX, int chunkZ) {
+    public static boolean isChunkSieged(RegionMapState state, int chunkX, int chunkZ) {
         if (!state.hasChunkAt(chunkX, chunkZ)) return false;
         if (state.getSelectedRegion() != null) {
             SelectedRegion sel = state.getSelectedRegion();
@@ -97,190 +97,244 @@ public final class MapTerrainTextureBuilder {
 
         NativeImage image = mapTexture.getPixels();
         if (image != null) {
-            int originCX = state.getOriginChunkX();
-            int originCZ = state.getOriginChunkZ();
-            int stride = diameter + 2;
-            float[] elevGrid = new float[stride * stride];
-            for (int gz = 0; gz < stride; gz++) {
-                int chunkZ = originCZ + gz - 1;
-                int row = gz * stride;
-                for (int gx = 0; gx < stride; gx++) {
-                    int elev = state.getChunkElevation(originCX + gx - 1, chunkZ);
-                    elevGrid[row + gx] = elev > 0 ? elev : -1.0f;
-                }
-            }
-
-            boolean playerInFaction = FactionClientState.get().isInFaction();
-            int playerFactionColor = playerInFaction ? FactionClientState.get().getColor() : 0;
-
-            for (int cz = 0; cz < diameter; cz++) {
-                int chunkZ = originCZ + cz;
-                int rz = Math.floorDiv(chunkZ, 8);
-                int localCZ = Math.floorMod(chunkZ, 8);
-                int qzBase = localCZ << 2;
-
-                for (int cx = 0; cx < diameter; cx++) {
-                    int chunkX = originCX + cx;
-                    int txBase = cx << 2;
-                    int tzBase = cz << 2;
-
-                    if (!state.hasChunkAt(chunkX, chunkZ)) {
-                        fillChunkTexels(image, txBase, tzBase, 0xFF000000);
-                        continue;
-                    }
-                    if (!state.isChunkVisited(chunkX, chunkZ)) {
-                        fillChunkTexels(image, txBase, tzBase, 0xFF181A1D);
-                        continue;
-                    }
-
-                    int rx = Math.floorDiv(chunkX, 8);
-                    int localCX = Math.floorMod(chunkX, 8);
-                    int qxBase = localCX << 2;
-                    RegionMapPayload.RegionTerrainPacketData tile = state.getRegionTerrainTile(rx, rz);
-
-                    int chunkFactionId = state.getChunkFactionId(chunkX, chunkZ);
-                    long chunkClusterId = state.getChunkClusterId(chunkX, chunkZ);
-                    boolean isClaimed = chunkFactionId != Faction.UNCLAIMED.id();
-
-                    int fr = 0;
-                    int fg = 0;
-                    int fb = 0;
-                    boolean borderN = false;
-                    boolean borderS = false;
-                    boolean borderW = false;
-                    boolean borderE = false;
-                    boolean clusterBorderN = false;
-                    boolean clusterBorderS = false;
-                    boolean clusterBorderW = false;
-                    boolean clusterBorderE = false;
-
-                    if (isClaimed) {
-                        Faction faction = Faction.byId(chunkFactionId);
-                        int fColor = (faction == Faction.HUMANITY && playerInFaction) ? playerFactionColor : faction.color();
-                        fr = (fColor >> 16) & 0xFF;
-                        fg = (fColor >> 8) & 0xFF;
-                        fb = fColor & 0xFF;
-
-                        borderN = !state.isChunkVisited(chunkX, chunkZ - 1) || state.getChunkFactionId(chunkX, chunkZ - 1) != chunkFactionId;
-                        borderS = !state.isChunkVisited(chunkX, chunkZ + 1) || state.getChunkFactionId(chunkX, chunkZ + 1) != chunkFactionId;
-                        borderW = !state.isChunkVisited(chunkX - 1, chunkZ) || state.getChunkFactionId(chunkX - 1, chunkZ) != chunkFactionId;
-                        borderE = !state.isChunkVisited(chunkX + 1, chunkZ) || state.getChunkFactionId(chunkX + 1, chunkZ) != chunkFactionId;
-
-                        if (chunkFactionId != Faction.HUMANITY.id()) {
-                            clusterBorderN = !borderN && state.hasChunkAt(chunkX, chunkZ - 1) && state.getChunkClusterId(chunkX, chunkZ - 1) != chunkClusterId;
-                            clusterBorderS = !borderS && state.hasChunkAt(chunkX, chunkZ + 1) && state.getChunkClusterId(chunkX, chunkZ + 1) != chunkClusterId;
-                            clusterBorderW = !borderW && state.hasChunkAt(chunkX - 1, chunkZ) && state.getChunkClusterId(chunkX - 1, chunkZ) != chunkClusterId;
-                            clusterBorderE = !borderE && state.hasChunkAt(chunkX + 1, chunkZ) && state.getChunkClusterId(chunkX + 1, chunkZ) != chunkClusterId;
-                        }
-                    }
-
-                    boolean isSiege = isChunkSieged(state, chunkX, chunkZ);
-                    boolean siegeBorderN = isSiege && !isChunkSieged(state, chunkX, chunkZ - 1);
-                    boolean siegeBorderS = isSiege && !isChunkSieged(state, chunkX, chunkZ + 1);
-                    boolean siegeBorderW = isSiege && !isChunkSieged(state, chunkX - 1, chunkZ);
-                    boolean siegeBorderE = isSiege && !isChunkSieged(state, chunkX + 1, chunkZ);
-
-                    float hCenter = elevGrid[(cz + 1) * stride + (cx + 1)];
-
-                    for (int subQZ = 0; subQZ < TEXELS_PER_CHUNK; subQZ++) {
-                        int localQZ = qzBase | subQZ;
-                        int worldQZ = (chunkZ << 2) | subQZ;
-                        for (int subQX = 0; subQX < TEXELS_PER_CHUNK; subQX++) {
-                            int localQX = qxBase | subQX;
-                            int worldQX = (chunkX << 2) | subQX;
-
-                            int entry = state.getQuartPaletteEntry(tile, localQX, localQZ);
-                            int br = (entry >> 16) & 0xFF;
-                            int bg = (entry >> 8) & 0xFF;
-                            int bb = entry & 0xFF;
-                            boolean isWater = (entry & RegionBiomeCache.WATER_COLOR_FLAG) != 0;
-
-                            // Subtle 1-texel shoreline / riverbank rim
-                            int nEntry = getNeighborQuartEntry(state, tile, localQX, localQZ - 1, worldQX, worldQZ - 1);
-                            int sEntry = getNeighborQuartEntry(state, tile, localQX, localQZ + 1, worldQX, worldQZ + 1);
-                            int wEntry = getNeighborQuartEntry(state, tile, localQX - 1, localQZ, worldQX - 1, worldQZ);
-                            int eEntry = getNeighborQuartEntry(state, tile, localQX + 1, localQZ, worldQX + 1, worldQZ);
-                            if (isWater) {
-                                if (isVisitedLand(nEntry) || isVisitedLand(sEntry) || isVisitedLand(wEntry) || isVisitedLand(eEntry)) {
-                                    br = Math.min(255, br + 10);
-                                    bg = Math.min(255, bg + 10);
-                                    bb = Math.min(255, bb + 10);
-                                }
-                            } else {
-                                if (isVisitedWater(nEntry) || isVisitedWater(sEntry) || isVisitedWater(wEntry) || isVisitedWater(eEntry)) {
-                                    br = Math.max(0, br - 8);
-                                    bg = Math.max(0, bg - 8);
-                                    bb = Math.max(0, bb - 8);
-                                }
-                            }
-
-                            if (isClaimed) {
-                                br = (br + fr) / 2;
-                                bg = (bg + fg) / 2;
-                                bb = (bb + fb) / 2;
-
-                                boolean isTexelBorder = (borderN && subQZ <= 1)
-                                        || (borderS && subQZ >= 2)
-                                        || (borderW && subQX <= 1)
-                                        || (borderE && subQX >= 2);
-                                boolean isTexelClusterBorder = !isTexelBorder && (
-                                           (clusterBorderN && subQZ == 0)
-                                        || (clusterBorderS && subQZ == 3)
-                                        || (clusterBorderW && subQX == 0)
-                                        || (clusterBorderE && subQX == 3));
-
-                                if (isTexelBorder) {
-                                    br = (br + fr * 2) / 3;
-                                    bg = (bg + fg * 2) / 3;
-                                    bb = (bb + fb * 2) / 3;
-                                } else if (isTexelClusterBorder) {
-                                    br /= 3;
-                                    bg /= 3;
-                                    bb /= 3;
-                                }
-                            }
-
-                            if (isSiege) {
-                                br = Math.min(255, br + 80);
-                                bg /= 2;
-                                bb /= 2;
-
-                                boolean isTexelSiegeBorder = (siegeBorderN && subQZ <= 1)
-                                        || (siegeBorderS && subQZ >= 2)
-                                        || (siegeBorderW && subQX <= 1)
-                                        || (siegeBorderE && subQX >= 2);
-                                if (isTexelSiegeBorder) {
-                                    br = (br + 255 * 2) / 3;
-                                    bg = (bg + 34 * 2) / 3;
-                                    bb = (bb + 34 * 2) / 3;
-                                }
-                            }
-
-                            // Smooth bilinear sub-chunk NW cartographic hillshading
-                            if (hCenter > 0.0f) {
-                                float pCx = cx + (subQX + 0.5f) / 4.0f;
-                                float pCz = cz + (subQZ + 0.5f) / 4.0f;
-                                float hE = evalBilinearElev(elevGrid, stride, pCx + 0.25f, pCz, hCenter);
-                                float hW = evalBilinearElev(elevGrid, stride, pCx - 0.25f, pCz, hCenter);
-                                float hS = evalBilinearElev(elevGrid, stride, pCx, pCz + 0.25f, hCenter);
-                                float hN = evalBilinearElev(elevGrid, stride, pCx, pCz - 0.25f, hCenter);
-
-                                int relief = Math.clamp(Math.round((-(hE - hW) - (hS - hN)) * 3.0f), -24, 24);
-                                br = Math.clamp(br + relief, 0, 255);
-                                bg = Math.clamp(bg + relief, 0, 255);
-                                bb = Math.clamp(bb + relief, 0, 255);
-                            }
-
-                            int colorABGR = 0xFF000000 | (bb << 16) | (bg << 8) | br;
-                            image.setPixelRGBA(txBase | subQX, tzBase | subQZ, colorABGR);
-                        }
-                    }
-                }
-            }
-
+            renderTerrainToImage(image, state, false);
             mapTexture.upload();
         }
         textureNeedsUpdate = false;
+    }
+
+    /**
+     * Renders full quart-resolution terrain, hillshading, shoreline rims, faction/province borders,
+     * and siege overlays into {@code image}. When {@code circularMask} is true, pixels outside the
+     * table display radius are transparent with a crisp dark bezel rim.
+     */
+    public static void renderTerrainToImage(NativeImage image, RegionMapState state, boolean circularMask) {
+        if (image == null || state == null) {
+            return;
+        }
+        int diameter = state.mapChunkDiameter();
+        int texDim = diameter * TEXELS_PER_CHUNK;
+        if (texDim <= 0) {
+            return;
+        }
+        int originCX = state.getOriginChunkX();
+        int originCZ = state.getOriginChunkZ();
+        int stride = diameter + 2;
+        float[] elevGrid = new float[stride * stride];
+        for (int gz = 0; gz < stride; gz++) {
+            int chunkZ = originCZ + gz - 1;
+            int row = gz * stride;
+            for (int gx = 0; gx < stride; gx++) {
+                int elev = state.getChunkElevation(originCX + gx - 1, chunkZ);
+                elevGrid[row + gx] = elev > 0 ? elev : -1.0f;
+            }
+        }
+
+        boolean playerInFaction = FactionClientState.get().isInFaction();
+        int playerFactionColor = playerInFaction ? FactionClientState.get().getColor() : 0;
+        float halfDim = texDim * 0.5f;
+
+        for (int cz = 0; cz < diameter; cz++) {
+            int chunkZ = originCZ + cz;
+            int rz = Math.floorDiv(chunkZ, 8);
+            int localCZ = Math.floorMod(chunkZ, 8);
+            int qzBase = localCZ << 2;
+
+            for (int cx = 0; cx < diameter; cx++) {
+                int chunkX = originCX + cx;
+                int txBase = cx << 2;
+                int tzBase = cz << 2;
+
+                if (!state.hasChunkAt(chunkX, chunkZ)) {
+                    fillChunkTexels(image, txBase, tzBase, circularMask ? 0x00000000 : 0xFF000000);
+                    continue;
+                }
+                if (!state.isChunkVisited(chunkX, chunkZ)) {
+                    fillChunkTexelsMasked(image, txBase, tzBase, 0xFF181A1D, circularMask, halfDim, texDim);
+                    continue;
+                }
+
+                int rx = Math.floorDiv(chunkX, 8);
+                int localCX = Math.floorMod(chunkX, 8);
+                int qxBase = localCX << 2;
+                RegionMapPayload.RegionTerrainPacketData tile = state.getRegionTerrainTile(rx, rz);
+
+                int chunkFactionId = state.getChunkFactionId(chunkX, chunkZ);
+                long chunkClusterId = state.getChunkClusterId(chunkX, chunkZ);
+                boolean isClaimed = chunkFactionId != Faction.UNCLAIMED.id();
+
+                int fr = 0;
+                int fg = 0;
+                int fb = 0;
+                boolean borderN = false;
+                boolean borderS = false;
+                boolean borderW = false;
+                boolean borderE = false;
+                boolean clusterBorderN = false;
+                boolean clusterBorderS = false;
+                boolean clusterBorderW = false;
+                boolean clusterBorderE = false;
+
+                if (isClaimed) {
+                    Faction faction = Faction.byId(chunkFactionId);
+                    int fColor = (faction == Faction.HUMANITY && playerInFaction) ? playerFactionColor : faction.color();
+                    fr = (fColor >> 16) & 0xFF;
+                    fg = (fColor >> 8) & 0xFF;
+                    fb = fColor & 0xFF;
+
+                    borderN = !state.isChunkVisited(chunkX, chunkZ - 1) || state.getChunkFactionId(chunkX, chunkZ - 1) != chunkFactionId;
+                    borderS = !state.isChunkVisited(chunkX, chunkZ + 1) || state.getChunkFactionId(chunkX, chunkZ + 1) != chunkFactionId;
+                    borderW = !state.isChunkVisited(chunkX - 1, chunkZ) || state.getChunkFactionId(chunkX - 1, chunkZ) != chunkFactionId;
+                    borderE = !state.isChunkVisited(chunkX + 1, chunkZ) || state.getChunkFactionId(chunkX + 1, chunkZ) != chunkFactionId;
+
+                    if (chunkFactionId != Faction.HUMANITY.id()) {
+                        clusterBorderN = !borderN && state.hasChunkAt(chunkX, chunkZ - 1) && state.getChunkClusterId(chunkX, chunkZ - 1) != chunkClusterId;
+                        clusterBorderS = !borderS && state.hasChunkAt(chunkX, chunkZ + 1) && state.getChunkClusterId(chunkX, chunkZ + 1) != chunkClusterId;
+                        clusterBorderW = !borderW && state.hasChunkAt(chunkX - 1, chunkZ) && state.getChunkClusterId(chunkX - 1, chunkZ) != chunkClusterId;
+                        clusterBorderE = !borderE && state.hasChunkAt(chunkX + 1, chunkZ) && state.getChunkClusterId(chunkX + 1, chunkZ) != chunkClusterId;
+                    }
+                }
+
+                boolean isSiege = isChunkSieged(state, chunkX, chunkZ);
+                boolean siegeBorderN = isSiege && !isChunkSieged(state, chunkX, chunkZ - 1);
+                boolean siegeBorderS = isSiege && !isChunkSieged(state, chunkX, chunkZ + 1);
+                boolean siegeBorderW = isSiege && !isChunkSieged(state, chunkX - 1, chunkZ);
+                boolean siegeBorderE = isSiege && !isChunkSieged(state, chunkX + 1, chunkZ);
+
+                float hCenter = elevGrid[(cz + 1) * stride + (cx + 1)];
+
+                for (int subQZ = 0; subQZ < TEXELS_PER_CHUNK; subQZ++) {
+                    int localQZ = qzBase | subQZ;
+                    int worldQZ = (chunkZ << 2) | subQZ;
+                    int py = tzBase | subQZ;
+                    for (int subQX = 0; subQX < TEXELS_PER_CHUNK; subQX++) {
+                        int px = txBase | subQX;
+                        if (circularMask) {
+                            float dx = (px + 0.5f - halfDim) / texDim;
+                            float dy = (py + 0.5f - halfDim) / texDim;
+                            float rSq = dx * dx + dy * dy;
+                            if (rSq > 0.495f * 0.495f) {
+                                image.setPixelRGBA(px, py, 0x00000000);
+                                continue;
+                            }
+                            if (rSq > 0.475f * 0.475f) {
+                                image.setPixelRGBA(px, py, 0xFF1F2A33);
+                                continue;
+                            }
+                        }
+
+                        int localQX = qxBase | subQX;
+                        int worldQX = (chunkX << 2) | subQX;
+
+                        int entry = state.getQuartPaletteEntry(tile, localQX, localQZ);
+                        int br = (entry >> 16) & 0xFF;
+                        int bg = (entry >> 8) & 0xFF;
+                        int bb = entry & 0xFF;
+                        boolean isWater = (entry & RegionBiomeCache.WATER_COLOR_FLAG) != 0;
+
+                        int nEntry = getNeighborQuartEntry(state, tile, localQX, localQZ - 1, worldQX, worldQZ - 1);
+                        int sEntry = getNeighborQuartEntry(state, tile, localQX, localQZ + 1, worldQX, worldQZ + 1);
+                        int wEntry = getNeighborQuartEntry(state, tile, localQX - 1, localQZ, worldQX - 1, worldQZ);
+                        int eEntry = getNeighborQuartEntry(state, tile, localQX + 1, localQZ, worldQX + 1, worldQZ);
+                        if (isWater) {
+                            if (isVisitedLand(nEntry) || isVisitedLand(sEntry) || isVisitedLand(wEntry) || isVisitedLand(eEntry)) {
+                                br = Math.min(255, br + 10);
+                                bg = Math.min(255, bg + 10);
+                                bb = Math.min(255, bb + 10);
+                            }
+                        } else {
+                            if (isVisitedWater(nEntry) || isVisitedWater(sEntry) || isVisitedWater(wEntry) || isVisitedWater(eEntry)) {
+                                br = Math.max(0, br - 8);
+                                bg = Math.max(0, bg - 8);
+                                bb = Math.max(0, bb - 8);
+                            }
+                        }
+
+                        if (isClaimed) {
+                            br = (br + fr) / 2;
+                            bg = (bg + fg) / 2;
+                            bb = (bb + fb) / 2;
+
+                            boolean isTexelBorder = (borderN && subQZ <= 1)
+                                    || (borderS && subQZ >= 2)
+                                    || (borderW && subQX <= 1)
+                                    || (borderE && subQX >= 2);
+                            boolean isTexelClusterBorder = !isTexelBorder && (
+                                       (clusterBorderN && subQZ == 0)
+                                    || (clusterBorderS && subQZ == 3)
+                                    || (clusterBorderW && subQX == 0)
+                                    || (clusterBorderE && subQX == 3));
+
+                            if (isTexelBorder) {
+                                br = (br + fr * 2) / 3;
+                                bg = (bg + fg * 2) / 3;
+                                bb = (bb + fb * 2) / 3;
+                            } else if (isTexelClusterBorder) {
+                                br /= 3;
+                                bg /= 3;
+                                bb /= 3;
+                            }
+                        }
+
+                        if (isSiege) {
+                            br = Math.min(255, br + 80);
+                            bg /= 2;
+                            bb /= 2;
+
+                            boolean isTexelSiegeBorder = (siegeBorderN && subQZ <= 1)
+                                    || (siegeBorderS && subQZ >= 2)
+                                    || (siegeBorderW && subQX <= 1)
+                                    || (siegeBorderE && subQX >= 2);
+                            if (isTexelSiegeBorder) {
+                                br = (br + 255 * 2) / 3;
+                                bg = (bg + 34 * 2) / 3;
+                                bb = (bb + 34 * 2) / 3;
+                            }
+                        }
+
+                        if (hCenter > 0.0f) {
+                            float pCx = cx + (subQX + 0.5f) / 4.0f;
+                            float pCz = cz + (subQZ + 0.5f) / 4.0f;
+                            float hE = evalBilinearElev(elevGrid, stride, pCx + 0.25f, pCz, hCenter);
+                            float hW = evalBilinearElev(elevGrid, stride, pCx - 0.25f, pCz, hCenter);
+                            float hS = evalBilinearElev(elevGrid, stride, pCx, pCz + 0.25f, hCenter);
+                            float hN = evalBilinearElev(elevGrid, stride, pCx, pCz - 0.25f, hCenter);
+
+                            int relief = Math.clamp(Math.round((-(hE - hW) - (hS - hN)) * 3.0f), -24, 24);
+                            br = Math.clamp(br + relief, 0, 255);
+                            bg = Math.clamp(bg + relief, 0, 255);
+                            bb = Math.clamp(bb + relief, 0, 255);
+                        }
+
+                        int colorABGR = 0xFF000000 | (bb << 16) | (bg << 8) | br;
+                        image.setPixelRGBA(px, py, colorABGR);
+                    }
+                }
+            }
+        }
+    }
+
+    private static void fillChunkTexelsMasked(NativeImage image, int txBase, int tzBase, int colorABGR, boolean circularMask, float halfDim, int texDim) {
+        if (!circularMask) {
+            fillChunkTexels(image, txBase, tzBase, colorABGR);
+            return;
+        }
+        for (int dz = 0; dz < TEXELS_PER_CHUNK; dz++) {
+            int py = tzBase | dz;
+            for (int dx = 0; dx < TEXELS_PER_CHUNK; dx++) {
+                int px = txBase | dx;
+                float rdx = (px + 0.5f - halfDim) / texDim;
+                float rdy = (py + 0.5f - halfDim) / texDim;
+                float rSq = rdx * rdx + rdy * rdy;
+                if (rSq > 0.495f * 0.495f) {
+                    image.setPixelRGBA(px, py, 0x00000000);
+                } else if (rSq > 0.475f * 0.475f) {
+                    image.setPixelRGBA(px, py, 0xFF1F2A33);
+                } else {
+                    image.setPixelRGBA(px, py, colorABGR);
+                }
+            }
+        }
     }
 
     private static void fillChunkTexels(NativeImage image, int txBase, int tzBase, int colorABGR) {

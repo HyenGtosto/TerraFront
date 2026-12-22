@@ -113,8 +113,8 @@ public final class HQKillCommanderMissionHandler implements MissionObjectiveHand
         RegionData.RegionState regState = (state != null) ? state : new RegionData.RegionState(
                 progress.targetFaction(), 100.0F, 100.0F, BaseTier.BASE_TIER_2, 0L, anchor, true);
 
-        // Instantly repair base structure blocks prior to combat
-        PersistentBaseProtectionManager.instantRepairBase(level, regionX, regionZ, anchor, regState);
+        // Instantly repair only this wing's subregion blocks prior to combat (preserving neighboring wing state)
+        PersistentBaseProtectionManager.instantRepairBaseSubregion(level, regionX, regionZ, subX, subZ, anchor, regState);
 
         // Rearm Commander War Desks inside the Keep
         rearmWarDesks(level, anchor);
@@ -227,10 +227,9 @@ public final class HQKillCommanderMissionHandler implements MissionObjectiveHand
                 level.sendParticles(ParticleTypes.TOTEM_OF_UNDYING, mob.getX(), mob.getY() + 1.0D, mob.getZ(), 40, 0.5D, 0.5D, 0.5D, 0.1D);
             }
 
-            // Dual-language localized victory notification
-            for (ServerPlayer player : level.players()) {
-                player.sendSystemMessage(Component.translatable("chat.warfront.mission.hq_commander_neutralized"));
-            }
+            // Dual-language localized victory notification (scoped to relevant faction)
+            ActiveCampaignMissionManager.notifyAttackingPlayersChat(
+                    level, regionX, regionZ, "chat.warfront.mission.hq_commander_neutralized");
 
             ActiveCampaignMissionManager.completeMission(level, regionX, regionZ, subX, subZ, progress);
             return true;
@@ -277,27 +276,8 @@ public final class HQKillCommanderMissionHandler implements MissionObjectiveHand
                 MissionEntityTracker.unregisterMissionMob(uuid);
             }
 
-            // Clear Wing A garrison slot UUIDs in BaseGarrisonData so defeated Keep guards don't respawn
-            BaseGarrisonData gData = BaseGarrisonData.get(level);
-            if (gData != null) {
-                BaseGarrisonState gState = gData.getGarrison(regionX, regionZ);
-                if (gState != null) {
-                    for (GarrisonSlot slot : gState.getSlots()) {
-                        if (slot.roleId().startsWith("WING_A_")) {
-                            UUID gUuid = slot.getEntityUuid();
-                            if (gUuid != null) {
-                                Entity gEntity = level.getEntity(gUuid);
-                                if (gEntity instanceof Mob gMob && gMob.isAlive()) {
-                                    level.sendParticles(ParticleTypes.POOF, gMob.getX(), gMob.getY() + 0.5D, gMob.getZ(), 12, 0.3D, 0.5D, 0.3D, 0.05D);
-                                    gMob.discard();
-                                }
-                                slot.setEntityUuid(null);
-                            }
-                        }
-                    }
-                    gData.setDirty();
-                }
-            }
+            // Clear Keep garrison slot UUIDs in BaseGarrisonData so defeated Keep guards don't respawn
+            BaseGarrisonManager.disperseWingSlotsOnVictory(level, regionX, regionZ, "WING_A_");
         } else {
             progress.trackedEntityUuids().clear();
         }

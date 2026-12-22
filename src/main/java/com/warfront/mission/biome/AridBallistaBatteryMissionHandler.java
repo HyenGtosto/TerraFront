@@ -255,8 +255,9 @@ public final class AridBallistaBatteryMissionHandler implements MissionObjective
                 initialLoot
         ));
 
-        if (isRetryRepair && player != null) {
-            player.displayClientMessage(Component.translatable("chat.warfront.mission.ballista_battery_repaired"), true);
+        if (isRetryRepair) {
+            ActiveCampaignMissionManager.notifyAttackingPlayersActionbar(
+                    level, regionX, regionZ, "actionbar.warfront.mission.ballista_battery_repaired");
         }
 
         RegionData regions = RegionData.get(level);
@@ -371,11 +372,9 @@ public final class AridBallistaBatteryMissionHandler implements MissionObjective
         salvage.add(new ItemStack(Items.IRON_INGOT, 2 + level.random.nextInt(3)));
         BiomeMissionSiteHelper.dropProtectedChestLoot(level, ballistaPos, salvage);
 
-        ActiveCampaignMissionManager.notifyAttackingPlayers(
-                level, regionX, regionZ,
-                Component.translatable("chat.warfront.mission.ballista_destroyed",
-                        progress.secondaryCurrentProgress(), Math.max(1, progress.secondaryTargetProgress()))
-        );
+        ActiveCampaignMissionManager.notifyAttackingPlayersActionbar(
+                level, regionX, regionZ, "actionbar.warfront.mission.ballista_destroyed",
+                progress.secondaryCurrentProgress(), Math.max(1, progress.secondaryTargetProgress()));
     }
 
     private BallistaBatterySiteData rehydrateSiteData(
@@ -514,10 +513,8 @@ public final class AridBallistaBatteryMissionHandler implements MissionObjective
             progress.structureBlockPositions().addAll(fullMerged);
         }
 
-        ActiveCampaignMissionManager.notifyAttackingPlayers(
-                level, regionX, regionZ,
-                Component.translatable("chat.warfront.mission.ballista_battery_cleared")
-        );
+        ActiveCampaignMissionManager.notifyAttackingPlayersChat(
+                level, regionX, regionZ, "chat.warfront.mission.ballista_battery_cleared");
         ActiveCampaignMissionManager.completeMission(level, regionX, regionZ, subX, subZ, progress);
         return true;
     }

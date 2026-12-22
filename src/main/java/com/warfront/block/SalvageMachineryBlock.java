@@ -67,10 +67,7 @@ public class SalvageMachineryBlock extends Block {
     public void attack(BlockState state, Level level, BlockPos pos, Player player) {
         if (!state.getValue(DISARMED) && !level.isClientSide) {
             level.playSound(null, pos, SoundEvents.SHIELD_BLOCK, SoundSource.BLOCKS, 0.8F, 1.2F);
-            player.displayClientMessage(
-                    Component.translatable("chat.warfront.salvage.armored_info"),
-                    true
-            );
+            com.warfront.util.WarfrontMessages.sendActionBar(player, "actionbar.warfront.salvage.armored_info");
             if (level instanceof ServerLevel serverLevel) {
                 serverLevel.sendParticles(ParticleTypes.CRIT, pos.getX() + 0.5D, pos.getY() + 0.5D, pos.getZ() + 0.5D, 6, 0.2D, 0.2D, 0.2D, 0.05D);
             }

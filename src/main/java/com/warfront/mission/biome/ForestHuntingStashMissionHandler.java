@@ -191,8 +191,9 @@ public final class ForestHuntingStashMissionHandler implements MissionObjectiveH
                 res.allStructureBlocks()
         ));
 
-        if (isRetryRepair && player != null) {
-            player.displayClientMessage(Component.translatable("chat.warfront.mission.hunting_stash_repaired"), true);
+        if (isRetryRepair) {
+            ActiveCampaignMissionManager.notifyAttackingPlayersActionbar(
+                    level, regionX, regionZ, "actionbar.warfront.mission.hunting_stash_repaired");
         }
 
         RegionData regions = RegionData.get(level);
@@ -344,14 +345,8 @@ public final class ForestHuntingStashMissionHandler implements MissionObjectiveH
             progress.structureBlockPositions().addAll(fullMerged);
         }
 
-        if (player != null) {
-            player.sendSystemMessage(Component.translatable("chat.warfront.mission.hunting_stash_neutralized"));
-        } else {
-            ActiveCampaignMissionManager.notifyAttackingPlayers(
-                    level, regionX, regionZ,
-                    Component.translatable("chat.warfront.mission.hunting_stash_neutralized")
-            );
-        }
+        ActiveCampaignMissionManager.notifyAttackingPlayersChat(
+                level, regionX, regionZ, "chat.warfront.mission.hunting_stash_neutralized");
         ActiveCampaignMissionManager.completeMission(level, regionX, regionZ, subX, subZ, progress);
         return true;
     }

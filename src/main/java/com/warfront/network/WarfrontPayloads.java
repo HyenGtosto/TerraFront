@@ -56,6 +56,14 @@ public final class WarfrontPayloads {
         // Stim C2S Payload
         registrar.playToServer(com.warfront.network.stim.TriggerStimMobilityPayload.TYPE, com.warfront.network.stim.TriggerStimMobilityPayload.STREAM_CODEC,
                 com.warfront.network.stim.TriggerStimMobilityPayload::handle);
+
+        // Manual Turret Control C2S Payloads
+        registrar.playToServer(TurretManualAimPayload.TYPE, TurretManualAimPayload.STREAM_CODEC,
+                TurretManualAimPayload::handle);
+        registrar.playToServer(TurretManualFirePayload.TYPE, TurretManualFirePayload.STREAM_CODEC,
+                TurretManualFirePayload::handle);
+        registrar.playToServer(OpenMountedTurretMenuPayload.TYPE, OpenMountedTurretMenuPayload.STREAM_CODEC,
+                OpenMountedTurretMenuPayload::handle);
     }
 
     private static void registerDedicatedServerS2CPayloads(PayloadRegistrar registrar) {

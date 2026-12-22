@@ -187,8 +187,9 @@ public final class RiverFishingVesselMissionHandler extends AbstractRiverMission
         progress.setSecondaryCurrentProgress(0);
 
         siteMap.put(id, new SiteData(res.chestPositions(), res.walkableBoxes()));
-        if (isRetryRepair && player != null) {
-            player.displayClientMessage(Component.translatable("chat.warfront.mission.river_fishing_vessel_repaired"), true);
+        if (isRetryRepair) {
+            ActiveCampaignMissionManager.notifyAttackingPlayersActionbar(
+                    level, rx, rz, "actionbar.warfront.mission.river_fishing_vessel_repaired");
         }
         RegionData regions = RegionData.get(level);
         if (regions != null) regions.setDirty();
@@ -228,8 +229,8 @@ public final class RiverFishingVesselMissionHandler extends AbstractRiverMission
         SiteData data = siteMap.get(progress.missionInstanceId());
         if (data != null) data.victorious = true;
 
-        ActiveCampaignMissionManager.notifyAttackingPlayers(
-                level, rx, rz, Component.translatable("chat.warfront.mission.river_fishing_vessel_cleared"));
+        ActiveCampaignMissionManager.notifyAttackingPlayersChat(
+                level, rx, rz, "chat.warfront.mission.river_fishing_vessel_cleared");
         ActiveCampaignMissionManager.completeMission(level, rx, rz, sx, sz, progress);
         return true;
     }

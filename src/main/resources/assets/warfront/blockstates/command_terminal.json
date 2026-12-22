@@ -1,7 +1,24 @@
 {
   "variants": {
-    "": {
-      "model": "warfront:block/command_terminal"
-    }
+    "part=unformed,facing=north": { "model": "warfront:block/command_terminal_quarter", "y": 0 },
+    "part=unformed,facing=east":  { "model": "warfront:block/command_terminal_quarter", "y": 90 },
+    "part=unformed,facing=south": { "model": "warfront:block/command_terminal_quarter", "y": 180 },
+    "part=unformed,facing=west":  { "model": "warfront:block/command_terminal_quarter", "y": 270 },
+    "part=nw,facing=north": { "model": "warfront:block/command_terminal_quarter", "y": 0 },
+    "part=nw,facing=east":  { "model": "warfront:block/command_terminal_quarter", "y": 0 },
+    "part=nw,facing=south": { "model": "warfront:block/command_terminal_quarter", "y": 0 },
+    "part=nw,facing=west":  { "model": "warfront:block/command_terminal_quarter", "y": 0 },
+    "part=ne,facing=north": { "model": "warfront:block/command_terminal_quarter", "y": 90 },
+    "part=ne,facing=east":  { "model": "warfront:block/command_terminal_quarter", "y": 90 },
+    "part=ne,facing=south": { "model": "warfront:block/command_terminal_quarter", "y": 90 },
+    "part=ne,facing=west":  { "model": "warfront:block/command_terminal_quarter", "y": 90 },
+    "part=sw,facing=north": { "model": "warfront:block/command_terminal_quarter", "y": 270 },
+    "part=sw,facing=east":  { "model": "warfront:block/command_terminal_quarter", "y": 270 },
+    "part=sw,facing=south": { "model": "warfront:block/command_terminal_quarter", "y": 270 },
+    "part=sw,facing=west":  { "model": "warfront:block/command_terminal_quarter", "y": 270 },
+    "part=se,facing=north": { "model": "warfront:block/command_terminal_quarter", "y": 180 },
+    "part=se,facing=east":  { "model": "warfront:block/command_terminal_quarter", "y": 180 },
+    "part=se,facing=south": { "model": "warfront:block/command_terminal_quarter", "y": 180 },
+    "part=se,facing=west":  { "model": "warfront:block/command_terminal_quarter", "y": 180 }
   }
 }

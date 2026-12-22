@@ -571,7 +571,9 @@ public final class SubregionPatrolManager {
                     continue;
                 }
                 if (progress.missionType() == MissionType.WARHORN_TOWER
-                        || progress.missionType().isDefense()) {
+                        || progress.missionType().isDefense()
+                        || (progress.missionType() == MissionType.FIELD_BATTLE
+                            && progress.targetFaction() == Faction.PILLAGER_CONQUERORS)) {
                     continue;
                 }
                 if (progress.missionType() == MissionType.ELIMINATE_HOSTILES_EASY) {
@@ -594,8 +596,13 @@ public final class SubregionPatrolManager {
                     continue;
                 }
                 targetFaction = owner;
-                maxSquads = MAX_SQUADS_PER_SUBREGION;
-                cooldownTicks = SPAWN_COOLDOWN_TICKS;
+                if (owner == Faction.PILLAGER_CONQUERORS && regions.hasArmyAt(rx, rz)) {
+                    maxSquads = 3;
+                    cooldownTicks = 45L * 20L;
+                } else {
+                    maxSquads = MAX_SQUADS_PER_SUBREGION;
+                    cooldownTicks = SPAWN_COOLDOWN_TICKS;
+                }
             }
 
             cooldownTicks = com.warfront.core.WarfrontDifficultyHelper.scalePatrolCooldownTicks(level, cooldownTicks);

@@ -42,13 +42,7 @@ public final class ActiveCampaignMissionManager {
      * Checks if a subregion has an active, uncompleted mission in the campaign.
      */
     public static boolean hasActiveMission(int regionX, int regionZ, int subX, int subZ) {
-        long regionKey = ChunkPos.asLong(regionX, regionZ);
-        Map<Integer, ActiveSubRegionProgress> subMissions = ACTIVE_CAMPAIGN_MISSIONS.get(regionKey);
-        if (subMissions == null || subMissions.isEmpty()) {
-            return false;
-        }
-        int bit = subZ * 2 + subX;
-        ActiveSubRegionProgress progress = subMissions.get(bit);
+        ActiveSubRegionProgress progress = getActiveProgress(regionX, regionZ, subX, subZ);
         return progress != null && !progress.isCompleted();
     }
 
@@ -83,14 +77,24 @@ public final class ActiveCampaignMissionManager {
     /**
      * Retrieves the active subregion progress if present.
      */
-    public static ActiveSubRegionProgress getActiveProgress(int regionX, int regionZ, int subX, int subZ) {
-        long regionKey = ChunkPos.asLong(regionX, regionZ);
-        Map<Integer, ActiveSubRegionProgress> subMissions = ACTIVE_CAMPAIGN_MISSIONS.get(regionKey);
+    public static ActiveSubRegionProgress resolveProgress(Map<Integer, ActiveSubRegionProgress> subMissions, int subX, int subZ) {
         if (subMissions == null || subMissions.isEmpty()) {
+            return null;
+        }
+        if (subX < 0 || subZ < 0) {
+            ActiveSubRegionProgress whole = subMissions.get(0);
+            if (whole != null && (whole.missionType() == MissionType.FIELD_BATTLE || whole.subX() < 0 || whole.subZ() < 0)) {
+                return whole;
+            }
             return null;
         }
         int bit = subZ * 2 + subX;
         return subMissions.get(bit);
+    }
+
+    public static ActiveSubRegionProgress getActiveProgress(int regionX, int regionZ, int subX, int subZ) {
+        long regionKey = ChunkPos.asLong(regionX, regionZ);
+        return resolveProgress(ACTIVE_CAMPAIGN_MISSIONS.get(regionKey), subX, subZ);
     }
 
     /**
@@ -453,17 +457,17 @@ public final class ActiveCampaignMissionManager {
     }
 
     /**
-     * Sends action bar countdown notification to attacking faction players.
+     * Sends action bar notification to online players in the relevant faction(s) of the active campaign.
      */
-    public static void notifyAttackingPlayersActionbar(ServerLevel level, int regionX, int regionZ, Component message) {
-        CampaignPresenceTracker.notifyAttackingPlayersActionbar(level, regionX, regionZ, message);
+    public static void notifyAttackingPlayersActionbar(ServerLevel level, int regionX, int regionZ, String key, Object... args) {
+        CampaignPresenceTracker.notifyAttackingPlayersActionbar(level, regionX, regionZ, key, args);
     }
 
     /**
-     * Sends system chat message to attacking faction players.
+     * Sends chat message to online players in the relevant faction(s) of the active campaign.
      */
-    public static void notifyAttackingPlayers(ServerLevel level, int regionX, int regionZ, Component message) {
-        CampaignPresenceTracker.notifyAttackingPlayers(level, regionX, regionZ, message);
+    public static void notifyAttackingPlayersChat(ServerLevel level, int regionX, int regionZ, String key, Object... args) {
+        CampaignPresenceTracker.notifyAttackingPlayersChat(level, regionX, regionZ, key, args);
     }
 
     /**
@@ -681,6 +685,19 @@ public final class ActiveCampaignMissionManager {
     }
 
     /**
+     * Computes the updated 4-bit {@code activeSubRegionsMask} after a mission fails or is abandoned.
+     * Unified {@link MissionType#FIELD_BATTLE} missions (subX/subZ = -1) clear all 4 bits instead of
+     * performing a negative bit shift that would leave {@code 0xF} locked forever.
+     */
+    public static int computeFailedActiveMask(int currentMask, MissionType missionType, int subX, int subZ) {
+        if (missionType == MissionType.FIELD_BATTLE || subX < 0 || subZ < 0) {
+            return 0;
+        }
+        int bit = subZ * 2 + subX;
+        return currentMask & ~(1 << bit);
+    }
+
+    /**
      * Unified failure handler: Marks mission as failed, cleans up spawned entities/blocks,
      * logs failure message, clears active subregion bit in the campaign mask, and updates HUD/map.
      */
@@ -718,8 +735,7 @@ public final class ActiveCampaignMissionManager {
             if (isDefenseLoss) {
                 regions.failDefenseSubRegion(level, regionX, regionZ, subX, subZ);
             } else if (siege != null) {
-                int bit = subZ * 2 + subX;
-                int newActiveMask = siege.activeSubRegionsMask() & ~(1 << bit);
+                int newActiveMask = computeFailedActiveMask(siege.activeSubRegionsMask(), progress.missionType(), subX, subZ);
                 regions.getActiveSieges().put(regionKey, siege.withActiveSubRegionsMask(newActiveMask));
             }
             regions.setDirty();

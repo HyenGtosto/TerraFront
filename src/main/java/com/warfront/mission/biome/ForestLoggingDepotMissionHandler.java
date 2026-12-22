@@ -219,8 +219,9 @@ public final class ForestLoggingDepotMissionHandler implements MissionObjectiveH
         }
         loggingDepotSiteMap.put(instanceId, siteData);
 
-        if (isRetryRepair && player != null) {
-            player.displayClientMessage(Component.translatable("chat.warfront.mission.logging_depot_repaired"), true);
+        if (isRetryRepair) {
+            ActiveCampaignMissionManager.notifyAttackingPlayersActionbar(
+                    level, regionX, regionZ, "actionbar.warfront.mission.logging_depot_repaired");
         }
 
         RegionData regions = RegionData.get(level);
@@ -368,14 +369,8 @@ public final class ForestLoggingDepotMissionHandler implements MissionObjectiveH
             progress.structureBlockPositions().addAll(fullMerged);
         }
 
-        if (player != null) {
-            player.sendSystemMessage(Component.translatable("chat.warfront.mission.logging_depot_neutralized"));
-        } else {
-            ActiveCampaignMissionManager.notifyAttackingPlayers(
-                    level, regionX, regionZ,
-                    Component.translatable("chat.warfront.mission.logging_depot_neutralized")
-            );
-        }
+        ActiveCampaignMissionManager.notifyAttackingPlayersChat(
+                level, regionX, regionZ, "chat.warfront.mission.logging_depot_neutralized");
         ActiveCampaignMissionManager.completeMission(level, regionX, regionZ, subX, subZ, progress);
         return true;
     }

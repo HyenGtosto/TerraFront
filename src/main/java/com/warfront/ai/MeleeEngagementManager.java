@@ -1,5 +1,6 @@
 package com.warfront.ai;
 
+import com.warfront.entity.AlliedFactionHelper;
 import com.warfront.entity.pillager.PillagerEliteEntity;
 import com.warfront.entity.pillager.PillagerLegionnaireEntity;
 import com.warfront.entity.pillager.PillagerWarriorEntity;
@@ -27,14 +28,17 @@ public class MeleeEngagementManager {
     public static final int BASE_ACTIVE_SLOTS = 2;
     public static final int OFFENSIVE_ACTIVE_SLOTS = 4;
     public static final int RALLIED_ACTIVE_SLOTS = OFFENSIVE_ACTIVE_SLOTS;
-    public static final int MAX_ACTIVE_SLOTS = OFFENSIVE_ACTIVE_SLOTS;
+    public static final int MAX_ACTIVE_SLOTS = 6;
+
+    private record BattleSlotOverride(int maxSlots, long expiryGameTime) {}
+    private static final Map<UUID, BattleSlotOverride> BATTLE_SLOT_OVERRIDES = new ConcurrentHashMap<>();
 
     private static final long REBALANCE_INTERVAL_TICKS = 10L;
     private static final long FAST_REBALANCE_INTERVAL_TICKS = 2L;
 
-    private static final double HARD_FLUSH_DISTANCE = 18.0D;
+    private static final double HARD_FLUSH_DISTANCE = 14.0D;
     private static final double HARD_FLUSH_DISTANCE_SQ = HARD_FLUSH_DISTANCE * HARD_FLUSH_DISTANCE;
-    private static final double SOFT_FLUSH_INCUMBENT_DIST = 12.0D;
+    private static final double SOFT_FLUSH_INCUMBENT_DIST = 9.0D;
     private static final double SOFT_FLUSH_CHALLENGER_DIST = 8.0D;
     private static final double SOFT_FLUSH_CHALLENGER_DIST_SQ = SOFT_FLUSH_CHALLENGER_DIST * SOFT_FLUSH_CHALLENGER_DIST;
     private static final double MAX_PROMOTE_DISTANCE = 24.0D;
@@ -43,8 +47,9 @@ public class MeleeEngagementManager {
 
     private static final double PREEMPT_MARGIN = 3.5D;
     private static final double CLOSE_THREAT_DIST = 5.5D;
-    private static final double FAR_INCUMBENT_DIST = 9.0D;
+    private static final double FAR_INCUMBENT_DIST = 7.5D;
     private static final long MIN_SLOT_HOLD_TICKS = 20L;
+    private static final long PRIORITY_PROTECT_TICKS = 40L;
 
     private static final double STUCK_CHECK_MIN_DIST = 4.5D;
     private static final long STUCK_FLUSH_TICKS = 50L;
@@ -67,6 +72,7 @@ public class MeleeEngagementManager {
     private static final class SlotTracker {
         long assignedTick;
         long lastProgressTick;
+        long priorityProtectUntil;
         double lastCheckX;
         double lastCheckZ;
         double lastDistToPlayer;
@@ -74,6 +80,7 @@ public class MeleeEngagementManager {
         SlotTracker(long now, Mob mob, double rawDist) {
             this.assignedTick = now;
             this.lastProgressTick = now;
+            this.priorityProtectUntil = 0L;
             this.lastCheckX = mob.getX();
             this.lastCheckZ = mob.getZ();
             this.lastDistToPlayer = rawDist;
@@ -102,7 +109,11 @@ public class MeleeEngagementManager {
             return warrior.isAttacking();
         }
         if (mob instanceof PillagerLegionnaireEntity legionnaire) {
-            return legionnaire.isBusyInAction();
+            byte action = legionnaire.getActionState();
+            return action == PillagerLegionnaireEntity.ACTION_TWO_HANDED_THRUST
+                    || action == PillagerLegionnaireEntity.ACTION_TWO_HANDED_SWEEP
+                    || action == PillagerLegionnaireEntity.ACTION_SHIELDED_THRUST
+                    || action == PillagerLegionnaireEntity.ACTION_SPEAR_THROW;
         }
         if (mob instanceof PillagerEliteEntity elite) {
             byte action = elite.getActionState();
@@ -154,12 +165,19 @@ public class MeleeEngagementManager {
         }
 
         int getMaxSlots(Level level) {
-            if (level != null && level.getGameTime() < orderExpiryGameTime) {
-                if (activeOrder == CommanderOrder.OFFENSIVE) {
-                    return OFFENSIVE_ACTIVE_SLOTS;
+            if (level != null) {
+                long now = level.getGameTime();
+                BattleSlotOverride override = BATTLE_SLOT_OVERRIDES.get(targetId);
+                if (override != null && now < override.expiryGameTime()) {
+                    return Math.clamp(override.maxSlots(), 1, MAX_ACTIVE_SLOTS);
                 }
-                if (activeOrder == CommanderOrder.DEFENSIVE) {
-                    return DEFENSIVE_ACTIVE_SLOTS;
+                if (now < orderExpiryGameTime) {
+                    if (activeOrder == CommanderOrder.OFFENSIVE) {
+                        return OFFENSIVE_ACTIVE_SLOTS;
+                    }
+                    if (activeOrder == CommanderOrder.DEFENSIVE) {
+                        return DEFENSIVE_ACTIVE_SLOTS;
+                    }
                 }
             }
             return BASE_ACTIVE_SLOTS;
@@ -524,6 +542,9 @@ public class MeleeEngagementManager {
                     Mob m = activeMobs[i];
                     double rDist = activeRawDists[i];
                     SlotTracker tracker = activeTrackers.get(id);
+                    if (tracker != null && now < tracker.priorityProtectUntil) {
+                        continue;
+                    }
 
                     boolean escapedSoftFlush = rDist > SOFT_FLUSH_INCUMBENT_DIST && closestReserveRawDist <= SOFT_FLUSH_CHALLENGER_DIST;
                     boolean stuckFlush = isStuck(m, tracker, rDist, now);
@@ -568,8 +589,10 @@ public class MeleeEngagementManager {
                         if (isBusyAttacking(incMob)) continue;
 
                         SlotTracker tracker = activeTrackers.get(incId);
+                        if (tracker != null && now < tracker.priorityProtectUntil) continue;
                         long heldTicks = (tracker != null) ? (now - tracker.assignedTick) : MIN_SLOT_HOLD_TICKS;
-                        if (heldTicks < MIN_SLOT_HOLD_TICKS && activeRawDists[i] <= SOFT_FLUSH_INCUMBENT_DIST) {
+                        boolean closeFastPreempt = c.rawDist() <= CLOSE_THREAT_DIST && activeRawDists[i] > SOFT_FLUSH_INCUMBENT_DIST;
+                        if (!closeFastPreempt && heldTicks < MIN_SLOT_HOLD_TICKS && activeRawDists[i] <= SOFT_FLUSH_INCUMBENT_DIST) {
                             continue;
                         }
 
@@ -618,11 +641,13 @@ public class MeleeEngagementManager {
 
             flushCooldownUntil.remove(mobId);
 
-            // Already holding a valid active slot: refresh tracker
+            // Already holding a valid active slot: refresh tracker & retaliation protection
             for (int i = 0; i < maxSlots; i++) {
                 if (mobId.equals(activeSlots[i])) {
                     reserveMobs.remove(mobId);
-                    activeTrackers.put(mobId, new SlotTracker(now, mob, mob.distanceTo(player)));
+                    SlotTracker tracker = new SlotTracker(now, mob, mob.distanceTo(player));
+                    tracker.priorityProtectUntil = now + PRIORITY_PROTECT_TICKS;
+                    activeTrackers.put(mobId, tracker);
                     return;
                 }
             }
@@ -645,15 +670,19 @@ public class MeleeEngagementManager {
             if (vacantIdx != -1) {
                 activeSlots[vacantIdx] = mobId;
                 reserveMobs.remove(mobId);
-                activeTrackers.put(mobId, new SlotTracker(now, mob, mob.distanceTo(player)));
+                SlotTracker tracker = new SlotTracker(now, mob, mob.distanceTo(player));
+                tracker.priorityProtectUntil = now + PRIORITY_PROTECT_TICKS;
+                activeTrackers.put(mobId, tracker);
                 return;
             }
 
-            // Find worst replaceable incumbent (preferring non-attacking, then far attacking if all busy)
+            // Find worst replaceable incumbent (preferring non-attacking, then far attacking, then farthest overall)
             int worstIdx = -1;
             double worstEff = -1.0D;
             int fallbackFarIdx = -1;
             double fallbackFarEff = -1.0D;
+            int farthestAnyIdx = -1;
+            double farthestAnyEff = -1.0D;
 
             for (int i = 0; i < maxSlots; i++) {
                 UUID incId = activeSlots[i];
@@ -661,6 +690,10 @@ public class MeleeEngagementManager {
                 if (!(sl.getEntity(incId) instanceof Mob inc)) continue;
 
                 double eff = computeEffectiveDistance(inc, player, isEliteMob(inc));
+                if (eff > farthestAnyEff) {
+                    farthestAnyEff = eff;
+                    farthestAnyIdx = i;
+                }
                 if (!isBusyAttacking(inc)) {
                     if (eff > worstEff) {
                         worstEff = eff;
@@ -672,7 +705,7 @@ public class MeleeEngagementManager {
                 }
             }
 
-            int replaceIdx = (worstIdx != -1) ? worstIdx : fallbackFarIdx;
+            int replaceIdx = (worstIdx != -1) ? worstIdx : (fallbackFarIdx != -1 ? fallbackFarIdx : farthestAnyIdx);
             if (replaceIdx != -1) {
                 UUID oldId = activeSlots[replaceIdx];
                 Mob oldMob = (sl.getEntity(oldId) instanceof Mob m) ? m : null;
@@ -682,7 +715,9 @@ public class MeleeEngagementManager {
                 }
                 activeSlots[replaceIdx] = mobId;
                 reserveMobs.remove(mobId);
-                activeTrackers.put(mobId, new SlotTracker(now, mob, mob.distanceTo(player)));
+                SlotTracker tracker = new SlotTracker(now, mob, mob.distanceTo(player));
+                tracker.priorityProtectUntil = now + PRIORITY_PROTECT_TICKS;
+                activeTrackers.put(mobId, tracker);
             } else {
                 reserveMobs.put(mobId, isElite);
             }
@@ -740,7 +775,10 @@ public class MeleeEngagementManager {
             return;
         }
         if (mob.getTarget() != null && !mob.getTarget().equals(player)) {
-            return;
+            if (AlliedFactionHelper.isAllied(mob, player)) {
+                return;
+            }
+            mob.setTarget(player);
         }
 
         EngagementGroup group = GROUPS.computeIfAbsent(player.getUUID(), EngagementGroup::new);
@@ -807,13 +845,26 @@ public class MeleeEngagementManager {
         releaseSlot(target, mob);
     }
 
+    public static void setBattleSlotOverride(UUID targetPlayerId, int maxSlots, long expiryGameTime) {
+        if (targetPlayerId == null) return;
+        BATTLE_SLOT_OVERRIDES.put(targetPlayerId, new BattleSlotOverride(Math.clamp(maxSlots, 1, MAX_ACTIVE_SLOTS), expiryGameTime));
+    }
+
+    public static void clearBattleSlotOverride(UUID targetPlayerId) {
+        if (targetPlayerId != null) {
+            BATTLE_SLOT_OVERRIDES.remove(targetPlayerId);
+        }
+    }
+
     public static void removePlayer(UUID playerUuid) {
         if (playerUuid != null) {
             GROUPS.remove(playerUuid);
+            BATTLE_SLOT_OVERRIDES.remove(playerUuid);
         }
     }
 
     public static void clearAll() {
         GROUPS.clear();
+        BATTLE_SLOT_OVERRIDES.clear();
     }
 }

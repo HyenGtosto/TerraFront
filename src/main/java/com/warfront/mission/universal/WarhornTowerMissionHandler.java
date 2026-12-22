@@ -106,9 +106,8 @@ public final class WarhornTowerMissionHandler implements MissionObjectiveHandler
                     return;
                 }
                 buildAndPopulateTower(level, regionX, regionZ, subX, subZ, progress, progress.missionSiteAnchor(), true);
-                if (player != null) {
-                    player.displayClientMessage(Component.translatable("chat.warfront.mission.warhorn_reactivated"), true);
-                }
+                ActiveCampaignMissionManager.notifyAttackingPlayersActionbar(
+                        level, regionX, regionZ, "actionbar.warfront.mission.warhorn_reactivated");
                 return;
             }
 
@@ -146,10 +145,8 @@ public final class WarhornTowerMissionHandler implements MissionObjectiveHandler
             }
 
             if (data.countdownTicks % 20 == 0 && player != null) {
-                player.displayClientMessage(
-                        Component.translatable("chat.warfront.mission.warhorn_countdown", remainingSeconds),
-                        true
-                );
+                com.warfront.util.WarfrontMessages.sendActionBar(
+                        player, "actionbar.warfront.mission.warhorn_countdown", remainingSeconds);
             }
 
             if (data.countdownTicks <= 0) {
@@ -343,10 +340,10 @@ public final class WarhornTowerMissionHandler implements MissionObjectiveHandler
         progress.setCurrentProgress(0);
         data.battalionKills = 0;
 
-        Component titleMsg = Component.translatable(hornsSilenced
-                ? "chat.warfront.mission.warhorn_phase2_sabotaged"
-                : "chat.warfront.mission.warhorn_phase2_sounded");
-        ActiveCampaignMissionManager.notifyAttackingPlayersActionbar(level, regionX, regionZ, titleMsg);
+        String phase2Key = hornsSilenced
+                ? "actionbar.warfront.mission.warhorn_phase2_sabotaged"
+                : "actionbar.warfront.mission.warhorn_phase2_sounded";
+        ActiveCampaignMissionManager.notifyAttackingPlayersActionbar(level, regionX, regionZ, phase2Key);
 
         spawnOuterApproachingWarband(level, regionX, regionZ, subX, subZ, progress, data);
 
@@ -373,7 +370,7 @@ public final class WarhornTowerMissionHandler implements MissionObjectiveHandler
             case EAST -> "direction.warfront.east";
         });
         ActiveCampaignMissionManager.notifyAttackingPlayersActionbar(
-                level, rx, rz, Component.translatable("chat.warfront.mission.warhorn_reinforcements", dirName));
+                level, rx, rz, "actionbar.warfront.mission.warhorn_reinforcements", dirName);
 
         RegionData regions = RegionData.get(level);
         float resistance = (regions != null) ? regions.calculateEffectiveResistance(rx, rz) : 50.0F;
@@ -533,8 +530,8 @@ public final class WarhornTowerMissionHandler implements MissionObjectiveHandler
             case WEST -> "direction.warfront.west";
             case EAST -> "direction.warfront.east";
         });
-        ActiveCampaignMissionManager.notifyAttackingPlayersActionbar(level, regionX, regionZ,
-                Component.translatable("chat.warfront.mission.warhorn_reinforcements", borderName));
+        ActiveCampaignMissionManager.notifyAttackingPlayersActionbar(
+                level, regionX, regionZ, "actionbar.warfront.mission.warhorn_reinforcements", borderName);
 
         BlockPos hornPos = data.anchor.above(48);
         level.playSound(null, hornPos, SoundEvents.GOAT_HORN_SOUND_VARIANTS.get(2).value(), SoundSource.HOSTILE, 128.0F, 1.0F);
@@ -668,10 +665,8 @@ public final class WarhornTowerMissionHandler implements MissionObjectiveHandler
                 transitionToPhase2(level, regionX, regionZ, subX, subZ, progress, data, true);
             } else {
                 if (player != null) {
-                    player.displayClientMessage(
-                            Component.translatable("chat.warfront.mission.warhorn_broken", destroyed, data.totalWarhorns),
-                            true
-                    );
+                    com.warfront.util.WarfrontMessages.sendActionBar(
+                            player, "actionbar.warfront.mission.warhorn_broken", destroyed, data.totalWarhorns);
                 }
                 ActiveCampaignMissionManager.broadcastHudUpdate(level, regionX, regionZ, subX, subZ, progress);
             }
@@ -688,12 +683,8 @@ public final class WarhornTowerMissionHandler implements MissionObjectiveHandler
             ActiveSubRegionProgress progress,
             ServerPlayer player
     ) {
-        if (player != null) {
-            player.sendSystemMessage(Component.translatable("chat.warfront.mission.warhorn_neutralized"));
-        } else {
-            ActiveCampaignMissionManager.notifyAttackingPlayers(level, regionX, regionZ,
-                    Component.translatable("chat.warfront.mission.warhorn_neutralized"));
-        }
+        ActiveCampaignMissionManager.notifyAttackingPlayersChat(
+                level, regionX, regionZ, "chat.warfront.mission.warhorn_neutralized");
 
         ActiveCampaignMissionManager.completeMission(level, regionX, regionZ, subX, subZ, progress);
     }

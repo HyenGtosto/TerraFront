@@ -20,7 +20,8 @@ public final class RegionMapRenderer {
     }
 
     public void renderBackground(GuiGraphics graphics, int width, int height, float partialTick) {
-        graphics.fill(0, 0, width, height, 0x90000000);
+        int color = TerminalCameraController.isActive() ? 0x38000000 : 0x90000000;
+        graphics.fill(0, 0, width, height, color);
     }
 
     public void renderFrame(GuiGraphics graphics, MapViewport viewport) {

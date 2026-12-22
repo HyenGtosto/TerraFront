@@ -147,9 +147,13 @@ public final class FieldBattleManager {
 
                 regions.addLog(level, rx, rz, Component.translatable("log.warfront.field_battle_won",
                         rx, rz, attackerName, defenderName));
-                regions.broadcastTitle(level,
+                RegionData.broadcastTitleToFactions(level,
                         Component.translatable("title.warfront.field_battle_won"),
-                        Component.translatable("subtitle.warfront.attack_successful", rx, rz, attackerName));
+                        Component.translatable("subtitle.warfront.attack_successful", rx, rz, attackerName),
+                        attackerPfId, defenderPfId);
+                com.warfront.util.WarfrontMessages.sendChatToFactions(level,
+                        com.warfront.util.WarfrontMessages.collectNonNullIds(attackerPfId, defenderPfId),
+                        "chat.warfront.war.field_battle_won", rx, rz, attackerName, defenderName);
 
                 Warfront.LOGGER.info("Field battle won: Region ({}, {}) captured by {} against {}.",
                         rx, rz, attackerName, defenderName);
@@ -164,9 +168,13 @@ public final class FieldBattleManager {
 
                 regions.addLog(level, rx, rz, Component.translatable("log.warfront.field_battle_defended",
                         rx, rz, defenderName, attackerName));
-                regions.broadcastTitle(level,
+                RegionData.broadcastTitleToFactions(level,
                         Component.translatable("title.warfront.field_battle_defended"),
-                        Component.translatable("subtitle.warfront.defense_successful", rx, rz, defenderName));
+                        Component.translatable("subtitle.warfront.defense_successful", rx, rz, defenderName),
+                        attackerPfId, defenderPfId);
+                com.warfront.util.WarfrontMessages.sendChatToFactions(level,
+                        com.warfront.util.WarfrontMessages.collectNonNullIds(attackerPfId, defenderPfId),
+                        "chat.warfront.war.field_battle_defended", rx, rz, defenderName, attackerName);
 
                 Warfront.LOGGER.info("Field battle defended: Region ({}, {}) held by {} against {}.",
                         rx, rz, defenderName, attackerName);

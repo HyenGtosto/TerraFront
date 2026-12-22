@@ -248,8 +248,9 @@ public final class WetlandAlchemicalCompoundMissionHandler implements MissionObj
                 patrolUuids
         ));
 
-        if (isRetryRepair && player != null) {
-            player.displayClientMessage(Component.translatable("chat.warfront.mission.alchemical_compound_repaired"), true);
+        if (isRetryRepair) {
+            ActiveCampaignMissionManager.notifyAttackingPlayersActionbar(
+                    level, regionX, regionZ, "actionbar.warfront.mission.alchemical_compound_repaired");
         }
 
         RegionData regions = RegionData.get(level);
@@ -483,10 +484,8 @@ public final class WetlandAlchemicalCompoundMissionHandler implements MissionObj
             progress.structureBlockPositions().addAll(fullMerged);
         }
 
-        ActiveCampaignMissionManager.notifyAttackingPlayers(
-                level, regionX, regionZ,
-                Component.translatable("chat.warfront.mission.alchemical_compound_neutralized")
-        );
+        ActiveCampaignMissionManager.notifyAttackingPlayersChat(
+                level, regionX, regionZ, "chat.warfront.mission.alchemical_compound_neutralized");
         ActiveCampaignMissionManager.completeMission(level, regionX, regionZ, subX, subZ, progress);
         return true;
     }

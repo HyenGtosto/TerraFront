@@ -258,8 +258,9 @@ public final class MountainBeaconBastionMissionHandler implements MissionObjecti
         ));
         syncBeaconSignalsToNearbyPlayers(level);
 
-        if (isRetryRepair && player != null) {
-            player.displayClientMessage(Component.translatable("chat.warfront.mission.beacon_repaired"), true);
+        if (isRetryRepair) {
+            ActiveCampaignMissionManager.notifyAttackingPlayersActionbar(
+                    level, regionX, regionZ, "actionbar.warfront.mission.beacon_repaired");
         }
 
         RegionData regions = RegionData.get(level);
@@ -432,14 +433,8 @@ public final class MountainBeaconBastionMissionHandler implements MissionObjecti
             level.sendParticles(ParticleTypes.EXPLOSION, pos.getX() + 0.5D, pos.getY() + 0.5D, pos.getZ() + 0.5D, 4, 0.3D, 0.3D, 0.3D, 0.05D);
 
             if (!checkBeaconBastionCompletion(level, regionX, regionZ, subX, subZ, progress, player)) {
-                if (player != null) {
-                    player.displayClientMessage(Component.translatable("chat.warfront.mission.beacon_severed_remaining"), true);
-                } else {
-                    ActiveCampaignMissionManager.notifyAttackingPlayersActionbar(
-                            level, regionX, regionZ,
-                            Component.translatable("chat.warfront.mission.beacon_severed_remaining")
-                    );
-                }
+                ActiveCampaignMissionManager.notifyAttackingPlayersActionbar(
+                        level, regionX, regionZ, "actionbar.warfront.mission.beacon_severed_remaining");
                 ActiveCampaignMissionManager.broadcastHudUpdate(level, regionX, regionZ, subX, subZ, progress);
             }
         } else {
@@ -466,14 +461,8 @@ public final class MountainBeaconBastionMissionHandler implements MissionObjecti
         beaconSiteMap.remove(progress.missionInstanceId());
         syncBeaconSignalsToNearbyPlayers(level);
 
-        if (player != null) {
-            player.sendSystemMessage(Component.translatable("chat.warfront.mission.beacon_destroyed"));
-        } else {
-            ActiveCampaignMissionManager.notifyAttackingPlayers(
-                    level, regionX, regionZ,
-                    Component.translatable("chat.warfront.mission.beacon_destroyed")
-            );
-        }
+        ActiveCampaignMissionManager.notifyAttackingPlayersChat(
+                level, regionX, regionZ, "chat.warfront.mission.beacon_destroyed");
 
         ActiveCampaignMissionManager.completeMission(level, regionX, regionZ, subX, subZ, progress);
         return true;

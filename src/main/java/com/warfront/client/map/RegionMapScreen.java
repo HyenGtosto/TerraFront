@@ -97,6 +97,7 @@ public final class RegionMapScreen extends Screen {
     @Override
     public void onClose() {
         PacketDistributor.sendToServer(new CloseMapSessionPayload());
+        TerminalCameraController.beginReturn();
         super.onClose();
     }
 

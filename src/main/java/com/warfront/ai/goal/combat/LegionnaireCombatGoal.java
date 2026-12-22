@@ -59,7 +59,19 @@ public class LegionnaireCombatGoal extends Goal {
         double distSq = this.legionnaire.distanceToSqr(target);
         boolean isEngaged = MeleeEngagementManager.isEngaged(target, this.legionnaire);
 
+        double reach = (stance == PillagerLegionnaireEntity.STANCE_TWO_HANDED)
+                ? PillagerLegionnaireEntity.TWO_HANDED_REACH
+                : PillagerLegionnaireEntity.SHIELDED_REACH;
+
         if (!isEngaged) {
+            // Personal-space self-defense: strike back if the target steps into spear reach
+            if (distSq <= reach * reach && this.legionnaire.getSensing().hasLineOfSight(target)) {
+                this.legionnaire.getNavigation().stop();
+                if (this.legionnaire.getAttackCooldownTicks() <= 0) {
+                    this.legionnaire.doHurtTarget(target);
+                }
+                return;
+            }
             if (distSq > 36.0D) {
                 if (--this.repathTimer <= 0) {
                     this.repathTimer = 6;
@@ -71,9 +83,6 @@ public class LegionnaireCombatGoal extends Goal {
             return;
         }
 
-        double reach = (stance == PillagerLegionnaireEntity.STANCE_TWO_HANDED)
-                ? PillagerLegionnaireEntity.TWO_HANDED_REACH
-                : PillagerLegionnaireEntity.SHIELDED_REACH;
         if (distSq <= reach * reach && this.legionnaire.getSensing().hasLineOfSight(target)) {
             this.legionnaire.getNavigation().stop();
             if (this.legionnaire.getAttackCooldownTicks() <= 0) {

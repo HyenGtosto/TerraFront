@@ -43,6 +43,8 @@ public final class HQLayoutGeometry {
     public static final Direction INTEL_INITIAL_FACING = Direction.SOUTH;
     public static final Direction SUPPLY_INITIAL_FACING = Direction.SOUTH;
     public static final Vec3i KEEP_SIZE = new Vec3i(36, 18, 38);
+    public static final Vec3i INTEL_SIZE = new Vec3i(36, 28, 38);
+    public static final Vec3i SUPPLY_SIZE = new Vec3i(36, 15, 38);
 
     private HQLayoutGeometry() {
     }
@@ -54,6 +56,16 @@ public final class HQLayoutGeometry {
             case BASE_DESTROY_INTEL -> TEMPLATE_INTEL;
             case BASE_DESTROY_SUPPLIES -> TEMPLATE_SUPPLY;
             default -> TEMPLATE_KEEP;
+        };
+    }
+
+    public static Vec3i getWingSize(@Nullable MissionType type) {
+        if (type == null) return KEEP_SIZE;
+        return switch (type) {
+            case BASE_KILL_COMMANDER -> KEEP_SIZE;
+            case BASE_DESTROY_INTEL -> INTEL_SIZE;
+            case BASE_DESTROY_SUPPLIES -> SUPPLY_SIZE;
+            default -> KEEP_SIZE;
         };
     }
 
@@ -169,8 +181,8 @@ public final class HQLayoutGeometry {
     }
 
     @Nullable
-    public static Boolean resolveKeepIsSlotA(@Nullable ServerLevel level, @Nullable BlockPos anchor) {
-        if (level == null || anchor == null) {
+    public static Boolean resolveWingIsSlotA(@Nullable ServerLevel level, @Nullable BlockPos anchor, MissionType wingType) {
+        if (level == null || anchor == null || wingType == null) {
             return null;
         }
         int rx = Math.floorDiv(anchor.getX(), RegionData.REGION_SIZE_BLOCKS);
@@ -178,13 +190,22 @@ public final class HQLayoutGeometry {
         MissionProfile.HQWingContract contract = MissionProfile.getHQWingContract(level.getSeed(), rx, rz, anchor);
         int subABit = getSubABit(anchor);
         int subBBit = getSubBBit(anchor);
-        if (contract.getTypeForBit(subABit) == MissionType.BASE_KILL_COMMANDER) {
+        if (contract.getTypeForBit(subABit) == wingType) {
             return Boolean.TRUE;
         }
-        if (contract.getTypeForBit(subBBit) == MissionType.BASE_KILL_COMMANDER) {
+        if (contract.getTypeForBit(subBBit) == wingType) {
             return Boolean.FALSE;
         }
         return null;
+    }
+
+    @Nullable
+    public static Boolean resolveKeepIsSlotA(@Nullable ServerLevel level, @Nullable BlockPos anchor) {
+        return resolveWingIsSlotA(level, anchor, MissionType.BASE_KILL_COMMANDER);
+    }
+
+    public static int resolveWingSubBit(BlockPos anchor, boolean isSlotA) {
+        return isSlotA ? getSubABit(anchor) : getSubBBit(anchor);
     }
 
     public static Direction getFacilityTargetFacing(boolean isEastWest, boolean isSlotA) {
@@ -195,17 +216,31 @@ public final class HQLayoutGeometry {
         }
     }
 
-    public static Rotation getKeepRotation(BlockPos anchor, boolean isSlotA) {
+    public static Rotation getWingRotation(BlockPos anchor, boolean isSlotA, MissionType wingType) {
         boolean isEastWest = isEastWest(anchor);
-        return getRotationBetween(KEEP_INITIAL_FACING, getFacilityTargetFacing(isEastWest, isSlotA));
+        return getRotationBetween(getInitialFacingForMission(wingType), getFacilityTargetFacing(isEastWest, isSlotA));
+    }
+
+    public static BlockPos getWingOrigin(BlockPos anchor, boolean isSlotA, MissionType wingType) {
+        boolean isEastWest = isEastWest(anchor);
+        BlockPos shellBoxMin = getShellBoxMin(anchor);
+        Vec3i wingSize = getWingSize(wingType);
+        Rotation wingRot = getWingRotation(anchor, isSlotA, wingType);
+        BlockPos wingBoxMin = getSlotBoxMin(shellBoxMin, isEastWest, isSlotA, wingSize, wingRot);
+        return getRotatedOrigin(wingBoxMin, wingSize, wingRot);
+    }
+
+    public static BlockPos transformLocalToWorld(BlockPos wingOrigin, Rotation wingRot, BlockPos localPos) {
+        return wingOrigin.offset(net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate
+                .transform(localPos, net.minecraft.world.level.block.Mirror.NONE, wingRot, BlockPos.ZERO));
+    }
+
+    public static Rotation getKeepRotation(BlockPos anchor, boolean isSlotA) {
+        return getWingRotation(anchor, isSlotA, MissionType.BASE_KILL_COMMANDER);
     }
 
     public static BlockPos getKeepOrigin(BlockPos anchor, boolean isSlotA) {
-        boolean isEastWest = isEastWest(anchor);
-        BlockPos shellBoxMin = getShellBoxMin(anchor);
-        Rotation keepRot = getKeepRotation(anchor, isSlotA);
-        BlockPos keepBoxMin = getSlotBoxMin(shellBoxMin, isEastWest, isSlotA, KEEP_SIZE, keepRot);
-        return getRotatedOrigin(keepBoxMin, KEEP_SIZE, keepRot);
+        return getWingOrigin(anchor, isSlotA, MissionType.BASE_KILL_COMMANDER);
     }
 
     public static boolean isLandfillPenetrable(@Nullable BlockState state) {

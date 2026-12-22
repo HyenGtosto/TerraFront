@@ -138,8 +138,8 @@ public enum MissionType {
     /** Eliminate Commander: Assassinate the high-ranking commanding officer of the garrison. */
     BASE_KILL_COMMANDER(ObjectiveType.ELIMINATE_LEADER),
 
-    /** Destroy Command Center: Infiltrate communication center and destroy enemy intelligence relay. */
-    BASE_DESTROY_INTEL(ObjectiveType.DESTROY_STRUCTURE),
+    /** Destroy Intelligence Center: Eliminate the garrison and destroy 50% of the radar tower. */
+    BASE_DESTROY_INTEL(ObjectiveType.MULTI_OBJECTIVE),
 
     /** Destroy Storage Depot: Infiltrate supply depot and obliterate frontline supply caches. */
     BASE_DESTROY_SUPPLIES(ObjectiveType.DESTROY_OBJECTIVES),

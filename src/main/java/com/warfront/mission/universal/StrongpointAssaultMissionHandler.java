@@ -117,9 +117,8 @@ public final class StrongpointAssaultMissionHandler implements MissionObjectiveH
                 long missionSeed = (regions != null) ? regions.calculateMissionSeed(regionX, regionZ) : 0L;
                 long siteSeed = missionSeed ^ (subX * 104729L) ^ (subZ * 224737L);
                 buildAndPopulateStrongpoint(level, regionX, regionZ, subX, subZ, progress, progress.missionSiteAnchor(), rot, siteSeed, true);
-                if (player != null) {
-                    player.displayClientMessage(Component.translatable("chat.warfront.mission.strongpoint_repaired"), true);
-                }
+                ActiveCampaignMissionManager.notifyAttackingPlayersActionbar(
+                        level, regionX, regionZ, "actionbar.warfront.mission.strongpoint_repaired");
                 return;
             }
 
@@ -376,14 +375,8 @@ public final class StrongpointAssaultMissionHandler implements MissionObjectiveH
             return false;
         }
 
-        if (player != null) {
-            player.sendSystemMessage(Component.translatable("chat.warfront.mission.strongpoint_neutralized"));
-        } else {
-            ActiveCampaignMissionManager.notifyAttackingPlayers(
-                    level, regionX, regionZ,
-                    Component.translatable("chat.warfront.mission.strongpoint_neutralized")
-            );
-        }
+        ActiveCampaignMissionManager.notifyAttackingPlayersChat(
+                level, regionX, regionZ, "chat.warfront.mission.strongpoint_neutralized");
         ActiveCampaignMissionManager.completeMission(level, regionX, regionZ, subX, subZ, progress);
         return true;
     }

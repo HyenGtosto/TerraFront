@@ -386,7 +386,7 @@ public class TowerCornerPatrolScoutGoal extends Goal {
                 1.0F
         );
 
-        player.displayClientMessage(Component.translatable("chat.warfront.scout.spotted"), true);
+        com.warfront.util.WarfrontMessages.sendActionBar(player, "actionbar.warfront.scout.spotted");
 
         if (scout.level() instanceof ServerLevel sl) {
             sl.sendParticles(

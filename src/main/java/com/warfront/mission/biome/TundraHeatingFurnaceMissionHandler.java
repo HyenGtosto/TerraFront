@@ -251,8 +251,9 @@ public final class TundraHeatingFurnaceMissionHandler implements MissionObjectiv
         progress.setSecondaryTargetProgress(requiredFurnace);
         progress.setSecondaryCurrentProgress(0);
 
-        if (isRetryRepair && player != null) {
-            player.displayClientMessage(Component.translatable("chat.warfront.mission.furnace_repaired"), true);
+        if (isRetryRepair) {
+            ActiveCampaignMissionManager.notifyAttackingPlayersActionbar(
+                    level, regionX, regionZ, "actionbar.warfront.mission.furnace_repaired");
         }
 
         RegionData regions = RegionData.get(level);
@@ -397,8 +398,8 @@ public final class TundraHeatingFurnaceMissionHandler implements MissionObjectiv
         BlockPos hornPos = data.layout.toWorld(14, 8, 14);
         level.playSound(null, hornPos, SoundEvents.GOAT_HORN_SOUND_VARIANTS.get(2).value(), SoundSource.HOSTILE, 3.0F, 0.9F);
         level.playSound(null, hornPos, SoundEvents.ANVIL_LAND, SoundSource.BLOCKS, 1.2F, 0.8F);
-        ActiveCampaignMissionManager.notifyAttackingPlayers(
-                level, rx, rz, Component.translatable("chat.warfront.mission.furnace_alarm_triggered"));
+        ActiveCampaignMissionManager.notifyAttackingPlayersActionbar(
+                level, rx, rz, "actionbar.warfront.mission.furnace_alarm_triggered");
         SubregionPatrolManager.configureSubregionOccupationLoop(
                 level, rx, rz, sx, sz, data.layout.patrolRallyPos(), true);
         SubregionPatrolManager.redirectSubregionSquadsToTarget(
@@ -455,10 +456,8 @@ public final class TundraHeatingFurnaceMissionHandler implements MissionObjectiv
         }
 
         SubregionPatrolManager.clearSubregionOccupationLoop(level, regionX, regionZ, subX, subZ);
-        ActiveCampaignMissionManager.notifyAttackingPlayers(
-                level, regionX, regionZ,
-                Component.translatable("chat.warfront.mission.furnace_secured")
-        );
+        ActiveCampaignMissionManager.notifyAttackingPlayersChat(
+                level, regionX, regionZ, "chat.warfront.mission.furnace_secured");
         ActiveCampaignMissionManager.completeMission(level, regionX, regionZ, subX, subZ, progress);
         return true;
     }

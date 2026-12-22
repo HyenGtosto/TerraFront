@@ -185,8 +185,9 @@ public final class RiverShipyardMissionHandler extends AbstractRiverMissionHandl
         progress.setSecondaryCurrentProgress(0);
 
         siteMap.put(id, new SiteData(res.chestPositions(), res.walkableBoxes()));
-        if (isRetryRepair && player != null) {
-            player.displayClientMessage(Component.translatable("chat.warfront.mission.river_shipyard_repaired"), true);
+        if (isRetryRepair) {
+            ActiveCampaignMissionManager.notifyAttackingPlayersActionbar(
+                    level, rx, rz, "actionbar.warfront.mission.river_shipyard_repaired");
         }
         RegionData regions = RegionData.get(level);
         if (regions != null) regions.setDirty();
@@ -210,8 +211,8 @@ public final class RiverShipyardMissionHandler extends AbstractRiverMissionHandl
         SiteData data = siteMap.get(progress.missionInstanceId());
         if (data != null) data.victorious = true;
 
-        ActiveCampaignMissionManager.notifyAttackingPlayers(
-                level, rx, rz, Component.translatable("chat.warfront.mission.river_shipyard_cleared"));
+        ActiveCampaignMissionManager.notifyAttackingPlayersChat(
+                level, rx, rz, "chat.warfront.mission.river_shipyard_cleared");
         ActiveCampaignMissionManager.completeMission(level, rx, rz, sx, sz, progress);
         return true;
     }

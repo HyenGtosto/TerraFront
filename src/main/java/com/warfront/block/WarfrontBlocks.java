@@ -27,7 +27,11 @@ public final class WarfrontBlocks {
     public static final DeferredItem<BlockItem> CLAIM_CORE_ITEM = WarfrontItems.ITEMS.registerSimpleBlockItem("claim_core", CLAIM_CORE);
 
     public static final DeferredBlock<Block> COMMAND_TERMINAL = BLOCKS.register("command_terminal",
-            () -> new CommandTerminalBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.DIRT)));
+            () -> new CommandTerminalBlock(BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.METAL)
+                    .strength(3.5F, 6.0F)
+                    .sound(SoundType.NETHERITE_BLOCK)
+                    .noOcclusion()));
     public static final DeferredItem<BlockItem> COMMAND_TERMINAL_ITEM = WarfrontItems.ITEMS.registerSimpleBlockItem("command_terminal", COMMAND_TERMINAL);
 
     // --- Reward / Pristine Machinery Blocks & Items ---
@@ -77,7 +81,7 @@ public final class WarfrontBlocks {
     public static final DeferredBlock<FriendlyMortarBlock> FRIENDLY_MORTAR = BLOCKS.register("friendly_mortar", FriendlyMortarBlock::new);
     public static final DeferredItem<BlockItem> FRIENDLY_MORTAR_ITEM = WarfrontItems.ITEMS.register("friendly_mortar",
             () -> new com.warfront.item.EmplacementBlockItem(
-                    FRIENDLY_MORTAR.get(), "friendly_mortar", "mortar_turret", true, new net.minecraft.world.item.Item.Properties()));
+                    FRIENDLY_MORTAR.get(), "friendly_mortar", "friendly_mortar", true, new net.minecraft.world.item.Item.Properties()));
 
     public static final DeferredBlock<FriendlyBallistaBlock> FRIENDLY_BALLISTA = BLOCKS.register("friendly_ballista", FriendlyBallistaBlock::new);
     public static final DeferredItem<BlockItem> FRIENDLY_BALLISTA_ITEM = WarfrontItems.ITEMS.register("friendly_ballista",
@@ -86,6 +90,9 @@ public final class WarfrontBlocks {
 
     public static final DeferredBlock<BarbedWireBlock> BARBED_WIRE = BLOCKS.register("barbed_wire", () -> new BarbedWireBlock());
     public static final DeferredItem<BlockItem> BARBED_WIRE_ITEM = WarfrontItems.ITEMS.registerSimpleBlockItem("barbed_wire", BARBED_WIRE);
+
+    public static final DeferredBlock<SandbagsBlock> SANDBAGS = BLOCKS.register("sandbags", () -> new SandbagsBlock());
+    public static final DeferredItem<BlockItem> SANDBAGS_ITEM = WarfrontItems.ITEMS.registerSimpleBlockItem("sandbags", SANDBAGS);
 
     public static final DeferredBlock<LandmineBlock> LANDMINE = BLOCKS.register("landmine", () -> new LandmineBlock(false));
     public static final DeferredItem<BlockItem> LANDMINE_ITEM = WarfrontItems.ITEMS.registerSimpleBlockItem("landmine", LANDMINE);
@@ -110,6 +117,7 @@ public final class WarfrontBlocks {
                         output.accept(FRIENDLY_MORTAR_ITEM);
                         output.accept(FRIENDLY_BALLISTA_ITEM);
                         output.accept(BARBED_WIRE_ITEM);
+                        output.accept(SANDBAGS_ITEM);
                         output.accept(LANDMINE_ITEM);
                         output.accept(PILLAGER_LANDMINE_ITEM);
                         output.accept(MORTAR_ITEM);

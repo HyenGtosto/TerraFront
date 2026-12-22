@@ -75,6 +75,9 @@ public final class MissionBlockEventHandler {
             ActiveCampaignMissionManager.onBlockBroken(level, rx, rz, sx, sz, pos, state, player);
         }
 
+        // Pillager Mobile Field Army tactical structure neutralization
+        com.warfront.region.army.ArmyEncampmentManager.onBlockBroken(level, rx, rz, pos, state, player);
+
         // Post-war salvage tracking (Scenario 3)
         com.warfront.mission.site.snapshot.PendingSalvageManager.onBlockBroken(level, pos, player);
 
@@ -92,6 +95,8 @@ public final class MissionBlockEventHandler {
         }
 
         com.warfront.region.base.hq.HQGatePortcullisController.onBlocksDestroyed(level, event.getAffectedBlocks());
+        com.warfront.region.army.ArmyEncampmentManager.onExplosionDetonate(
+                level, event.getExplosion().center(), event.getExplosion().radius(), event.getAffectedBlocks());
 
         Iterator<BlockPos> it = event.getAffectedBlocks().iterator();
         while (it.hasNext()) {
