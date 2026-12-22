@@ -25,17 +25,32 @@ import java.util.List;
 /**
  * Interactive strategic map screen coordinating camera navigation, tab views,
  * region selection requests, and delegation to {@link MapActionPanelController}.
+ * Command Terminal mode renders transparently over the live 3D circular table
+ * with panels placed outside the rim and a 20-degree tactical tilt on attack staging.
  */
 public final class RegionMapScreen extends Screen {
     private static final int HEADER_HEIGHT = 24;
     private static final int PANEL_MARGIN = 6;
     private static final int PANEL_GAP = 6;
+    private static final double CLICK_DRAG_THRESHOLD_PX = 5.0D;
 
     private final RegionMapState state;
     private final RegionMapCamera camera;
     private final RegionMapRenderer renderer;
     private final FactionPanel factionPanel;
     private final MapActionPanelController actionPanelController;
+
+    private boolean terminalDragging = false;
+    private double dragStartMouseX = 0.0D;
+    private double dragStartMouseY = 0.0D;
+    private double dragDistancePx = 0.0D;
+    private double lastDragLocalX = 0.0D;
+    private double lastDragLocalZ = 0.0D;
+
+    private boolean hasHoveredRegion = false;
+    private int hoveredRegionX = 0;
+    private int hoveredRegionZ = 0;
+    private boolean pendingTacticalZoomOnSelect = false;
 
     public RegionMapScreen(RegionMapPayload payload) {
         super(Component.translatable("screen.warfront.strategic_map"));
@@ -44,8 +59,13 @@ public final class RegionMapScreen extends Screen {
         this.renderer = new RegionMapRenderer();
         this.factionPanel = new FactionPanel();
         this.actionPanelController = new MapActionPanelController(this.state, this.renderer, this.factionPanel);
+        this.actionPanelController.setTacticalViewCallbacks(this::enterTacticalView, this::exitTacticalView);
 
         this.actionPanelController.updateActionButtons();
+    }
+
+    public boolean isTerminalMode() {
+        return state.isCommandTerminalMap() && TerminalCameraController.isActive();
     }
 
     public MapViewType getViewType() {
@@ -72,6 +92,44 @@ public final class RegionMapScreen extends Screen {
         return renderer;
     }
 
+    public MapViewport getViewport() {
+        return viewport();
+    }
+
+    public boolean hasHoveredRegion() {
+        return hasHoveredRegion;
+    }
+
+    public int getHoveredRegionX() {
+        return hoveredRegionX;
+    }
+
+    public int getHoveredRegionZ() {
+        return hoveredRegionZ;
+    }
+
+    public void enterTacticalView(SelectedRegion sel) {
+        if (!isTerminalMode() || sel == null) {
+            return;
+        }
+        MapViewport vp = viewport();
+        camera.savePreTacticalView();
+        double targetChunkX = sel.regionX() * 8.0D + 4.0D;
+        double targetChunkZ = sel.regionZ() * 8.0D + 4.0D;
+        double targetTileSize = Math.clamp(vp.mapSize() / 14.0D, camera.minimumChunkTileSize(vp, state.mapChunkDiameter()), RegionMapCamera.MAX_CHUNK_TILE_SIZE);
+        camera.animateTo(targetChunkX, targetChunkZ, targetTileSize, 400L);
+        TerminalCameraController.setTacticalTilt(true);
+    }
+
+    public void exitTacticalView() {
+        if (TerminalCameraController.isTacticalTilted()) {
+            TerminalCameraController.setTacticalTilt(false);
+        }
+        if (camera.hasSavedPreTacticalView()) {
+            camera.restorePreTacticalView(350L);
+        }
+    }
+
     public void updateMapData(RegionMapPayload payload) {
         boolean shouldRefreshDetails = state.updateMapData(payload);
         renderer.markTextureDirty();
@@ -92,6 +150,13 @@ public final class RegionMapScreen extends Screen {
             renderer.markTextureDirty();
         }
         actionPanelController.updateActionButtons();
+        if (pendingTacticalZoomOnSelect) {
+            pendingTacticalZoomOnSelect = false;
+            SelectedRegion sel = state.getSelectedRegion();
+            if (isTerminalMode() && actionPanelController.isRegionActivatedForMissions(sel)) {
+                enterTacticalView(sel);
+            }
+        }
     }
 
     @Override
@@ -110,17 +175,23 @@ public final class RegionMapScreen extends Screen {
         this.clearWidgets();
         actionPanelController.createActionButtons(viewport, this::addRenderableWidget);
 
-        int panelLeft = viewport.leftPanelLeft();
-        int panelWidth = viewport.frameWidth() - (PANEL_MARGIN * 2);
-        int top = viewport.mapTop();
-        int height = viewport.mapSize();
-        factionPanel.init(panelLeft, top, panelWidth, height, font, this::addRenderableWidget);
-        factionPanel.setPanelVisible(state.getActiveTab() == RegionMapState.ActiveTab.FACTION);
+        if (!state.isCommandTerminalMap()) {
+            int panelLeft = viewport.leftPanelLeft();
+            int panelWidth = viewport.frameWidth() - (PANEL_MARGIN * 2);
+            int top = viewport.mapTop();
+            int height = viewport.mapSize();
+            factionPanel.init(panelLeft, top, panelWidth, height, font, this::addRenderableWidget);
+            factionPanel.setPanelVisible(state.getActiveTab() == RegionMapState.ActiveTab.FACTION);
+        } else {
+            factionPanel.setPanelVisible(false);
+        }
     }
 
     @Override
     public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        renderer.renderBackground(graphics, width, height, partialTick);
+        if (!isTerminalMode()) {
+            renderer.renderBackground(graphics, width, height, partialTick);
+        }
     }
 
     @Override
@@ -143,10 +214,35 @@ public final class RegionMapScreen extends Screen {
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        this.renderBackground(graphics, mouseX, mouseY, partialTick);
+        camera.tickAnimation();
         MapViewport viewport = viewport();
         camera.clampView(viewport, state.mapChunkDiameter(), state.getOriginChunkX(), state.getOriginChunkZ());
 
+        if (isTerminalMode()) {
+            updateTerminalHover(mouseX, mouseY, viewport);
+            if (state.getActiveTab() == RegionMapState.ActiveTab.MAP_VIEW) {
+                if (!state.hasIntel()) {
+                    Component text = Component.translatable("screen.warfront.cannot_get_intel");
+                    int tw = font.width(text);
+                    int tx = (width - tw) / 2;
+                    int ty = (height - font.lineHeight) / 2;
+                    graphics.fill(tx - 8, ty - 4, tx + tw + 8, ty + font.lineHeight + 4, 0xCC0D1117);
+                    graphics.drawString(font, text, tx, ty, 0xFFFF3333, false);
+                }
+                renderer.renderSelectedRegionInfo(graphics, font, viewport, state, mouseX, mouseY, true);
+            } else if (state.getActiveTab() == RegionMapState.ActiveTab.INTELLIGENCE_LOGS) {
+                renderer.renderTerminalOverlayTint(graphics, width, height);
+                renderer.renderIntelligenceLogFeed(graphics, font, viewport, state, true);
+            }
+
+            for (Renderable renderable : this.renderables) {
+                renderable.render(graphics, mouseX, mouseY, partialTick);
+            }
+            actionPanelController.renderSubRegionButtonBorders(graphics);
+            return;
+        }
+
+        this.renderBackground(graphics, mouseX, mouseY, partialTick);
         renderer.renderFrame(graphics, viewport);
 
         graphics.drawCenteredString(font, title, width / 2, viewport.frameTop() + 6, 0xF4E6C3);
@@ -167,18 +263,53 @@ public final class RegionMapScreen extends Screen {
             factionPanel.renderPopups(graphics, font, mouseX, mouseY);
         }
 
-        // Draw colored 1px borders on subregion buttons (red=toggled, green=confirmed)
         actionPanelController.renderSubRegionButtonBorders(graphics);
     }
 
-    private void onRegionClicked(double mouseX, double mouseY, MapViewport viewport) {
-        if (!state.hasIntel() || !viewport.contains(mouseX, mouseY)) {
+    private TableScreenProjector.CameraPose currentTerminalPose() {
+        double aspect = (double) width / Math.max(1, height);
+        return TerminalCameraController.getCurrentCameraPose(aspect);
+    }
+
+    private void updateTerminalHover(int mouseX, int mouseY, MapViewport viewport) {
+        hasHoveredRegion = false;
+        if (!state.hasIntel() || state.getActiveTab() != RegionMapState.ActiveTab.MAP_VIEW) {
             return;
         }
-        int chunkX = (int) Math.floor(camera.screenToChunkX(mouseX, viewport));
-        int chunkZ = (int) Math.floor(camera.screenToChunkZ(mouseY, viewport));
-        SubRegionPos subPos = SubRegionPos.fromChunk(chunkX, chunkZ);
+        TableScreenProjector.Vec2d local = TableScreenProjector.unprojectScreenToTableLocal(
+                mouseX, mouseY, width, height, currentTerminalPose());
+        if (local == null || !TableScreenProjector.isInsideDisc(local.x(), local.y())) {
+            return;
+        }
+        double chunkX = tableLocalToChunkX(local.x(), viewport);
+        double chunkZ = tableLocalToChunkZ(local.y(), viewport);
+        int icx = (int) Math.floor(chunkX);
+        int icz = (int) Math.floor(chunkZ);
+        if (!state.hasChunkAt(icx, icz)) {
+            return;
+        }
+        hasHoveredRegion = true;
+        hoveredRegionX = Math.floorDiv(icx, 8);
+        hoveredRegionZ = Math.floorDiv(icz, 8);
+    }
 
+    private double tableLocalToChunkX(double localX, MapViewport viewport) {
+        double visibleChunks = viewport.mapSize() / Math.max(0.01D, camera.getChunkTileSize());
+        double halfVisible = visibleChunks * 0.5D;
+        return camera.getViewCenterX() + (localX / TableScreenProjector.DISC_RADIUS) * halfVisible;
+    }
+
+    private double tableLocalToChunkZ(double localZ, MapViewport viewport) {
+        double visibleChunks = viewport.mapSize() / Math.max(0.01D, camera.getChunkTileSize());
+        double halfVisible = visibleChunks * 0.5D;
+        return camera.getViewCenterZ() + (localZ / TableScreenProjector.DISC_RADIUS) * halfVisible;
+    }
+
+    private void onRegionChunkClicked(int chunkX, int chunkZ) {
+        if (!state.hasIntel() || !state.hasChunkAt(chunkX, chunkZ)) {
+            return;
+        }
+        SubRegionPos subPos = SubRegionPos.fromChunk(chunkX, chunkZ);
         SelectedRegion current = state.getSelectedRegion();
         boolean isSameRegion = current != null
                 && current.regionX() == subPos.regionX()
@@ -189,15 +320,28 @@ public final class RegionMapScreen extends Screen {
             state.resetSubRegionToggles();
             state.setCampaignConfirmed(false);
             state.setSelectedRegion(null);
+            if (isTerminalMode()) {
+                exitTacticalView();
+            }
             actionPanelController.updateActionButtons();
         }
+        pendingTacticalZoomOnSelect = isTerminalMode();
         PacketDistributor.sendToServer(
                 new RequestRegionDetailsPayload(subPos.regionX(), subPos.regionZ(), subPos.subX(), subPos.subZ(), state.getViewType()));
     }
 
+    private void onRegionClicked(double mouseX, double mouseY, MapViewport viewport) {
+        if (!state.hasIntel() || !viewport.contains(mouseX, mouseY)) {
+            return;
+        }
+        int chunkX = (int) Math.floor(camera.screenToChunkX(mouseX, viewport));
+        int chunkZ = (int) Math.floor(camera.screenToChunkZ(mouseY, viewport));
+        onRegionChunkClicked(chunkX, chunkZ);
+    }
+
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (state.getActiveTab() == RegionMapState.ActiveTab.FACTION) {
+        if (!state.isCommandTerminalMap() && state.getActiveTab() == RegionMapState.ActiveTab.FACTION) {
             if (factionPanel.mouseClicked(mouseX, mouseY, button)) {
                 return true;
             }
@@ -205,19 +349,80 @@ public final class RegionMapScreen extends Screen {
         if (super.mouseClicked(mouseX, mouseY, button)) {
             return true;
         }
-        if (state.getActiveTab() == RegionMapState.ActiveTab.MAP_VIEW && button == GLFW.GLFW_MOUSE_BUTTON_LEFT && viewport().contains(mouseX, mouseY)) {
-            if (!state.hasIntel()) {
+        if (button == GLFW.GLFW_MOUSE_BUTTON_RIGHT
+                && isTerminalMode()
+                && state.getActiveTab() == RegionMapState.ActiveTab.MAP_VIEW
+                && TerminalCameraController.isTacticalTilted()) {
+            terminalDragging = false;
+            pendingTacticalZoomOnSelect = false;
+            state.clearStagedRegion();
+            state.resetSubRegionToggles();
+            state.setCampaignConfirmed(false);
+            state.setSelectedRegion(null);
+            exitTacticalView();
+            actionPanelController.updateActionButtons();
+            return true;
+        }
+        if (state.getActiveTab() == RegionMapState.ActiveTab.MAP_VIEW && button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
+            if (isTerminalMode()) {
+                TableScreenProjector.Vec2d local = TableScreenProjector.unprojectScreenToTableLocal(
+                        mouseX, mouseY, width, height, currentTerminalPose());
+                if (local != null && TableScreenProjector.isInsideDisc(local.x(), local.y())) {
+                    if (!state.hasIntel()) {
+                        return true;
+                    }
+                    if (TerminalCameraController.isTacticalTilted()) {
+                        terminalDragging = false;
+                        MapViewport vp = viewport();
+                        int chunkX = (int) Math.floor(tableLocalToChunkX(local.x(), vp));
+                        int chunkZ = (int) Math.floor(tableLocalToChunkZ(local.y(), vp));
+                        onRegionChunkClicked(chunkX, chunkZ);
+                        return true;
+                    }
+                    terminalDragging = true;
+                    dragStartMouseX = mouseX;
+                    dragStartMouseY = mouseY;
+                    dragDistancePx = 0.0D;
+                    lastDragLocalX = local.x();
+                    lastDragLocalZ = local.y();
+                    return true;
+                }
+                return false;
+            }
+            if (viewport().contains(mouseX, mouseY)) {
+                if (!state.hasIntel()) {
+                    return true;
+                }
+                camera.startPan(mouseX, mouseY);
+                onRegionClicked(mouseX, mouseY, viewport());
                 return true;
             }
-            camera.startPan(mouseX, mouseY);
-            onRegionClicked(mouseX, mouseY, viewport());
-            return true;
         }
         return false;
     }
 
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+        if (isTerminalMode() && terminalDragging && !TerminalCameraController.isTacticalTilted()
+                && button == GLFW.GLFW_MOUSE_BUTTON_LEFT && state.getActiveTab() == RegionMapState.ActiveTab.MAP_VIEW) {
+            if (!state.hasIntel()) {
+                return false;
+            }
+            dragDistancePx = Math.max(dragDistancePx, Math.hypot(mouseX - dragStartMouseX, mouseY - dragStartMouseY));
+            TableScreenProjector.Vec2d local = TableScreenProjector.unprojectScreenToTableLocal(
+                    mouseX, mouseY, width, height, currentTerminalPose());
+            if (local != null) {
+                MapViewport vp = viewport();
+                double visibleChunks = vp.mapSize() / Math.max(0.01D, camera.getChunkTileSize());
+                double chunksPerLocalUnit = (visibleChunks * 0.5D) / TableScreenProjector.DISC_RADIUS;
+                double dChunkX = (local.x() - lastDragLocalX) * chunksPerLocalUnit;
+                double dChunkZ = (local.y() - lastDragLocalZ) * chunksPerLocalUnit;
+                camera.panByChunks(dChunkX, dChunkZ);
+                lastDragLocalX = local.x();
+                lastDragLocalZ = local.y();
+            }
+            return true;
+        }
         if (state.getActiveTab() == RegionMapState.ActiveTab.MAP_VIEW && camera.isPanning() && button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
             if (!state.hasIntel()) {
                 return false;
@@ -230,6 +435,19 @@ public final class RegionMapScreen extends Screen {
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
         if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
+            if (isTerminalMode() && terminalDragging) {
+                terminalDragging = false;
+                if (dragDistancePx < CLICK_DRAG_THRESHOLD_PX && state.hasIntel() && state.getActiveTab() == RegionMapState.ActiveTab.MAP_VIEW) {
+                    TableScreenProjector.Vec2d local = TableScreenProjector.unprojectScreenToTableLocal(
+                            mouseX, mouseY, width, height, currentTerminalPose());
+                    if (local != null && TableScreenProjector.isInsideDisc(local.x(), local.y())) {
+                        MapViewport vp = viewport();
+                        int chunkX = (int) Math.floor(tableLocalToChunkX(local.x(), vp));
+                        int chunkZ = (int) Math.floor(tableLocalToChunkZ(local.y(), vp));
+                        onRegionChunkClicked(chunkX, chunkZ);
+                    }
+                }
+            }
             camera.stopPan();
         }
         return super.mouseReleased(mouseX, mouseY, button);
@@ -237,28 +455,46 @@ public final class RegionMapScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
-        if (state.getActiveTab() == RegionMapState.ActiveTab.FACTION && viewport().contains(mouseX, mouseY)) {
+        if (!state.isCommandTerminalMap() && state.getActiveTab() == RegionMapState.ActiveTab.FACTION && viewport().contains(mouseX, mouseY)) {
             if (factionPanel.mouseScrolled(mouseX, mouseY, scrollX, scrollY)) {
                 return true;
             }
         }
-        if (state.getActiveTab() == RegionMapState.ActiveTab.INTELLIGENCE_LOGS && viewport().contains(mouseX, mouseY)) {
-            if (scrollY > 0) state.setLogScrollOffset(state.getLogScrollOffset() + 1);
-            else if (scrollY < 0) state.setLogScrollOffset(state.getLogScrollOffset() - 1);
-            return true;
+        if (state.getActiveTab() == RegionMapState.ActiveTab.INTELLIGENCE_LOGS) {
+            if (isTerminalMode() || viewport().contains(mouseX, mouseY)) {
+                if (scrollY > 0) state.setLogScrollOffset(state.getLogScrollOffset() + 1);
+                else if (scrollY < 0) state.setLogScrollOffset(state.getLogScrollOffset() - 1);
+                return true;
+            }
         }
-        if (state.getActiveTab() == RegionMapState.ActiveTab.MAP_VIEW && viewport().contains(mouseX, mouseY)) {
-            if (!state.hasIntel()) {
+        if (state.getActiveTab() == RegionMapState.ActiveTab.MAP_VIEW) {
+            if (isTerminalMode()) {
+                if (!state.hasIntel() || TerminalCameraController.isTacticalTilted()) {
+                    return false;
+                }
+                TableScreenProjector.Vec2d local = TableScreenProjector.unprojectScreenToTableLocal(
+                        mouseX, mouseY, width, height, currentTerminalPose());
+                if (local != null && TableScreenProjector.isInsideDisc(local.x(), local.y())) {
+                    MapViewport vp = viewport();
+                    double focusX = tableLocalToChunkX(local.x(), vp);
+                    double focusZ = tableLocalToChunkZ(local.y(), vp);
+                    return camera.zoomAtChunk(focusX, focusZ, scrollY, vp, state.mapChunkDiameter(), state.getOriginChunkX(), state.getOriginChunkZ());
+                }
                 return false;
             }
-            return camera.handleZoom(mouseX, mouseY, scrollY, viewport(), state.mapChunkDiameter(), state.getOriginChunkX(), state.getOriginChunkZ());
+            if (viewport().contains(mouseX, mouseY)) {
+                if (!state.hasIntel()) {
+                    return false;
+                }
+                return camera.handleZoom(mouseX, mouseY, scrollY, viewport(), state.mapChunkDiameter(), state.getOriginChunkX(), state.getOriginChunkZ());
+            }
         }
         return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
     }
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (state.getActiveTab() == RegionMapState.ActiveTab.FACTION) {
+        if (!state.isCommandTerminalMap() && state.getActiveTab() == RegionMapState.ActiveTab.FACTION) {
             if (factionPanel.keyPressed(keyCode, scanCode, modifiers)) {
                 return true;
             }
@@ -267,6 +503,25 @@ public final class RegionMapScreen extends Screen {
     }
 
     private MapViewport viewport() {
+        if (state.isCommandTerminalMap()) {
+            TableScreenProjector.CameraPose pose = currentTerminalPose();
+            double outerPx = TableScreenProjector.projectedHalfExtentX(TableScreenProjector.OUTER_RADIUS, width, height, pose);
+            double discPx = TableScreenProjector.projectedHalfExtentX(TableScreenProjector.DISC_RADIUS, width, height, pose);
+
+            int sideWidth = Math.clamp((int) Math.floor(width * 0.5D - outerPx - 14.0D), 104, 175);
+            int leftPanelLeft = 8;
+            int rightPanelLeft = Math.max(leftPanelLeft + sideWidth + 16, width - 8 - sideWidth);
+            int mapLeft = (int) Math.round(width * 0.5D - discPx);
+            int discDiameter = Math.max(64, (int) Math.round(discPx * 2.0D));
+
+            return new MapViewport(
+                    0, 0, width, height,
+                    leftPanelLeft, leftPanelLeft, sideWidth,
+                    rightPanelLeft, sideWidth,
+                    mapLeft, Math.max(30, (int) Math.round(height * 0.5D - discPx)), discDiameter
+            );
+        }
+
         int frameLeft = (int) (width * 0.03D);
         int frameTop = (int) (height * 0.03D);
         int frameWidth = Math.max(160, (int) (width * 0.94D));

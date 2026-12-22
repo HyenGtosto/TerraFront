@@ -17,6 +17,7 @@ import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.network.chat.Component;
 import net.neoforged.neoforge.network.PacketDistributor;
 
+import java.util.function.Consumer;
 import java.util.function.Function;
 
 /**
@@ -36,11 +37,18 @@ public final class MapActionPanelController {
     private Button logsTabButton;
     private Button factionTabButton;
     private final Button[] subRegionMissionButtons = new Button[4];
+    private Consumer<SelectedRegion> onEnterTacticalView = sel -> {};
+    private Runnable onExitTacticalView = () -> {};
 
     public MapActionPanelController(RegionMapState state, RegionMapRenderer renderer, FactionPanel factionPanel) {
         this.state = state;
         this.renderer = renderer;
         this.factionPanel = factionPanel;
+    }
+
+    public void setTacticalViewCallbacks(Consumer<SelectedRegion> onEnter, Runnable onExit) {
+        this.onEnterTacticalView = onEnter != null ? onEnter : sel -> {};
+        this.onExitTacticalView = onExit != null ? onExit : () -> {};
     }
 
     public void createActionButtons(MapViewport viewport, Function<Button, Button> widgetAdder) {
@@ -95,24 +103,34 @@ public final class MapActionPanelController {
                 .build());
         collapseRegionButton.visible = false;
 
-        int tabY = viewport.frameTop() + 3;
-        int tabWidth = Math.clamp((int) (viewport.frameWidth() * 0.12D), 60, 90);
+        boolean isCommandTerminal = state.isCommandTerminalMap();
+        int tabY = isCommandTerminal ? 6 : viewport.frameTop() + 3;
+        int tabLeft = isCommandTerminal ? 8 : viewport.frameLeft() + 6;
+        int tabWidth = Math.clamp((int) (viewport.frameWidth() * (isCommandTerminal ? 0.14D : 0.12D)), 60, 90);
         mapTabButton = widgetAdder.apply(Button.builder(Component.translatable("screen.warfront.tab.map_view"), b -> {
             state.setActiveTab(RegionMapState.ActiveTab.MAP_VIEW);
             updateActionButtons();
-        }).bounds(viewport.frameLeft() + 6, tabY, tabWidth, 18).build());
+        }).bounds(tabLeft, tabY, tabWidth, 18).build());
 
         logsTabButton = widgetAdder.apply(Button.builder(Component.translatable("screen.warfront.tab.intel"), b -> {
             state.setActiveTab(RegionMapState.ActiveTab.INTELLIGENCE_LOGS);
+            onExitTacticalView.run();
             updateActionButtons();
-        }).bounds(viewport.frameLeft() + 10 + tabWidth, tabY, tabWidth, 18).build());
+        }).bounds(tabLeft + 4 + tabWidth, tabY, tabWidth, 18).build());
 
-        int factionTabX = viewport.frameLeft() + viewport.frameWidth() - tabWidth - 6;
-        factionTabButton = widgetAdder.apply(Button.builder(Component.translatable("screen.warfront.tab.faction"), b -> {
-            state.setActiveTab(RegionMapState.ActiveTab.FACTION);
-            updateActionButtons();
-            PacketDistributor.sendToServer(new RequestFactionDataPayload());
-        }).bounds(factionTabX, tabY, tabWidth, 18).build());
+        if (!isCommandTerminal) {
+            int factionTabX = viewport.frameLeft() + viewport.frameWidth() - tabWidth - 6;
+            factionTabButton = widgetAdder.apply(Button.builder(Component.translatable("screen.warfront.tab.faction"), b -> {
+                state.setActiveTab(RegionMapState.ActiveTab.FACTION);
+                updateActionButtons();
+                PacketDistributor.sendToServer(new RequestFactionDataPayload());
+            }).bounds(factionTabX, tabY, tabWidth, 18).build());
+        } else {
+            factionTabButton = null;
+            if (state.getActiveTab() == RegionMapState.ActiveTab.FACTION) {
+                state.setActiveTab(RegionMapState.ActiveTab.MAP_VIEW);
+            }
+        }
 
         updateActionButtons();
     }
@@ -200,6 +218,26 @@ public final class MapActionPanelController {
                 ? missions[index].displayLabel()
                 : Component.translatable("screen.warfront.subregion.mission_fallback");
         return Component.literal("(" + subX + "," + subZ + ")\n").append(label);
+    }
+
+    public boolean isRegionActivatedForMissions(SelectedRegion sel) {
+        if (sel == null || sel.isFieldBattle() || !state.hasIntel() || !state.getViewType().canLaunchAttacks()) {
+            return false;
+        }
+        if (state.getViewType().hasFogOfWar() && !sel.isVisited()) {
+            return false;
+        }
+        boolean isDefense = isDefense(sel);
+        String myFaction = FactionClientState.get().getFactionName();
+        boolean isAttacker = !myFaction.isEmpty()
+                && sel.attacker() == Faction.HUMANITY
+                && myFaction.equalsIgnoreCase(sel.attackerFactionName());
+        if (sel.underSiege() && !isDefense && !isAttacker) {
+            return false;
+        }
+        return isDefense
+                || state.isRegionLocallyStaged(sel.regionX(), sel.regionZ())
+                || sel.underSiege();
     }
 
     public void updateActionButtons() {
@@ -469,6 +507,7 @@ public final class MapActionPanelController {
                 }
                 updateActionButtons();
                 renderer.markTextureDirty();
+                onEnterTacticalView.accept(selectedRegion);
             }
         }
     }
@@ -487,6 +526,7 @@ public final class MapActionPanelController {
         if (collapseRegionButton != null) {
             collapseRegionButton.active = false;
         }
+        onExitTacticalView.run();
         renderer.markTextureDirty();
         PacketDistributor.sendToServer(new RequestRegionDetailsPayload(
                 selectedRegion.regionX(), selectedRegion.regionZ(),

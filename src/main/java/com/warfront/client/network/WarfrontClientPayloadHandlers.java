@@ -59,6 +59,14 @@ public final class WarfrontClientPayloadHandlers {
                 }
                 screen.updateMapData(payload);
             } else if (payload.isExplicitRequest()) {
+                if (payload.viewType() == com.warfront.map.MapViewType.COMMAND
+                        && !com.warfront.client.map.TerminalCameraController.shouldAllowTerminalScreenOpen()) {
+                    if (Minecraft.getInstance().getConnection() != null) {
+                        net.neoforged.neoforge.network.PacketDistributor.sendToServer(
+                                new com.warfront.network.CloseMapSessionPayload());
+                    }
+                    return;
+                }
                 Minecraft.getInstance().setScreen(new RegionMapScreen(payload));
             }
         });

@@ -20,8 +20,14 @@ public final class RegionMapRenderer {
     }
 
     public void renderBackground(GuiGraphics graphics, int width, int height, float partialTick) {
-        int color = TerminalCameraController.isActive() ? 0x38000000 : 0x90000000;
-        graphics.fill(0, 0, width, height, color);
+        if (TerminalCameraController.isActive()) {
+            return;
+        }
+        graphics.fill(0, 0, width, height, 0x90000000);
+    }
+
+    public void renderTerminalOverlayTint(GuiGraphics graphics, int width, int height) {
+        graphics.fill(0, 0, width, height, 0x55000000);
     }
 
     public void renderFrame(GuiGraphics graphics, MapViewport viewport) {
@@ -69,10 +75,18 @@ public final class RegionMapRenderer {
     }
 
     public void renderIntelligenceLogFeed(GuiGraphics graphics, Font font, MapViewport viewport, RegionMapState state) {
-        hudPanelRenderer.renderIntelligenceLogFeed(graphics, font, viewport, state);
+        hudPanelRenderer.renderIntelligenceLogFeed(graphics, font, viewport, state, false);
+    }
+
+    public void renderIntelligenceLogFeed(GuiGraphics graphics, Font font, MapViewport viewport, RegionMapState state, boolean transparentMode) {
+        hudPanelRenderer.renderIntelligenceLogFeed(graphics, font, viewport, state, transparentMode);
     }
 
     public void renderSelectedRegionInfo(GuiGraphics graphics, Font font, MapViewport viewport, RegionMapState state, int mouseX, int mouseY) {
-        hudPanelRenderer.renderSelectedRegionInfo(graphics, font, viewport, state, mouseX, mouseY);
+        hudPanelRenderer.renderSelectedRegionInfo(graphics, font, viewport, state, mouseX, mouseY, false);
+    }
+
+    public void renderSelectedRegionInfo(GuiGraphics graphics, Font font, MapViewport viewport, RegionMapState state, int mouseX, int mouseY, boolean transparentMode) {
+        hudPanelRenderer.renderSelectedRegionInfo(graphics, font, viewport, state, mouseX, mouseY, transparentMode);
     }
 }

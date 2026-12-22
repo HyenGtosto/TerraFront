@@ -82,7 +82,8 @@ public final class ClientCommandMapCache {
         }
         NativeImage image = tableTexture.getPixels();
         if (image != null) {
-            MapTerrainTextureBuilder.renderTerrainToImage(image, state, true);
+            // Unmasked so panning/zooming never clips against a baked vignette; the 24-segment disc geometry clips cleanly.
+            MapTerrainTextureBuilder.renderTerrainToImage(image, state, false);
             tableTexture.upload();
         }
         textureDirty = false;

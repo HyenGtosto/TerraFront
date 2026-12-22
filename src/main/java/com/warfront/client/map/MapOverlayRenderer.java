@@ -120,7 +120,7 @@ public final class MapOverlayRenderer {
         return ResourceLocation.fromNamespaceAndPath("warfront", "textures/gui/map/" + name + ".png");
     }
 
-    private static ResourceLocation getMissionTexture(MissionType type) {
+    public static ResourceLocation getMissionTexture(MissionType type) {
         ensureBaseTexturesLoaded();
         if (type == null) return missionLogoLoc;
         return MISSION_TYPE_TEXTURES.computeIfAbsent(type, t -> {

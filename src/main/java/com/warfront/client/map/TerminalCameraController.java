@@ -1,6 +1,7 @@
 package com.warfront.client.map;
 
 import com.warfront.block.CommandTerminalBlock;
+import com.warfront.network.CloseMapSessionPayload;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
@@ -14,20 +15,20 @@ import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RenderGuiLayerEvent;
 import net.neoforged.neoforge.client.event.RenderHandEvent;
 import net.neoforged.neoforge.client.event.ViewportEvent;
+import net.neoforged.neoforge.network.PacketDistributor;
 import org.jetbrains.annotations.Nullable;
 
 /**
  * Smooth client-only overhead camera controller for formed 2x2 Command Terminals.
- * Uses a local {@link Marker} camera entity (zero Mixins/AccessTransformers) so NeoForge's
- * LevelRenderer automatically renders the player standing beside the table.
+ * Supports adaptive aspect-safe camera height, 20-degree tactical topological tilt
+ * on attack staging, and race-free abort/close handling when moving away mid-open.
  */
 public final class TerminalCameraController {
     private static final float ENTER_DURATION_SEC = 0.35F;
     private static final float EXIT_DURATION_SEC = 0.28F;
-    private static final double OVERHEAD_HEIGHT = 2.35D;
+    private static final float TILT_IN_SEC = 0.40F;
+    private static final float TILT_OUT_SEC = 0.32F;
     private static final float OVERHEAD_YAW = 180.0F;
-    private static final float OVERHEAD_PITCH = 89.5F;
-    private static final double TARGET_FOV = 55.0D;
     private static final double MAX_USE_DISTANCE_SQ = 6.5D * 6.5D;
     private static final int OPEN_SCREEN_GRACE_TICKS = 10;
 
@@ -38,6 +39,9 @@ public final class TerminalCameraController {
     @Nullable
     private static Marker cameraMarker;
     private static boolean returning = false;
+    private static volatile boolean sessionAborted = false;
+    private static boolean tacticalTiltTarget = false;
+    private static float tacticalTiltProgress = 0.0F;
     private static float progress = 0.0F;
     private static long lastFrameNanos = 0L;
     private static int openTicks = 0;
@@ -57,6 +61,30 @@ public final class TerminalCameraController {
         return isActive() && activeMasterPos != null && activeMasterPos.equals(masterPos);
     }
 
+    public static boolean shouldAllowTerminalScreenOpen() {
+        return isActive() && !returning && !sessionAborted;
+    }
+
+    public static void setTacticalTilt(boolean tilted) {
+        tacticalTiltTarget = tilted;
+    }
+
+    public static boolean isTacticalTilted() {
+        return tacticalTiltTarget || tacticalTiltProgress > 0.05F;
+    }
+
+    public static float getTacticalTiltEased() {
+        return easeInOutCubic(tacticalTiltProgress);
+    }
+
+    public static TableScreenProjector.CameraPose getCurrentCameraPose(double aspect) {
+        return TableScreenProjector.computeCameraPose(
+                aspect,
+                TableScreenProjector.BASE_FOV_DEG,
+                easeInOutCubic(tacticalTiltProgress)
+        );
+    }
+
     public static void beginTransition(BlockPos masterPos) {
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer player = mc.player;
@@ -73,6 +101,9 @@ public final class TerminalCameraController {
         startPitch = player.getXRot();
         activeMasterPos = masterPos.immutable();
         returning = false;
+        sessionAborted = false;
+        tacticalTiltTarget = false;
+        tacticalTiltProgress = 0.0F;
         progress = 0.0F;
         openTicks = 0;
         lastFrameNanos = System.nanoTime();
@@ -90,11 +121,24 @@ public final class TerminalCameraController {
     }
 
     public static void beginReturn() {
+        tacticalTiltTarget = false;
         if (!isActive() || returning) {
             return;
         }
         returning = true;
         lastFrameNanos = System.nanoTime();
+    }
+
+    public static void abortAndCloseScreen() {
+        sessionAborted = true;
+        forceReset();
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.screen instanceof RegionMapScreen screen && screen.isCommandTerminalMap()) {
+            if (mc.getConnection() != null) {
+                PacketDistributor.sendToServer(new CloseMapSessionPayload());
+            }
+            mc.setScreen(null);
+        }
     }
 
     public static void forceReset() {
@@ -109,6 +153,8 @@ public final class TerminalCameraController {
         activeMasterPos = null;
         cameraMarker = null;
         returning = false;
+        tacticalTiltTarget = false;
+        tacticalTiltProgress = 0.0F;
         progress = 0.0F;
         openTicks = 0;
         lastFrameNanos = 0L;
@@ -121,20 +167,20 @@ public final class TerminalCameraController {
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer player = mc.player;
         if (player == null || mc.level == null || !player.isAlive() || player.hurtTime > 0) {
-            forceReset();
+            abortAndCloseScreen();
             return;
         }
         BlockState masterState = mc.level.getBlockState(activeMasterPos);
         if (!(masterState.getBlock() instanceof CommandTerminalBlock)
                 || !masterState.getValue(CommandTerminalBlock.PART).isMaster()) {
-            forceReset();
+            abortAndCloseScreen();
             return;
         }
         double cx = activeMasterPos.getX() + 1.0D;
         double cy = activeMasterPos.getY() + 0.5D;
         double cz = activeMasterPos.getZ() + 1.0D;
         if (player.distanceToSqr(cx, cy, cz) > MAX_USE_DISTANCE_SQ) {
-            forceReset();
+            abortAndCloseScreen();
             return;
         }
         if (!returning) {
@@ -169,13 +215,23 @@ public final class TerminalCameraController {
             progress = Math.min(1.0F, progress + dt / ENTER_DURATION_SEC);
         }
 
+        if (tacticalTiltTarget && !returning) {
+            tacticalTiltProgress = Math.min(1.0F, tacticalTiltProgress + dt / TILT_IN_SEC);
+        } else {
+            tacticalTiltProgress = Math.max(0.0F, tacticalTiltProgress - dt / TILT_OUT_SEC);
+        }
+
+        double aspect = (double) mc.getWindow().getWidth() / Math.max(1, mc.getWindow().getHeight());
+        TableScreenProjector.CameraPose pose = getCurrentCameraPose(aspect);
+
         float eased = easeInOutCubic(progress);
         Vec3 playerEye = player.getEyePosition(1.0F);
         Vec3 anchor = returning ? playerEye : startPos;
+        double screenY = activeMasterPos.getY() + TableScreenProjector.SCREEN_Y_OFFSET;
         Vec3 targetPos = new Vec3(
                 activeMasterPos.getX() + 1.0D,
-                activeMasterPos.getY() + (13.06D / 16.0D) + OVERHEAD_HEIGHT,
-                activeMasterPos.getZ() + 1.0D
+                screenY + pose.camOffsetY(),
+                activeMasterPos.getZ() + 1.0D + pose.camOffsetZ()
         );
 
         double x = Mth.lerp(eased, anchor.x, targetPos.x);
@@ -189,7 +245,7 @@ public final class TerminalCameraController {
         float baseYaw = returning ? player.getYRot() : startYaw;
         float basePitch = returning ? player.getXRot() : startPitch;
         float yaw = baseYaw + Mth.wrapDegrees(OVERHEAD_YAW - baseYaw) * eased;
-        float pitch = Mth.lerp(eased, basePitch, OVERHEAD_PITCH);
+        float pitch = Mth.lerp(eased, basePitch, (float) pose.pitchDeg());
         cameraMarker.setYRot(yaw);
         cameraMarker.setXRot(pitch);
 
@@ -203,7 +259,7 @@ public final class TerminalCameraController {
             return;
         }
         float eased = easeInOutCubic(progress);
-        event.setFOV(Mth.lerp(eased, event.getFOV(), TARGET_FOV));
+        event.setFOV(Mth.lerp(eased, event.getFOV(), TableScreenProjector.BASE_FOV_DEG));
     }
 
     public static void onRenderHand(RenderHandEvent event) {

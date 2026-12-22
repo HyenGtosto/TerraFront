@@ -11,6 +11,21 @@ public final class RegionMapCamera {
     private double lastPanX;
     private double lastPanY;
 
+    private boolean animating;
+    private long animStartNanos;
+    private long animDurationNanos;
+    private double animStartX;
+    private double animStartZ;
+    private double animStartTileSize;
+    private double animTargetX;
+    private double animTargetZ;
+    private double animTargetTileSize;
+
+    private boolean hasSavedView;
+    private double savedViewX;
+    private double savedViewZ;
+    private double savedTileSize;
+
     public RegionMapCamera(double initialCenterX, double initialCenterZ) {
         this.viewCenterX = initialCenterX;
         this.viewCenterZ = initialCenterZ;
@@ -73,10 +88,46 @@ public final class RegionMapCamera {
     }
 
     public void startPan(double mouseX, double mouseY) {
+        this.animating = false;
         this.panning = true;
         this.dragged = false;
         this.lastPanX = mouseX;
         this.lastPanY = mouseY;
+    }
+
+    public void panByChunks(double deltaChunkX, double deltaChunkZ) {
+        this.animating = false;
+        if (deltaChunkX != 0.0D || deltaChunkZ != 0.0D) {
+            this.dragged = true;
+        }
+        this.viewCenterX -= deltaChunkX;
+        this.viewCenterZ -= deltaChunkZ;
+    }
+
+    public boolean zoomAtChunk(
+            double focusChunkX,
+            double focusChunkZ,
+            double scrollY,
+            MapViewport viewport,
+            int mapDiameter,
+            int originChunkX,
+            int originChunkZ
+    ) {
+        this.animating = false;
+        double oldTileSize = this.chunkTileSize;
+        double factor = (scrollY > 0) ? 1.15D : 0.87D;
+        double newTileSize = Math.clamp(oldTileSize * factor, minimumChunkTileSize(viewport, mapDiameter), MAX_CHUNK_TILE_SIZE);
+        if (newTileSize == oldTileSize) {
+            return false;
+        }
+        double offsetX = focusChunkX - this.viewCenterX;
+        double offsetZ = focusChunkZ - this.viewCenterZ;
+        double scale = oldTileSize / newTileSize;
+        this.chunkTileSize = newTileSize;
+        this.viewCenterX = focusChunkX - offsetX * scale;
+        this.viewCenterZ = focusChunkZ - offsetZ * scale;
+        clampView(viewport, mapDiameter, originChunkX, originChunkZ);
+        return true;
     }
 
     public boolean panTo(double mouseX, double mouseY) {
@@ -100,6 +151,7 @@ public final class RegionMapCamera {
     }
 
     public boolean handleZoom(double mouseX, double mouseY, double scrollY, MapViewport viewport, int mapDiameter, int originChunkX, int originChunkZ) {
+        this.animating = false;
         double mouseChunkX = screenToChunkX(mouseX, viewport);
         double mouseChunkZ = screenToChunkZ(mouseY, viewport);
         double factor = (scrollY > 0) ? 1.15D : 0.87D;
@@ -119,6 +171,61 @@ public final class RegionMapCamera {
         this.viewCenterZ = chunkZ;
     }
 
-    public void animateTo(double targetX, double targetZ, double targetZoom, long durationMs) {
+    public void savePreTacticalView() {
+        if (!hasSavedView) {
+            this.savedViewX = this.viewCenterX;
+            this.savedViewZ = this.viewCenterZ;
+            this.savedTileSize = this.chunkTileSize;
+            this.hasSavedView = true;
+        }
+    }
+
+    public boolean hasSavedPreTacticalView() {
+        return this.hasSavedView;
+    }
+
+    public void restorePreTacticalView(long durationMs) {
+        if (!this.hasSavedView) {
+            return;
+        }
+        animateTo(this.savedViewX, this.savedViewZ, this.savedTileSize, durationMs);
+        this.hasSavedView = false;
+    }
+
+    public void clearSavedPreTacticalView() {
+        this.hasSavedView = false;
+    }
+
+    public void tickAnimation() {
+        if (!animating) {
+            return;
+        }
+        long elapsed = System.nanoTime() - animStartNanos;
+        if (elapsed >= animDurationNanos || animDurationNanos <= 0L) {
+            this.viewCenterX = animTargetX;
+            this.viewCenterZ = animTargetZ;
+            this.chunkTileSize = animTargetTileSize;
+            this.animating = false;
+            return;
+        }
+        double t = Math.clamp((double) elapsed / (double) animDurationNanos, 0.0D, 1.0D);
+        double eased = t < 0.5D
+                ? 4.0D * t * t * t
+                : 1.0D - Math.pow(-2.0D * t + 2.0D, 3.0D) / 2.0D;
+        this.viewCenterX = animStartX + (animTargetX - animStartX) * eased;
+        this.viewCenterZ = animStartZ + (animTargetZ - animStartZ) * eased;
+        this.chunkTileSize = animStartTileSize + (animTargetTileSize - animStartTileSize) * eased;
+    }
+
+    public void animateTo(double targetX, double targetZ, double targetTileSize, long durationMs) {
+        this.animating = true;
+        this.animStartNanos = System.nanoTime();
+        this.animDurationNanos = Math.max(1L, durationMs) * 1_000_000L;
+        this.animStartX = this.viewCenterX;
+        this.animStartZ = this.viewCenterZ;
+        this.animStartTileSize = this.chunkTileSize;
+        this.animTargetX = targetX;
+        this.animTargetZ = targetZ;
+        this.animTargetTileSize = Math.max(0.1D, targetTileSize);
     }
 }

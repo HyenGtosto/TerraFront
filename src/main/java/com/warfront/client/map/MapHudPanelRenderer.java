@@ -22,16 +22,22 @@ public final class MapHudPanelRenderer {
     private static final int PANEL_MARGIN = 6;
 
     public void renderIntelligenceLogFeed(GuiGraphics graphics, Font font, MapViewport viewport, RegionMapState state) {
-        int panelLeft = viewport.leftPanelLeft();
-        int panelWidth = viewport.frameWidth() - (PANEL_MARGIN * 2);
+        renderIntelligenceLogFeed(graphics, font, viewport, state, false);
+    }
+
+    public void renderIntelligenceLogFeed(GuiGraphics graphics, Font font, MapViewport viewport, RegionMapState state, boolean transparentMode) {
+        int panelLeft = transparentMode ? viewport.leftPanelLeft() : viewport.leftPanelLeft();
+        int panelWidth = transparentMode ? Math.max(160, viewport.rightPanelLeft() + viewport.rightPanelWidth() - viewport.leftPanelLeft()) : viewport.frameWidth() - (PANEL_MARGIN * 2);
         int top = viewport.mapTop();
         int height = viewport.mapSize();
+        int bgColor = transparentMode ? 0xCC0D1117 : 0xFF121417;
+        int borderColor = transparentMode ? 0xCC7A8A96 : 0xFF7A715D;
 
-        graphics.fill(panelLeft, top, panelLeft + panelWidth, top + height, 0xFF121417);
-        graphics.fill(panelLeft, top, panelLeft + panelWidth, top + 1, 0xFF7A715D);
-        graphics.fill(panelLeft, top + height - 1, panelLeft + panelWidth, top + height, 0xFF7A715D);
-        graphics.fill(panelLeft, top, panelLeft + 1, top + height, 0xFF7A715D);
-        graphics.fill(panelLeft + panelWidth - 1, top, panelLeft + panelWidth, top + height, 0xFF7A715D);
+        graphics.fill(panelLeft, top, panelLeft + panelWidth, top + height, bgColor);
+        graphics.fill(panelLeft, top, panelLeft + panelWidth, top + 1, borderColor);
+        graphics.fill(panelLeft, top + height - 1, panelLeft + panelWidth, top + height, borderColor);
+        graphics.fill(panelLeft, top, panelLeft + 1, top + height, borderColor);
+        graphics.fill(panelLeft + panelWidth - 1, top, panelLeft + panelWidth, top + height, borderColor);
 
         graphics.drawString(font, Component.translatable("screen.warfront.intel_feed_title"), panelLeft + 6, top + 6, 0xFFFFFFFF, false);
 
@@ -69,7 +75,14 @@ public final class MapHudPanelRenderer {
         }
     }
 
+    private boolean transparentInfoBoxes = false;
+
     public void renderSelectedRegionInfo(GuiGraphics graphics, Font font, MapViewport viewport, RegionMapState state, int mouseX, int mouseY) {
+        renderSelectedRegionInfo(graphics, font, viewport, state, mouseX, mouseY, false);
+    }
+
+    public void renderSelectedRegionInfo(GuiGraphics graphics, Font font, MapViewport viewport, RegionMapState state, int mouseX, int mouseY, boolean transparentMode) {
+        this.transparentInfoBoxes = transparentMode;
         int left = viewport.leftPanelLeft();
         int width = viewport.leftPanelWidth();
         int top = viewport.mapTop();
@@ -249,11 +262,13 @@ public final class MapHudPanelRenderer {
 
     private void renderInfoBox(GuiGraphics graphics, Font font, int left, int top, int width, int height, Component title,
             Component... lines) {
-        graphics.fill(left, top, left + width, top + height, 0xFF1A1C20);
-        graphics.fill(left, top, left + width, top + 1, 0xFF7A715D);
-        graphics.fill(left, top + height - 1, left + width, top + height, 0xFF7A715D);
-        graphics.fill(left, top, left + 1, top + height, 0xFF7A715D);
-        graphics.fill(left + width - 1, top, left + width, top + height, 0xFF7A715D);
+        int bgColor = transparentInfoBoxes ? 0xA80D1117 : 0xFF1A1C20;
+        int borderColor = transparentInfoBoxes ? 0xCC7A8A96 : 0xFF7A715D;
+        graphics.fill(left, top, left + width, top + height, bgColor);
+        graphics.fill(left, top, left + width, top + 1, borderColor);
+        graphics.fill(left, top + height - 1, left + width, top + height, borderColor);
+        graphics.fill(left, top, left + 1, top + height, borderColor);
+        graphics.fill(left + width - 1, top, left + width, top + height, borderColor);
         if (width > 10) {
             graphics.enableScissor(left + 1, top + 1, left + width - 1, top + height - 1);
             graphics.drawString(font, title, left + 4, top + 3, 0xFFE8DFC8, false);
