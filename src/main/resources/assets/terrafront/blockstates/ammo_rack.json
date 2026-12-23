@@ -1,0 +1,8 @@
+{
+  "variants": {
+    "facing=north": { "model": "terrafront:block/ammo_rack" },
+    "facing=south": { "model": "terrafront:block/ammo_rack" },
+    "facing=west":  { "model": "terrafront:block/ammo_rack" },
+    "facing=east":  { "model": "terrafront:block/ammo_rack" }
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "parent": "minecraft:block/block",
+  "loader": "neoforge:obj",
+  "model": "terrafront:models/block/barbed_wire_end.obj",
+  "flip_v": true,
+  "automatic_culling": false,
+  "emissive_ambient": false,
+  "shade_quads": true,
+  "render_type": "minecraft:cutout",
+  "transform": {
+    "translation": [0.5, 0.0, 0.5]
+  },
+  "textures": {
+    "wire": "terrafront:block/barbed_wire",
+    "particle": "terrafront:block/barbed_wire"
+  }
+}

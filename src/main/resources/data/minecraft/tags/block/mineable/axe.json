@@ -1,7 +1,7 @@
 {
   "replace": false,
   "values": [
-    "warfront:pillager_ballista",
-    "warfront:friendly_ballista"
+    "terrafront:pillager_ballista",
+    "terrafront:friendly_ballista"
   ]
 }

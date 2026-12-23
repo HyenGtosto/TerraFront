@@ -1,6 +1,0 @@
-{
-  "parent": "item/generated",
-  "textures": {
-    "layer0": "warfront:item/pillager_alchemist_spawn_egg"
-  }
-}

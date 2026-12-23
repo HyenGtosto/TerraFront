@@ -1,0 +1,13 @@
+{
+  "variants": {
+    "facing=north,shape=straight": { "model": "terrafront:block/sandbags", "y": 0 },
+    "facing=south,shape=straight": { "model": "terrafront:block/sandbags", "y": 180 },
+    "facing=east,shape=straight":  { "model": "terrafront:block/sandbags", "y": 90 },
+    "facing=west,shape=straight":  { "model": "terrafront:block/sandbags", "y": 270 },
+
+    "facing=east,shape=corner":    { "model": "terrafront:block/sandbags_corner", "y": 0 },
+    "facing=south,shape=corner":   { "model": "terrafront:block/sandbags_corner", "y": 90 },
+    "facing=west,shape=corner":    { "model": "terrafront:block/sandbags_corner", "y": 180 },
+    "facing=north,shape=corner":   { "model": "terrafront:block/sandbags_corner", "y": 270 }
+  }
+}

@@ -1,0 +1,89 @@
+{
+  "block.mortar.fire": {
+    "subtitle": "subtitles.terrafront.block.mortar.fire",
+    "sounds": [
+      {
+        "name": "terrafront:block/mortar_fire",
+        "attenuation_distance": 128
+      }
+    ]
+  },
+  "block.mortar.turn_start": {
+    "subtitle": "subtitles.terrafront.block.mortar.turn_start",
+    "sounds": [
+      {
+        "name": "terrafront:block/mortar_turn_start",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "block.mortar.turn_loop": {
+    "subtitle": "subtitles.terrafront.block.mortar.turn_loop",
+    "sounds": [
+      {
+        "name": "terrafront:block/mortar_turn_loop",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "block.mortar.turn_end": {
+    "subtitle": "subtitles.terrafront.block.mortar.turn_end",
+    "sounds": [
+      {
+        "name": "terrafront:block/mortar_turn_end",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "block.ballista.fire": {
+    "subtitle": "subtitles.terrafront.block.ballista.fire",
+    "sounds": [
+      {
+        "name": "terrafront:block/ballista_fire",
+        "attenuation_distance": 96
+      }
+    ]
+  },
+  "block.ballista.reload": {
+    "subtitle": "subtitles.terrafront.block.ballista.reload",
+    "sounds": [
+      {
+        "name": "terrafront:block/ballista_reload",
+        "attenuation_distance": 40
+      }
+    ]
+  },
+  "entity.ballista_bolt.hit": {
+    "subtitle": "subtitles.terrafront.entity.ballista_bolt.hit",
+    "sounds": [
+      {
+        "name": "terrafront:entity/ballista_bolt_hit",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "music.pillager_mission_1.start": {
+    "sounds": [
+      {
+        "name": "terrafront:music/pillager_mission_1_start",
+        "stream": true
+      }
+    ]
+  },
+  "music.pillager_mission_1.loop": {
+    "sounds": [
+      {
+        "name": "terrafront:music/pillager_mission_1_loop",
+        "stream": true
+      }
+    ]
+  },
+  "music.pillager_mission_1.end": {
+    "sounds": [
+      {
+        "name": "terrafront:music/pillager_mission_1_end",
+        "stream": true
+      }
+    ]
+  }
+}

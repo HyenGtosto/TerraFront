@@ -1,0 +1,24 @@
+{
+  "variants": {
+    "part=unformed,facing=north": { "model": "terrafront:block/command_terminal_quarter", "y": 0 },
+    "part=unformed,facing=east":  { "model": "terrafront:block/command_terminal_quarter", "y": 90 },
+    "part=unformed,facing=south": { "model": "terrafront:block/command_terminal_quarter", "y": 180 },
+    "part=unformed,facing=west":  { "model": "terrafront:block/command_terminal_quarter", "y": 270 },
+    "part=nw,facing=north": { "model": "terrafront:block/command_terminal_quarter", "y": 0 },
+    "part=nw,facing=east":  { "model": "terrafront:block/command_terminal_quarter", "y": 0 },
+    "part=nw,facing=south": { "model": "terrafront:block/command_terminal_quarter", "y": 0 },
+    "part=nw,facing=west":  { "model": "terrafront:block/command_terminal_quarter", "y": 0 },
+    "part=ne,facing=north": { "model": "terrafront:block/command_terminal_quarter", "y": 90 },
+    "part=ne,facing=east":  { "model": "terrafront:block/command_terminal_quarter", "y": 90 },
+    "part=ne,facing=south": { "model": "terrafront:block/command_terminal_quarter", "y": 90 },
+    "part=ne,facing=west":  { "model": "terrafront:block/command_terminal_quarter", "y": 90 },
+    "part=sw,facing=north": { "model": "terrafront:block/command_terminal_quarter", "y": 270 },
+    "part=sw,facing=east":  { "model": "terrafront:block/command_terminal_quarter", "y": 270 },
+    "part=sw,facing=south": { "model": "terrafront:block/command_terminal_quarter", "y": 270 },
+    "part=sw,facing=west":  { "model": "terrafront:block/command_terminal_quarter", "y": 270 },
+    "part=se,facing=north": { "model": "terrafront:block/command_terminal_quarter", "y": 180 },
+    "part=se,facing=east":  { "model": "terrafront:block/command_terminal_quarter", "y": 180 },
+    "part=se,facing=south": { "model": "terrafront:block/command_terminal_quarter", "y": 180 },
+    "part=se,facing=west":  { "model": "terrafront:block/command_terminal_quarter", "y": 180 }
+  }
+}

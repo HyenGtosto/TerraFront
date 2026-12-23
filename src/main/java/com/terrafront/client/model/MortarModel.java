@@ -1,0 +1,30 @@
+package com.terrafront.client.model;
+
+import com.terrafront.Terrafront;
+import com.terrafront.block.entity.MortarBlockEntity;
+import net.minecraft.resources.ResourceLocation;
+import software.bernie.geckolib.animation.AnimationState;
+import software.bernie.geckolib.model.DefaultedBlockGeoModel;
+
+public class MortarModel extends DefaultedBlockGeoModel<MortarBlockEntity> {
+
+    public MortarModel() {
+        super(ResourceLocation.fromNamespaceAndPath(Terrafront.MOD_ID, "pillager_mortar"));
+    }
+
+    @Override
+    public void setCustomAnimations(MortarBlockEntity animatable, long instanceId, AnimationState<MortarBlockEntity> animationState) {
+        super.setCustomAnimations(animatable, instanceId, animationState);
+
+        float yaw = animatable.getYaw(animationState.getPartialTick());
+        float pitch = animatable.getPitch(animationState.getPartialTick());
+
+        getBone("Head").ifPresent(head -> {
+            head.setRotY((float) Math.toRadians(-yaw));
+        });
+
+        getBone("Cannon").ifPresent(cannon -> {
+            cannon.setRotX((float) Math.toRadians(pitch));
+        });
+    }
+}
