@@ -109,7 +109,98 @@ public final class RegionCommands {
                                 .then(Commands.literal("base_tier_3")
                                         .then(Commands.argument("faction", StringArgumentType.word())
                                                 .suggests(RegionCommands::suggestAiFactions)
-                                                .executes(ctx -> RegionCommands.spawnCluster(ctx, ClusterSpawnTier.BASE_TIER_3))))));
+                                                .executes(ctx -> RegionCommands.spawnCluster(ctx, ClusterSpawnTier.BASE_TIER_3)))))
+                        .then(Commands.literal("claim")
+                                .requires(source -> source.hasPermission(2))
+                                .then(Commands.literal("info")
+                                        .executes(RegionCommands::claimInfo))
+                                .then(Commands.literal("set-stage")
+                                        .then(Commands.argument("stage", StringArgumentType.word())
+                                                .suggests((context, builder) -> SharedSuggestionProvider.suggest(
+                                                        java.util.List.of("none", "semi", "full"), builder))
+                                                .executes(RegionCommands::setClaimStage)))
+                                .then(Commands.literal("set-activity")
+                                        .then(Commands.argument("value", com.mojang.brigadier.arguments.FloatArgumentType.floatArg(0.0F, 100.0F))
+                                                .executes(RegionCommands::setClaimActivity)))));
+    }
+
+    private static int claimInfo(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        ServerPlayer player = context.getSource().getPlayerOrException();
+        ServerLevel level = player.serverLevel();
+        if (level.dimension() != net.minecraft.world.level.Level.OVERWORLD) {
+            context.getSource().sendFailure(Component.translatable("command.terrafront.overworld_only"));
+            return 0;
+        }
+        RegionData regions = RegionData.get(level);
+        RegionData.Region region = regions.regionAt(player.blockPosition());
+        var pf = com.terrafront.faction.PlayerFactionData.get(level).getFactionByPlayer(player.getUUID());
+        float effRes = regions.calculateEffectiveResistance(region.x(), region.z());
+        float effStab = regions.calculateEffectiveStability(region.x(), region.z());
+        float activity = (region.owner() == Faction.UNCLAIMED && pf != null)
+                ? regions.getUnclaimedActivityForFaction(region.x(), region.z(), pf.getId())
+                : region.claimActivity();
+        int suppression = (region.owner() == Faction.HUMANITY && region.claimStage() == com.terrafront.claim.ClaimStage.FULL_CLAIM)
+                ? Math.round(com.terrafront.claim.NaturalSpawnSuppressionHandler.calculateSuppressionChance(effRes) * 100.0F)
+                : 0;
+        context.getSource().sendSuccess(() -> Component.translatable(
+                "command.terrafront.claim.info",
+                region.x(), region.z(),
+                region.owner().displayName(),
+                region.claimStage().displayName(),
+                region.claimCoreInstalled() ? Component.translatable("screen.terrafront.claim.core_installed") : Component.translatable("screen.terrafront.claim.core_missing"),
+                Math.round(activity),
+                Math.round(effRes),
+                Math.round(effStab),
+                suppression), false);
+        return Command.SINGLE_SUCCESS;
+    }
+
+    private static int setClaimStage(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        ServerPlayer player = context.getSource().getPlayerOrException();
+        ServerLevel level = player.serverLevel();
+        if (level.dimension() != net.minecraft.world.level.Level.OVERWORLD) {
+            context.getSource().sendFailure(Component.translatable("command.terrafront.overworld_only"));
+            return 0;
+        }
+        String raw = StringArgumentType.getString(context, "stage");
+        var stageOpt = com.terrafront.claim.ClaimStage.byCommandName(raw);
+        if (stageOpt.isEmpty()) {
+            context.getSource().sendFailure(Component.translatable("command.terrafront.claim.invalid_stage", raw));
+            return 0;
+        }
+        com.terrafront.claim.ClaimStage stage = stageOpt.get();
+        var pf = com.terrafront.faction.PlayerFactionData.get(level).getFactionByPlayer(player.getUUID());
+        if (stage != com.terrafront.claim.ClaimStage.NONE && pf == null) {
+            context.getSource().sendFailure(Component.translatable("actionbar.terrafront.claim.must_be_in_faction"));
+            return 0;
+        }
+        RegionData regions = RegionData.get(level);
+        RegionData.Region region = regions.regionAt(player.blockPosition());
+        regions.setClaimStageAdmin(level, region.x(), region.z(), pf != null ? pf.getId() : null, stage);
+        context.getSource().sendSuccess(() -> Component.translatable(
+                "command.terrafront.claim.stage_set", region.x(), region.z(), stage.displayName()), true);
+        return Command.SINGLE_SUCCESS;
+    }
+
+    private static int setClaimActivity(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        ServerPlayer player = context.getSource().getPlayerOrException();
+        ServerLevel level = player.serverLevel();
+        if (level.dimension() != net.minecraft.world.level.Level.OVERWORLD) {
+            context.getSource().sendFailure(Component.translatable("command.terrafront.overworld_only"));
+            return 0;
+        }
+        var pf = com.terrafront.faction.PlayerFactionData.get(level).getFactionByPlayer(player.getUUID());
+        if (pf == null) {
+            context.getSource().sendFailure(Component.translatable("actionbar.terrafront.claim.must_be_in_faction"));
+            return 0;
+        }
+        float val = com.mojang.brigadier.arguments.FloatArgumentType.getFloat(context, "value");
+        RegionData regions = RegionData.get(level);
+        RegionData.Region region = regions.regionAt(player.blockPosition());
+        regions.setClaimActivityAdmin(level, region.x(), region.z(), pf.getId(), val);
+        context.getSource().sendSuccess(() -> Component.translatable(
+                "command.terrafront.claim.activity_set", region.x(), region.z(), Math.round(val)), true);
+        return Command.SINGLE_SUCCESS;
     }
 
     private static int setOwner(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {

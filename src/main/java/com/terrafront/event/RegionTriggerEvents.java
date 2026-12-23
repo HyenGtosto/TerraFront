@@ -84,6 +84,11 @@ public final class RegionTriggerEvents {
         if (subregionChanged || player.tickCount % 20 == 0) {
             syncPlayerHud(level, player, false);
         }
+
+        // 3. Throttled claim activity presence check (every 10 seconds / 200 ticks)
+        if (player.tickCount % 200 == 0) {
+            com.terrafront.claim.PlayerClaimActivityTracker.onPlayerPresenceSample(level, player);
+        }
     }
 
     /**

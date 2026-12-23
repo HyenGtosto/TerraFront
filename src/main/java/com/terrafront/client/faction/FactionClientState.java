@@ -25,6 +25,7 @@ public final class FactionClientState {
     @Nullable private UUID ownerId = null;
     private final List<FactionMember> members = new ArrayList<>();
     private final List<FactionChatMessage> chatHistory = new ArrayList<>();
+    private boolean warReady = false;
 
     @Nullable private net.minecraft.network.chat.Component lastFeedback = null;
     private boolean lastFeedbackSuccess = true;
@@ -79,6 +80,10 @@ public final class FactionClientState {
         return Collections.unmodifiableList(chatHistory);
     }
 
+    public boolean isWarReady() {
+        return warReady;
+    }
+
     @Nullable
     public net.minecraft.network.chat.Component getLastFeedback() {
         if (System.currentTimeMillis() - feedbackTimestampMs > 5000L) {
@@ -117,6 +122,7 @@ public final class FactionClientState {
 
         this.chatHistory.clear();
         this.chatHistory.addAll(payload.chatHistory());
+        this.warReady = payload.warReady();
 
         if (onStateChanged != null) {
             onStateChanged.run();

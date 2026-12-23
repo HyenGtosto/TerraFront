@@ -250,13 +250,51 @@ public final class MapHudPanelRenderer {
                         Component.translatable("screen.terrafront.infobox.attack_target"),
                         reqComp);
             }
-        } else if (selectedRegion.owner() == Faction.HUMANITY && selectedRegion.playerFactionName() != null && !selectedRegion.playerFactionName().isEmpty()) {
+        } else if (selectedRegion.owner() == Faction.HUMANITY) {
             String myFaction = FactionClientState.get().getFactionName();
-            if (myFaction != null && !myFaction.equalsIgnoreCase(selectedRegion.playerFactionName())) {
+            boolean isRival = myFaction != null && !myFaction.isEmpty()
+                    && selectedRegion.playerFactionName() != null
+                    && !selectedRegion.playerFactionName().isEmpty()
+                    && !myFaction.equalsIgnoreCase(selectedRegion.playerFactionName());
+            if (isRival) {
                 renderInfoBox(graphics, font, left, top + (boxHeight + boxGap) * 4, width, boxHeight,
                         Component.translatable("screen.terrafront.infobox.rival_territory"),
-                        Component.translatable("screen.terrafront.infobox.koth"));
+                        Component.translatable("screen.terrafront.infobox.koth"),
+                        selectedRegion.claimStage().displayName());
+            } else if (selectedRegion.claimStage() == com.terrafront.claim.ClaimStage.SEMI_OWNED) {
+                Component coreLine = Component.translatable(
+                        selectedRegion.claimCoreInstalled()
+                                ? "screen.terrafront.claim.core_installed"
+                                : "screen.terrafront.claim.core_missing");
+                Component activityLine = Component.translatable(
+                        "screen.terrafront.claim.activity_pct",
+                        Math.round(selectedRegion.claimActivity()));
+                if (!selectedRegion.claimCoreInstalled() && selectedRegion.semiOwnedDecayRemainingTicks() > 0L) {
+                    long totalSecs = selectedRegion.semiOwnedDecayRemainingTicks() / 20L;
+                    long mins = totalSecs / 60L;
+                    long secs = totalSecs % 60L;
+                    renderInfoBox(graphics, font, left, top + (boxHeight + boxGap) * 4, width, boxHeight,
+                            selectedRegion.claimStage().displayName(),
+                            coreLine,
+                            Component.translatable("screen.terrafront.claim.decay_timer",
+                                    String.format(Locale.ROOT, "%02d:%02d", mins, secs)));
+                } else {
+                    renderInfoBox(graphics, font, left, top + (boxHeight + boxGap) * 4, width, boxHeight,
+                            selectedRegion.claimStage().displayName(),
+                            coreLine,
+                            activityLine);
+                }
+            } else if (selectedRegion.claimStage() == com.terrafront.claim.ClaimStage.FULL_CLAIM) {
+                renderInfoBox(graphics, font, left, top + (boxHeight + boxGap) * 4, width, boxHeight,
+                        selectedRegion.claimStage().displayName(),
+                        Component.translatable("screen.terrafront.claim.spawn_suppression",
+                                selectedRegion.spawnSuppressionPercent()));
             }
+        } else if (selectedRegion.owner() == Faction.UNCLAIMED && selectedRegion.claimActivity() > 0.0F) {
+            renderInfoBox(graphics, font, left, top + (boxHeight + boxGap) * 4, width, boxHeight,
+                    Component.translatable("screen.terrafront.claim.progress_title"),
+                    Component.translatable("screen.terrafront.claim.activity_pct",
+                            Math.round(selectedRegion.claimActivity())));
         }
     }
 

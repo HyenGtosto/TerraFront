@@ -217,7 +217,7 @@ public class PillagerBallistaBlockEntity extends AbstractTurretBlockEntity {
         serverLevel.sendParticles(ParticleTypes.CLOUD, spawnX, spawnY, spawnZ, 14, 0.25D, 0.25D, 0.25D, 0.08D);
         serverLevel.sendParticles(ParticleTypes.CRIT, spawnX, spawnY, spawnZ, 10, 0.2D, 0.2D, 0.2D, 0.15D);
 
-        this.fireAnimTicks = 85;
+        this.fireAnimTicks = 88;
         this.reloadCooldown = COOLDOWN_TICKS;
 
         triggerAnim("fire_controller", "fire_cycle");

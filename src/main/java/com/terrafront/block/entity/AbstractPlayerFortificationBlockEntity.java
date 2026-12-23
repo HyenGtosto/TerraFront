@@ -229,6 +229,7 @@ public abstract class AbstractPlayerFortificationBlockEntity extends AbstractTur
                     return false;
                 }
                 boolean shouldBeActive = (reg.owner() == Faction.HUMANITY
+                        && reg.claimStage() == com.terrafront.claim.ClaimStage.FULL_CLAIM
                         && reg.playerFactionId() != null
                         && reg.playerFactionId().equals(this.ownerFactionId));
                 if (this.deactivated == shouldBeActive) {

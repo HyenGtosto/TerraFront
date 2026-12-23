@@ -30,6 +30,11 @@ public final class Terrafront {
         com.terrafront.stim.TerrafrontAttachments.ATTACHMENT_TYPES.register(modEventBus);
         com.terrafront.sound.TerrafrontSounds.SOUND_EVENTS.register(modEventBus);
         NeoForge.EVENT_BUS.addListener(ClaimCoreEvents::onBlockPlaced);
+        NeoForge.EVENT_BUS.addListener(com.terrafront.claim.PlayerClaimActivityTracker.placementListenerPriority(), com.terrafront.claim.PlayerClaimActivityTracker::onBlockPlaced);
+        NeoForge.EVENT_BUS.addListener(com.terrafront.claim.PlayerClaimActivityTracker::onBlockBroken);
+        NeoForge.EVENT_BUS.addListener(com.terrafront.claim.PlayerClaimActivityTracker::onEntityKilled);
+        NeoForge.EVENT_BUS.addListener(com.terrafront.claim.PlayerClaimManager::onServerTick);
+        NeoForge.EVENT_BUS.addListener(com.terrafront.claim.NaturalSpawnSuppressionHandler::onSpawnPositionCheck);
         NeoForge.EVENT_BUS.addListener(com.terrafront.stim.StimServerEvents::onPlayerTick);
         NeoForge.EVENT_BUS.addListener(com.terrafront.stim.StimServerEvents::onPlayerLoggedIn);
         NeoForge.EVENT_BUS.addListener(com.terrafront.stim.StimServerEvents::onPlayerChangedDimension);

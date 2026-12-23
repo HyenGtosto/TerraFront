@@ -361,7 +361,7 @@ public class FriendlyBallistaBlockEntity extends AbstractPlayerFortificationBloc
         serverLevel.sendParticles(ParticleTypes.CLOUD, spawnX, spawnY, spawnZ, 14, 0.25D, 0.25D, 0.25D, 0.08D);
         serverLevel.sendParticles(ParticleTypes.CRIT, spawnX, spawnY, spawnZ, 10, 0.2D, 0.2D, 0.2D, 0.15D);
 
-        this.fireAnimTicks = 85;
+        this.fireAnimTicks = 88;
         this.reloadCooldown = cooldownTicks;
         this.boltChambered = false;
 

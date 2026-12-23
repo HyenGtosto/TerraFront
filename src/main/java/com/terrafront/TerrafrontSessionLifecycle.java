@@ -70,6 +70,8 @@ public final class TerrafrontSessionLifecycle {
         QuickRespawnManager.clearSessionState();
         GarrisonAlertManager.clearSessionState();
         WallBreakerDistressManager.clearSessionState();
+        com.terrafront.claim.PlayerClaimActivityTracker.clearAll();
+        com.terrafront.claim.PlayerClaimManager.clearSessionState();
         com.terrafront.region.bridge.SubregionBridge.clearPathfindableCache();
     }
 
@@ -101,5 +103,6 @@ public final class TerrafrontSessionLifecycle {
         FieldBattleManager.removePlayer(player.getUUID());
         QuickRespawnManager.removePlayer(player.getUUID());
         MeleeEngagementManager.removePlayer(player.getUUID());
+        com.terrafront.claim.PlayerClaimActivityTracker.removePlayer(player.getUUID());
     }
 }

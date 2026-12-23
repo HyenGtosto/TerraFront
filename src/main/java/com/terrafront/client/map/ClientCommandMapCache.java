@@ -16,6 +16,7 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class ClientCommandMapCache {
     private static final long SYNC_RETRY_COOLDOWN_MS = 3000L;
+    private static final int RESYNC_DISTANCE_CHUNKS = 16;
 
     @Nullable
     private static RegionMapState state;
@@ -46,9 +47,14 @@ public final class ClientCommandMapCache {
         return state;
     }
 
-    public static void requestBackgroundSyncIfNeeded() {
+    public static void requestBackgroundSyncIfNeeded(int playerChunkX, int playerChunkZ) {
         if (state != null) {
-            return;
+            int cachedCenterX = state.getOriginChunkX() + state.mapChunkDiameter() / 2;
+            int cachedCenterZ = state.getOriginChunkZ() + state.mapChunkDiameter() / 2;
+            if (Math.abs(playerChunkX - cachedCenterX) <= RESYNC_DISTANCE_CHUNKS
+                    && Math.abs(playerChunkZ - cachedCenterZ) <= RESYNC_DISTANCE_CHUNKS) {
+                return;
+            }
         }
         long now = System.currentTimeMillis();
         if (now - lastSyncRequestMs < SYNC_RETRY_COOLDOWN_MS) {

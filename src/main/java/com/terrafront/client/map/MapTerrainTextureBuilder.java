@@ -162,6 +162,9 @@ public final class MapTerrainTextureBuilder {
                 int chunkFactionId = state.getChunkFactionId(chunkX, chunkZ);
                 long chunkClusterId = state.getChunkClusterId(chunkX, chunkZ);
                 boolean isClaimed = chunkFactionId != Faction.UNCLAIMED.id();
+                boolean isSemiOwned = isClaimed
+                        && chunkFactionId == Faction.HUMANITY.id()
+                        && state.getChunkClaimStageId(chunkX, chunkZ) == com.terrafront.claim.ClaimStage.SEMI_OWNED.id();
 
                 int fr = 0;
                 int fg = 0;
@@ -251,9 +254,18 @@ public final class MapTerrainTextureBuilder {
                         }
 
                         if (isClaimed) {
-                            br = (br + fr) / 2;
-                            bg = (bg + fg) / 2;
-                            bb = (bb + fb) / 2;
+                            if (isSemiOwned) {
+                                boolean hatchStripe = ((px + py) & 3) < 2;
+                                if (hatchStripe) {
+                                    br = (br * 2 + fr) / 3;
+                                    bg = (bg * 2 + fg) / 3;
+                                    bb = (bb * 2 + fb) / 3;
+                                }
+                            } else {
+                                br = (br + fr) / 2;
+                                bg = (bg + fg) / 2;
+                                bb = (bb + fb) / 2;
+                            }
 
                             boolean isTexelBorder = (borderN && subQZ <= 1)
                                     || (borderS && subQZ >= 2)
@@ -266,9 +278,17 @@ public final class MapTerrainTextureBuilder {
                                     || (clusterBorderE && subQX == 3));
 
                             if (isTexelBorder) {
-                                br = (br + fr * 2) / 3;
-                                bg = (bg + fg * 2) / 3;
-                                bb = (bb + fb * 2) / 3;
+                                if (isSemiOwned) {
+                                    if (((px + py) & 3) < 2) {
+                                        br = (br + fr) / 2;
+                                        bg = (bg + fg) / 2;
+                                        bb = (bb + fb) / 2;
+                                    }
+                                } else {
+                                    br = (br + fr * 2) / 3;
+                                    bg = (bg + fg * 2) / 3;
+                                    bb = (bb + fb * 2) / 3;
+                                }
                             } else if (isTexelClusterBorder) {
                                 br /= 3;
                                 bg /= 3;

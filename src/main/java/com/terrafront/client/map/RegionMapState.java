@@ -35,9 +35,9 @@ public final class RegionMapState {
     private int logScrollOffset = 0;
     private final List<Component> logMessages = new ArrayList<>();
 
-    private final int playerChunkX;
-    private final int playerChunkZ;
-    private final float playerYawOnOpen;
+    private int playerChunkX;
+    private int playerChunkZ;
+    private float playerYawOnOpen;
     private int originChunkX;
     private int originChunkZ;
     private int diameter;
@@ -120,6 +120,12 @@ public final class RegionMapState {
         boolean dimensionIsOverworld = net.minecraft.client.Minecraft.getInstance().level == null
                 || net.minecraft.client.Minecraft.getInstance().level.dimension() == net.minecraft.world.level.Level.OVERWORLD;
         this.hasIntel = payload.hasIntel() && dimensionIsOverworld;
+        this.playerChunkX = payload.centerChunkX();
+        this.playerChunkZ = payload.centerChunkZ();
+        net.minecraft.client.player.LocalPlayer localPlayer = net.minecraft.client.Minecraft.getInstance().player;
+        if (localPlayer != null) {
+            this.playerYawOnOpen = localPlayer.getYRot();
+        }
         this.originChunkX = payload.originChunkX();
         this.originChunkZ = payload.originChunkZ();
         this.diameter = payload.diameter() > 0 ? payload.diameter() : viewType.chunkDiameter();
@@ -394,6 +400,14 @@ public final class RegionMapState {
         int subX = Math.floorMod(chunkX, 8) >= 4 ? 1 : 0;
         int subZ = Math.floorMod(chunkZ, 8) >= 4 ? 1 : 0;
         return tile.subFactionId(subX, subZ);
+    }
+
+    public int getChunkClaimStageId(int chunkX, int chunkZ) {
+        RegionMapPayload.RegionTileData tile = getTileForChunk(chunkX, chunkZ);
+        if (tile == null || !tile.visited()) {
+            return 0;
+        }
+        return tile.claimStageId() & 0xFF;
     }
 
     public boolean isChunkUnderSiege(int chunkX, int chunkZ) {

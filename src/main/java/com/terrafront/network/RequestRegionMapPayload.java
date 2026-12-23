@@ -102,7 +102,7 @@ public record RequestRegionMapPayload(MapViewType viewType, boolean openScreen) 
                 return;
             }
             if (!payload.openScreen()) {
-                if (payload.viewType() != MapViewType.COMMAND) {
+                if (payload.viewType() != MapViewType.COMMAND && payload.viewType() != MapViewType.SCOUT) {
                     return;
                 }
                 long now = player.serverLevel().getGameTime();
@@ -111,7 +111,7 @@ public record RequestRegionMapPayload(MapViewType viewType, boolean openScreen) 
                     return;
                 }
                 LAST_BACKGROUND_REQUEST_TICK.put(player.getUUID(), now);
-                sendBackgroundSnapshot(player, MapViewType.COMMAND);
+                sendBackgroundSnapshot(player, payload.viewType());
                 return;
             }
             if (payload.viewType().isDebug() && !canUseDebugMap(player)) {
@@ -259,7 +259,8 @@ public record RequestRegionMapPayload(MapViewType viewType, boolean openScreen) 
                         (byte) s01.owner().id(),
                         (byte) s11.owner().id(),
                         activeMissionMask,
-                        clusterId
+                        clusterId,
+                        (byte) state.claimStage().id()
                 ));
 
                 if (isVisited) {
@@ -308,7 +309,7 @@ public record RequestRegionMapPayload(MapViewType viewType, boolean openScreen) 
         }
 
         List<net.minecraft.network.chat.Component> logMessages =
-                regions.getTerrafrontLogsForPlayer(level, playerId, viewType.hasFogOfWar());
+                regions.getTerrafrontLogsForPlayer(level, playerId, !viewType.isDebug());
 
         long elapsedMs = (System.nanoTime() - startNano) / 1_000_000L;
         Terrafront.LOGGER.info("Map Snapshot ({}) built in {} ms: {} total regions ({} saved, {} procedural), {} new terrain tiles",
@@ -330,9 +331,14 @@ public record RequestRegionMapPayload(MapViewType viewType, boolean openScreen) 
             MapViewType activeType = getActiveSession(player);
             if (activeType != null) {
                 sendSnapshot(player, activeType, false);
-            } else if (player.serverLevel() == level
-                    && com.terrafront.block.CommandTerminalRegistry.hasNearbyTerminal(player, TERMINAL_SYNC_RADIUS_SQ)) {
-                sendBackgroundSnapshot(player, MapViewType.COMMAND);
+            } else if (player.serverLevel() == level) {
+                if (com.terrafront.block.CommandTerminalRegistry.hasNearbyTerminal(player, TERMINAL_SYNC_RADIUS_SQ)) {
+                    sendBackgroundSnapshot(player, MapViewType.COMMAND);
+                }
+                if (player.getMainHandItem().getItem() instanceof com.terrafront.item.MapTerminalItem
+                        || player.getOffhandItem().getItem() instanceof com.terrafront.item.MapTerminalItem) {
+                    sendBackgroundSnapshot(player, MapViewType.SCOUT);
+                }
             }
         }
     }

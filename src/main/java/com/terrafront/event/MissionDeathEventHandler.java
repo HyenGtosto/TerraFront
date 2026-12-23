@@ -54,6 +54,7 @@ public final class MissionDeathEventHandler {
         int currentSubZ = Math.floorMod(Math.floorDiv(blockZ, com.terrafront.region.SubRegionPos.SUBREGION_SIZE_BLOCKS), 2);
 
         boolean isMissionMob = data.getBoolean("isMissionMob") || mob.getTags().contains("terrafront_mission");
+        boolean isAttackRoamer = data.getBoolean("isAttackRoamer") || mob.getTags().contains("terrafront_attack_roamer");
 
         // For ambient and patrol mobs, require player involvement in the death so natural causes (daylight, fall, despawn)
         // do not automatically advance kill count missions in the background
@@ -81,8 +82,15 @@ public final class MissionDeathEventHandler {
         int targetSubZ;
 
         // If explicitly spawned as a mission entity and that specific mission is active, route to origin.
-        // Otherwise (patrol mobs, roamers), route strictly to where the killed target physically is.
+        // For Attack Roamers targeting an active Hold the Ground subregion, route to their target subregion
+        // so kills near the subregion edge still credit the mission they are attacking.
+        // Otherwise (patrol mobs, ambient roamers), route strictly to where the killed target physically is.
         if (isMissionMob && ActiveCampaignMissionManager.hasActiveMission(originRegionX, originRegionZ, originSubX, originSubZ)) {
+            targetRegionX = originRegionX;
+            targetRegionZ = originRegionZ;
+            targetSubX = originSubX;
+            targetSubZ = originSubZ;
+        } else if (isAttackRoamer && isHoldGroundActive(originRegionX, originRegionZ, originSubX, originSubZ)) {
             targetRegionX = originRegionX;
             targetRegionZ = originRegionZ;
             targetSubX = originSubX;
@@ -107,5 +115,13 @@ public final class MissionDeathEventHandler {
                 roleName,
                 mob
         );
+    }
+
+    private static boolean isHoldGroundActive(int regionX, int regionZ, int subX, int subZ) {
+        com.terrafront.mission.ActiveSubRegionProgress progress =
+                ActiveCampaignMissionManager.getActiveProgress(regionX, regionZ, subX, subZ);
+        return progress != null
+                && !progress.isCompleted()
+                && progress.missionType() == com.terrafront.mission.MissionType.HOLD_THE_CHOKEPOINT;
     }
 }

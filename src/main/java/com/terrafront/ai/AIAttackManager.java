@@ -187,10 +187,13 @@ public final class AIAttackManager {
             }
         }
 
-        // 3. Evaluate AI expansion cycles (scaled by Terrafront difficulty)
+        // 3. Evaluate AI expansion cycles (scaled by Terrafront difficulty; 2x slower while no player faction is War-Ready)
         long intervalTicks = turboCooldown
                 ? 400L
                 : TerrafrontDifficultyHelper.getAiAttackIntervalTicks(regions, AI_ATTACK_INTERVAL_TICKS);
+        if (!turboCooldown && !regions.isAnyPlayerFactionWarReady()) {
+            intervalTicks *= 2L;
+        }
         if (gameTime - lastEval < intervalTicks) {
             return;
         }

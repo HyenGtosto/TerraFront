@@ -45,6 +45,10 @@ public final class RegionMapRenderer {
     }
 
     public void renderMapView(GuiGraphics graphics, Font font, MapViewport viewport, RegionMapState state, RegionMapCamera camera, int mouseX, int mouseY) {
+        renderMapView(graphics, font, viewport, state, camera, mouseX, mouseY, false);
+    }
+
+    public void renderMapView(GuiGraphics graphics, Font font, MapViewport viewport, RegionMapState state, RegionMapCamera camera, int mouseX, int mouseY, boolean transparentInfo) {
         if (!state.hasIntel()) {
             int mapLeft = viewport.mapLeft();
             int mapTop = viewport.mapTop();
@@ -61,7 +65,7 @@ public final class RegionMapRenderer {
             int textY = mapTop + (mapSize - font.lineHeight) / 2;
             graphics.drawString(font, text, textX, textY, 0xFFFF3333, false);
 
-            hudPanelRenderer.renderSelectedRegionInfo(graphics, font, viewport, state, mouseX, mouseY);
+            hudPanelRenderer.renderSelectedRegionInfo(graphics, font, viewport, state, mouseX, mouseY, transparentInfo);
             return;
         }
 
@@ -71,7 +75,7 @@ public final class RegionMapRenderer {
         overlayRenderer.renderOverlays(graphics, viewport, state, camera, mouseX, mouseY);
         graphics.disableScissor();
 
-        hudPanelRenderer.renderSelectedRegionInfo(graphics, font, viewport, state, mouseX, mouseY);
+        hudPanelRenderer.renderSelectedRegionInfo(graphics, font, viewport, state, mouseX, mouseY, transparentInfo);
     }
 
     public void renderIntelligenceLogFeed(GuiGraphics graphics, Font font, MapViewport viewport, RegionMapState state) {

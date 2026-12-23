@@ -52,6 +52,8 @@ public final class TerrafrontClientPayloadHandlers {
             ClientRegionTerrainCache.ingest(payload);
             if (payload.viewType() == com.terrafront.map.MapViewType.COMMAND) {
                 com.terrafront.client.map.ClientCommandMapCache.updateFromPayload(payload);
+            } else if (payload.viewType() == com.terrafront.map.MapViewType.SCOUT) {
+                com.terrafront.client.map.ClientScoutMapCache.updateFromPayload(payload);
             }
             if (Minecraft.getInstance().screen instanceof RegionMapScreen screen) {
                 if (screen.getViewType() != payload.viewType()) {

@@ -144,6 +144,25 @@ public final class RegionDetailsFactory {
                 && (siege.attackerPlayerFactionId() == null || pfId.equals(siege.attackerPlayerFactionId()))
                 && regions.canCollapseRegion(region.x(), region.z());
 
+        int claimStageId = region.claimStage().id();
+        boolean claimCoreInstalled = region.claimCoreInstalled();
+        float claimActivity = region.claimActivity();
+        long decayRemainingTicks = 0L;
+        int spawnSuppressionPercent = 0;
+        if (region.owner() == Faction.UNCLAIMED && pfId != null) {
+            claimActivity = regions.getUnclaimedActivityForFaction(region.x(), region.z(), pfId);
+        } else if (region.owner() == Faction.HUMANITY) {
+            if (region.claimStage() == com.terrafront.claim.ClaimStage.SEMI_OWNED
+                    && !claimCoreInstalled
+                    && siege == null) {
+                long elapsedSinceVisit = Math.max(0L, level.getGameTime() - region.lastFactionVisitTick());
+                decayRemainingTicks = Math.max(0L, com.terrafront.claim.PlayerClaimManager.effectiveDecayTicks() - elapsedSinceVisit);
+            } else if (region.claimStage() == com.terrafront.claim.ClaimStage.FULL_CLAIM) {
+                spawnSuppressionPercent = Math.round(
+                        com.terrafront.claim.NaturalSpawnSuppressionHandler.calculateSuppressionChance(effectiveResistance) * 100.0F);
+            }
+        }
+
         return new RegionDetailsPayload(
                 new RegionDetailsPayload.RegionIdentity(
                         region.x(), region.z(), subX, subZ,
@@ -157,7 +176,8 @@ public final class RegionDetailsFactory {
                         isAwaitingReinf, reinfRemainingTicks, isEncircled, readyToCollapse),
                 new RegionDetailsPayload.FieldBattleStatus(isFieldBattle, attackerProgress, defenderProgress),
                 new RegionDetailsPayload.ArmyInfo(hasArmy, armyOrdinal, armyEpithet),
-                new RegionDetailsPayload.TerrainInfo(terrainName, subTerrainsPacked, subElevationsPacked, subMissionProfilesPacked)
+                new RegionDetailsPayload.TerrainInfo(terrainName, subTerrainsPacked, subElevationsPacked, subMissionProfilesPacked),
+                new RegionDetailsPayload.ClaimInfo(claimStageId, claimCoreInstalled, claimActivity, decayRemainingTicks, spawnSuppressionPercent)
         );
     }
 }

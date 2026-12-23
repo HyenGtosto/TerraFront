@@ -55,6 +55,7 @@ public final class RegionClientEvents {
         NeoForge.EVENT_BUS.addListener(com.terrafront.client.renderer.BeaconSignalClientRenderer::onRenderLevelStage);
         NeoForge.EVENT_BUS.addListener(com.terrafront.client.renderer.MissionWayfinderClientRenderer::onRenderLevelStage);
         NeoForge.EVENT_BUS.addListener(com.terrafront.client.map.TerminalCameraController::onClientTick);
+        NeoForge.EVENT_BUS.addListener(com.terrafront.client.map.TerminalCameraController::onMovementInputUpdate);
         NeoForge.EVENT_BUS.addListener(com.terrafront.client.map.TerminalCameraController::onComputeCameraAngles);
         NeoForge.EVENT_BUS.addListener(com.terrafront.client.map.TerminalCameraController::onComputeFov);
         NeoForge.EVENT_BUS.addListener(com.terrafront.client.map.TerminalCameraController::onRenderHand);
@@ -103,6 +104,8 @@ public final class RegionClientEvents {
     public static void onClientLoggingIn(ClientPlayerNetworkEvent.LoggingIn event) {
         ActiveMissionHudOverlay.clear();
         QuickRespawnClientState.clear();
+        com.terrafront.client.map.ClientScoutMapCache.clear();
+        com.terrafront.client.map.HandheldTerminalAnimator.clear();
     }
 
     public static void onClientLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
@@ -111,6 +114,8 @@ public final class RegionClientEvents {
         TerrafrontGeoEntityRenderer.clearRenderCaches();
         com.terrafront.client.map.MapTerrainTextureBuilder.closeTexture();
         com.terrafront.client.map.ClientCommandMapCache.clear();
+        com.terrafront.client.map.ClientScoutMapCache.clear();
+        com.terrafront.client.map.HandheldTerminalAnimator.clear();
         com.terrafront.client.map.TerminalCameraController.forceReset();
         com.terrafront.client.stim.StimClientHandler.clear();
         com.terrafront.client.renderer.BeaconSignalClientRenderer.clear();
@@ -161,6 +166,11 @@ public final class RegionClientEvents {
                 ResourceLocation.fromNamespaceAndPath(Terrafront.MOD_ID, "turret_gunner_hud"),
                 com.terrafront.client.hud.TurretGunnerHudOverlay::render
         );
+        event.registerAbove(
+                VanillaGuiLayers.HOTBAR,
+                ResourceLocation.fromNamespaceAndPath(Terrafront.MOD_ID, "handheld_terminal_close"),
+                com.terrafront.client.map.HandheldTerminalAnimator::renderClosingOverlay
+        );
     }
 
     public static void registerEntityRenderers(EntityRenderersEvent.RegisterRenderers event) {
@@ -194,6 +204,7 @@ public final class RegionClientEvents {
         event.registerBlockEntityRenderer(com.terrafront.block.entity.TerrafrontBlockEntities.FRIENDLY_MORTAR.get(), context -> new FriendlyMortarBlockRenderer());
         event.registerBlockEntityRenderer(com.terrafront.block.entity.TerrafrontBlockEntities.FRIENDLY_BALLISTA.get(), context -> new com.terrafront.client.renderer.FriendlyBallistaBlockRenderer());
         event.registerBlockEntityRenderer(com.terrafront.block.entity.TerrafrontBlockEntities.COMMAND_TERMINAL.get(), context -> new com.terrafront.client.renderer.CommandTerminalBlockRenderer());
+        event.registerBlockEntityRenderer(com.terrafront.block.entity.TerrafrontBlockEntities.CLAIM_CORE.get(), context -> new com.terrafront.client.renderer.ClaimCoreBlockRenderer());
     }
 
     public static void registerParticleProviders(

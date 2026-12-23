@@ -51,6 +51,7 @@ public final class RegionMapScreen extends Screen {
     private int hoveredRegionX = 0;
     private int hoveredRegionZ = 0;
     private boolean pendingTacticalZoomOnSelect = false;
+    private long handheldOpenStartMs = 0L;
 
     public RegionMapScreen(RegionMapPayload payload) {
         super(Component.translatable("screen.terrafront.strategic_map"));
@@ -61,11 +62,18 @@ public final class RegionMapScreen extends Screen {
         this.actionPanelController = new MapActionPanelController(this.state, this.renderer, this.factionPanel);
         this.actionPanelController.setTacticalViewCallbacks(this::enterTacticalView, this::exitTacticalView);
 
+        if (payload.viewType() == MapViewType.SCOUT) {
+            this.handheldOpenStartMs = System.currentTimeMillis();
+        }
         this.actionPanelController.updateActionButtons();
     }
 
     public boolean isTerminalMode() {
         return state.isCommandTerminalMap() && TerminalCameraController.isActive();
+    }
+
+    public boolean isHandheldTerminalMode() {
+        return state.getViewType() == MapViewType.SCOUT;
     }
 
     public MapViewType getViewType() {
@@ -161,6 +169,9 @@ public final class RegionMapScreen extends Screen {
 
     @Override
     public void onClose() {
+        if (isHandheldTerminalMode()) {
+            HandheldTerminalAnimator.beginClose();
+        }
         PacketDistributor.sendToServer(new CloseMapSessionPayload());
         TerminalCameraController.beginReturn();
         super.onClose();
@@ -168,19 +179,22 @@ public final class RegionMapScreen extends Screen {
 
     @Override
     protected void init() {
-        MapViewport viewport = viewport();
+        HandheldTerminalLayout.Layout handheldLayout = isHandheldTerminalMode()
+                ? HandheldTerminalLayout.computeLayout(width, height)
+                : null;
+        MapViewport viewport = handheldLayout != null ? handheldLayout.viewport() : viewport();
         camera.init(viewport, state.mapChunkDiameter());
         camera.clampView(viewport, state.mapChunkDiameter(), state.getOriginChunkX(), state.getOriginChunkZ());
 
         this.clearWidgets();
-        actionPanelController.createActionButtons(viewport, this::addRenderableWidget);
+        actionPanelController.createActionButtons(viewport, handheldLayout, this::addRenderableWidget);
 
         if (!state.isCommandTerminalMap()) {
-            int panelLeft = viewport.leftPanelLeft();
-            int panelWidth = viewport.frameWidth() - (PANEL_MARGIN * 2);
-            int top = viewport.mapTop();
-            int height = viewport.mapSize();
-            factionPanel.init(panelLeft, top, panelWidth, height, font, this::addRenderableWidget);
+            int panelLeft = isHandheldTerminalMode() ? viewport.frameLeft() + 4 : viewport.leftPanelLeft();
+            int panelWidth = isHandheldTerminalMode() ? viewport.frameWidth() - 8 : viewport.frameWidth() - (PANEL_MARGIN * 2);
+            int top = isHandheldTerminalMode() ? viewport.frameTop() + 2 : viewport.mapTop();
+            int panelHeight = isHandheldTerminalMode() ? viewport.frameHeight() - 4 : viewport.mapSize();
+            factionPanel.init(panelLeft, top, panelWidth, panelHeight, font, this::addRenderableWidget);
             factionPanel.setPanelVisible(state.getActiveTab() == RegionMapState.ActiveTab.FACTION);
         } else {
             factionPanel.setPanelVisible(false);
@@ -189,7 +203,7 @@ public final class RegionMapScreen extends Screen {
 
     @Override
     public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        if (!isTerminalMode()) {
+        if (!isTerminalMode() && !isHandheldTerminalMode()) {
             renderer.renderBackground(graphics, width, height, partialTick);
         }
     }
@@ -239,6 +253,31 @@ public final class RegionMapScreen extends Screen {
                 renderable.render(graphics, mouseX, mouseY, partialTick);
             }
             actionPanelController.renderSubRegionButtonBorders(graphics);
+            return;
+        }
+
+        if (isHandheldTerminalMode()) {
+            boolean uiReady = HandheldTerminalAnimator.renderOpen(graphics, width, height, handheldOpenStartMs);
+
+            if (uiReady) {
+                if (state.getActiveTab() == RegionMapState.ActiveTab.MAP_VIEW) {
+                    renderer.renderMapView(graphics, font, viewport, state, camera, mouseX, mouseY, true);
+                } else if (state.getActiveTab() == RegionMapState.ActiveTab.INTELLIGENCE_LOGS) {
+                    renderer.renderIntelligenceLogFeed(graphics, font, viewport, state, true);
+                } else if (state.getActiveTab() == RegionMapState.ActiveTab.FACTION) {
+                    graphics.fill(viewport.frameLeft() + 4, viewport.frameTop() + 2,
+                            viewport.frameLeft() + viewport.frameWidth() - 4, viewport.frameTop() + viewport.frameHeight() - 2, 0xCC0D1117);
+                    factionPanel.render(graphics, font, mouseX, mouseY, partialTick);
+                }
+
+                for (Renderable renderable : this.renderables) {
+                    renderable.render(graphics, mouseX, mouseY, partialTick);
+                }
+
+                if (state.getActiveTab() == RegionMapState.ActiveTab.FACTION) {
+                    factionPanel.renderPopups(graphics, font, mouseX, mouseY);
+                }
+            }
             return;
         }
 
@@ -520,6 +559,10 @@ public final class RegionMapScreen extends Screen {
                     rightPanelLeft, sideWidth,
                     mapLeft, Math.max(30, (int) Math.round(height * 0.5D - discPx)), discDiameter
             );
+        }
+
+        if (isHandheldTerminalMode()) {
+            return HandheldTerminalLayout.computeLayout(width, height).viewport();
         }
 
         int frameLeft = (int) (width * 0.03D);

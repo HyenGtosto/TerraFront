@@ -41,7 +41,6 @@ public final class PlayerConstructionTracker {
      * Set of Terrafront blocks that qualify as strategic player construction.
      */
     private static final Set<Block> TRACKED_BLOCKS = Set.of(
-            TerrafrontBlocks.CLAIM_CORE.get(),
             TerrafrontBlocks.COMMAND_TERMINAL.get(),
             TerrafrontBlocks.FRIENDLY_MORTAR.get(),
             TerrafrontBlocks.FRIENDLY_BALLISTA.get()
@@ -106,6 +105,63 @@ public final class PlayerConstructionTracker {
             }
         }
         blockTypeMap.remove(immutablePos);
+    }
+
+    /**
+     * Returns the count of operational friendly heavy fortifications (mortars + ballistas)
+     * in a macro region (across all 4 subregions).
+     */
+    public int getOperationalFortificationCount(ServerLevel level, int rx, int rz) {
+        if (level == null) return 0;
+        int count = 0;
+        for (int sx = 0; sx <= 1; sx++) {
+            for (int sz = 0; sz <= 1; sz++) {
+                List<BlockPos> list = getPlayerConstructionPositions(rx, rz, sx, sz);
+                for (BlockPos pos : list) {
+                    Block block = blockTypeMap.get(pos);
+                    if (block == TerrafrontBlocks.FRIENDLY_MORTAR.get()
+                            || block == TerrafrontBlocks.FRIENDLY_BALLISTA.get()) {
+                        if (level.isLoaded(pos)) {
+                            BlockEntity be = level.getBlockEntity(pos);
+                            if (be instanceof com.terrafront.block.entity.AbstractPlayerFortificationBlockEntity fort
+                                    && fort.isOperational()) {
+                                count++;
+                            }
+                        } else {
+                            count++;
+                        }
+                    }
+                }
+            }
+        }
+        return count;
+    }
+
+    /**
+     * Updates active/deactivated state for tracked fortifications when a region's claim stage changes.
+     */
+    public void onRegionClaimStageChanged(ServerLevel level, int rx, int rz, UUID ownerFactionId, ClaimStage newStage) {
+        if (level == null || ownerFactionId == null) return;
+        boolean shouldActivate = (newStage == ClaimStage.FULL_CLAIM);
+        for (int sx = 0; sx <= 1; sx++) {
+            for (int sz = 0; sz <= 1; sz++) {
+                for (BlockPos pos : getPlayerConstructionPositions(rx, rz, sx, sz)) {
+                    if (level.hasChunkAt(pos)) {
+                        BlockEntity be = level.getBlockEntity(pos);
+                        if (be instanceof com.terrafront.block.entity.AbstractPlayerFortificationBlockEntity fort) {
+                            if (ownerFactionId.equals(fort.getOwnerFactionId()) && fort.isDeactivated() == shouldActivate) {
+                                fort.setDeactivated(!shouldActivate);
+                                if (!shouldActivate) {
+                                    fort.clearManualSeat(level);
+                                }
+                                fort.setChanged();
+                                level.sendBlockUpdated(pos, level.getBlockState(pos), level.getBlockState(pos), 3);
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     /**
@@ -225,15 +281,19 @@ public final class PlayerConstructionTracker {
                 }
             }
         } else if (newFaction == Faction.HUMANITY && newPlayerFactionId != null) {
-            // Reclaimed by owning player faction: Reactivate matching mortars
-            for (BlockPos pos : positions) {
-                if (level.hasChunkAt(pos)) {
-                    BlockEntity be = level.getBlockEntity(pos);
-                    if (be instanceof com.terrafront.block.entity.AbstractPlayerFortificationBlockEntity fort) {
-                        if (fort.getOwnerFactionId() != null && fort.getOwnerFactionId().equals(newPlayerFactionId)) {
-                            fort.setDeactivated(false);
-                            fort.setChanged();
-                            level.sendBlockUpdated(pos, level.getBlockState(pos), level.getBlockState(pos), 3);
+            // Reclaimed by owning player faction: Reactivate matching turrets only if FULL_CLAIM
+            RegionData.RegionState state = RegionData.get(level).getSavedRegionState(rx, rz);
+            boolean isFullClaim = (state != null && state.claimStage() == ClaimStage.FULL_CLAIM);
+            if (isFullClaim) {
+                for (BlockPos pos : positions) {
+                    if (level.hasChunkAt(pos)) {
+                        BlockEntity be = level.getBlockEntity(pos);
+                        if (be instanceof com.terrafront.block.entity.AbstractPlayerFortificationBlockEntity fort) {
+                            if (fort.getOwnerFactionId() != null && fort.getOwnerFactionId().equals(newPlayerFactionId)) {
+                                fort.setDeactivated(false);
+                                fort.setChanged();
+                                level.sendBlockUpdated(pos, level.getBlockState(pos), level.getBlockState(pos), 3);
+                            }
                         }
                     }
                 }

@@ -238,24 +238,58 @@ final class RegionBalanceCalculator {
         return new RegionalStrengthCalculator.RegionalStrength(totalResBoost, totalStabBoost);
     }
 
+    static float calculateHumanityEffectiveStat(
+            float baseValue,
+            com.terrafront.claim.ClaimStage stage,
+            int cardinalFullClaimNeighbors,
+            int operationalFortifications,
+            boolean resistance
+    ) {
+        if (stage != com.terrafront.claim.ClaimStage.FULL_CLAIM) {
+            return Math.clamp(baseValue, 0.0F, 100.0F);
+        }
+        int clampedNeighbors = Math.clamp(cardinalFullClaimNeighbors, 0, 4);
+        int clampedTurrets = Math.clamp(operationalFortifications, 0, 6);
+        float cohesionBoost = clampedNeighbors * 5.0F;
+        float fortBoost = resistance ? (clampedTurrets * 10.0F) : (clampedTurrets * 5.0F);
+        return Math.clamp(baseValue + cohesionBoost + fortBoost, 0.0F, 100.0F);
+    }
+
     private static float calculateEffectiveStat(RegionData data, int regionX, int regionZ, boolean resistance) {
         Region region = data.regionAt(regionX, regionZ);
         if (region.owner() == Faction.UNCLAIMED) {
             return 0.0F;
         }
         float baseValue = resistance ? region.resistance() : region.stability();
+        if (region.owner() == Faction.HUMANITY) {
+            if (region.claimStage() != com.terrafront.claim.ClaimStage.FULL_CLAIM) {
+                return Math.clamp(baseValue, 0.0F, 100.0F);
+            }
+            int cardinalFullClaims = 0;
+            java.util.UUID ownerPfId = region.playerFactionId();
+            int[][] offsets = new int[][] { { 0, -1 }, { 0, 1 }, { -1, 0 }, { 1, 0 } };
+            for (int[] off : offsets) {
+                RegionState neighbor = data.getRawOrSavedRegionState(regionX + off[0], regionZ + off[1]);
+                if (neighbor != null
+                        && neighbor.owner() == Faction.HUMANITY
+                        && neighbor.claimStage() == com.terrafront.claim.ClaimStage.FULL_CLAIM
+                        && java.util.Objects.equals(neighbor.playerFactionId(), ownerPfId)) {
+                    cardinalFullClaims++;
+                }
+            }
+            int opTurrets = 0;
+            ServerLevel level = data.boundLevel();
+            if (level != null) {
+                opTurrets = PlayerConstructionTracker.getInstance()
+                        .getOperationalFortificationCount(level, regionX, regionZ);
+            }
+            return calculateHumanityEffectiveStat(baseValue, region.claimStage(), cardinalFullClaims, opTurrets, resistance);
+        }
         RegionalStrengthCalculator.RegionalStrength boosts = calculateSurroundingBaseBoosts(
                 data, regionX, regionZ, region.owner());
         float boost = resistance ? boosts.resistance() : boosts.stability();
         float armyBoost = calculateArmyStatBoost(data, regionX, regionZ, region.owner(), resistance);
-        float fortificationBoost = 0.0F;
-        ServerLevel level = data.boundLevel();
-        if (region.owner() == Faction.HUMANITY && level != null) {
-            int operationalMortars = PlayerConstructionTracker.getInstance()
-                    .getOperationalFriendlyMortarCount(level, regionX, regionZ);
-            fortificationBoost = Math.min(3, operationalMortars) * 5.0F;
-        }
-        return Math.clamp(baseValue + boost + armyBoost + fortificationBoost, 0.0F, 100.0F);
+        return Math.clamp(baseValue + boost + armyBoost, 0.0F, 100.0F);
     }
 
     static float calculateEffectiveResistance(RegionData data, int regionX, int regionZ) {

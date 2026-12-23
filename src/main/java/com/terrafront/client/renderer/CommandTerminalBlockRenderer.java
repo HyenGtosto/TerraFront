@@ -17,13 +17,17 @@ import com.terrafront.mission.SubRegionMission;
 import com.terrafront.network.RegionMapPayload;
 import com.terrafront.region.BaseTier;
 import com.terrafront.region.Faction;
+import java.util.Optional;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
+import net.minecraft.world.level.saveddata.maps.MapDecoration;
+import net.minecraft.world.level.saveddata.maps.MapDecorationTypes;
 import org.joml.Matrix4f;
 import software.bernie.geckolib.renderer.GeoBlockRenderer;
 
@@ -57,6 +61,8 @@ public class CommandTerminalBlockRenderer extends GeoBlockRenderer<CommandTermin
     private static final ResourceLocation ZOMBIE_BASE3 = mapTex("zombie_base3");
     private static final ResourceLocation ZOMBIE_ARMY = mapTex("zombie_army");
     private static final ResourceLocation MISSION_FALLBACK_TEX = mapTex("mission_kill_count");
+    private static final MapDecoration PLAYER_MAP_DECORATION =
+            new MapDecoration(MapDecorationTypes.PLAYER, (byte) 0, (byte) 0, (byte) 0, Optional.empty());
 
     private static ResourceLocation mapTex(String name) {
         return ResourceLocation.fromNamespaceAndPath("terrafront", "textures/gui/map/" + name + ".png");
@@ -96,7 +102,8 @@ public class CommandTerminalBlockRenderer extends GeoBlockRenderer<CommandTermin
             double cy = animatable.getBlockPos().getY() + 0.5D;
             double cz = animatable.getBlockPos().getZ() + 1.0D;
             if (mc.player.distanceToSqr(cx, cy, cz) <= SYNC_REQUEST_DIST_SQ) {
-                ClientCommandMapCache.requestBackgroundSyncIfNeeded();
+                ClientCommandMapCache.requestBackgroundSyncIfNeeded(
+                        mc.player.chunkPosition().x, mc.player.chunkPosition().z);
             }
         }
 
@@ -299,15 +306,34 @@ public class CommandTerminalBlockRenderer extends GeoBlockRenderer<CommandTermin
     }
 
     private static void renderPlayerMarker(MultiBufferSource bufferSource, Matrix4f mat, RegionMapState state, ViewTransform vt) {
-        float lx = vt.toLocalX(state.getPlayerChunkX() + 0.5F);
-        float lz = vt.toLocalZ(state.getPlayerChunkZ() + 0.5F);
+        Minecraft mc = Minecraft.getInstance();
+        float chunkX = mc.player != null ? (float) (mc.player.getX() / 16.0D) : state.getPlayerChunkX() + 0.5F;
+        float chunkZ = mc.player != null ? (float) (mc.player.getZ() / 16.0D) : state.getPlayerChunkZ() + 0.5F;
+        float yaw = mc.player != null ? mc.player.getYRot() : state.getPlayerYawOnOpen();
+
+        float lx = vt.toLocalX(chunkX);
+        float lz = vt.toLocalZ(chunkZ);
         if (!vt.insideDisc(lx, lz, 0.03F)) {
             return;
         }
-        VertexConsumer solid = bufferSource.getBuffer(RenderType.entityTranslucent(WHITE_TEX));
-        float r = 0.022F;
-        emitQuadRaw(solid, mat, lx - r, ICON_BASE_Y + 0.002F, lz - r, lx - r, ICON_BASE_Y + 0.002F, lz + r,
-                lx + r, ICON_BASE_Y + 0.002F, lz + r, lx + r, ICON_BASE_Y + 0.002F, lz - r, 90, 235, 255, 255);
+
+        TextureAtlasSprite sprite = mc.getMapDecorationTextures().get(PLAYER_MAP_DECORATION);
+        VertexConsumer consumer = bufferSource.getBuffer(RenderType.entityCutoutNoCull(sprite.atlasLocation()));
+        float halfSize = 0.030F;
+        float y = ICON_BASE_Y + 0.002F;
+        float rad = (yaw + 180.0F) * Mth.DEG_TO_RAD;
+        float cos = Mth.cos(rad);
+        float sin = Mth.sin(rad);
+
+        float u0 = sprite.getU0();
+        float v0 = sprite.getV0();
+        float u1 = sprite.getU1();
+        float v1 = sprite.getV1();
+
+        emitVertex(consumer, mat, lx + (-halfSize * cos - -halfSize * sin), y, lz + (-halfSize * sin + -halfSize * cos), u0, v0, 255, 255, 255, 255);
+        emitVertex(consumer, mat, lx + (-halfSize * cos - halfSize * sin), y, lz + (-halfSize * sin + halfSize * cos), u0, v1, 255, 255, 255, 255);
+        emitVertex(consumer, mat, lx + (halfSize * cos - halfSize * sin), y, lz + (halfSize * sin + halfSize * cos), u1, v1, 255, 255, 255, 255);
+        emitVertex(consumer, mat, lx + (halfSize * cos - -halfSize * sin), y, lz + (halfSize * sin + -halfSize * cos), u1, v0, 255, 255, 255, 255);
     }
 
     private static void renderSelectedTacticalOverlay(

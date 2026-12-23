@@ -24,7 +24,8 @@ public record SyncFactionDataPayload(
         int color,
         @Nullable UUID ownerId,
         List<FactionMember> members,
-        List<FactionChatMessage> chatHistory
+        List<FactionChatMessage> chatHistory,
+        boolean warReady
 ) implements CustomPacketPayload {
 
     public static final Type<SyncFactionDataPayload> TYPE = new Type<>(
@@ -35,7 +36,7 @@ public record SyncFactionDataPayload(
         public SyncFactionDataPayload decode(RegistryFriendlyByteBuf buf) {
             boolean inFaction = buf.readBoolean();
             if (!inFaction) {
-                return new SyncFactionDataPayload(false, null, "", "", 0, null, Collections.emptyList(), Collections.emptyList());
+                return new SyncFactionDataPayload(false, null, "", "", 0, null, Collections.emptyList(), Collections.emptyList(), false);
             }
 
             UUID factionId = buf.readUUID();
@@ -71,7 +72,8 @@ public record SyncFactionDataPayload(
                 chat.add(new FactionChatMessage(msgId, senderUuid, senderName, content, time, com.terrafront.faction.FactionMessageType.byId(typeId), targetUuid, targetName));
             }
 
-            return new SyncFactionDataPayload(true, factionId, factionName, description, color, ownerId, members, chat);
+            boolean warReady = buf.readBoolean();
+            return new SyncFactionDataPayload(true, factionId, factionName, description, color, ownerId, members, chat, warReady);
         }
 
         @Override
@@ -114,14 +116,15 @@ public record SyncFactionDataPayload(
                     buf.writeUtf(msg.targetPlayerName());
                 }
             }
+            buf.writeBoolean(payload.warReady);
         }
     };
 
     public static SyncFactionDataPayload createEmpty() {
-        return new SyncFactionDataPayload(false, null, "", "", 0, null, Collections.emptyList(), Collections.emptyList());
+        return new SyncFactionDataPayload(false, null, "", "", 0, null, Collections.emptyList(), Collections.emptyList(), false);
     }
 
-    public static SyncFactionDataPayload fromFaction(PlayerFaction faction) {
+    public static SyncFactionDataPayload fromFaction(PlayerFaction faction, boolean warReady) {
         return new SyncFactionDataPayload(
                 true,
                 faction.getId(),
@@ -130,7 +133,8 @@ public record SyncFactionDataPayload(
                 faction.getColor(),
                 faction.getOwnerId(),
                 new ArrayList<>(faction.getMembers().values()),
-                new ArrayList<>(faction.getChatHistory())
+                new ArrayList<>(faction.getChatHistory()),
+                warReady
         );
     }
 

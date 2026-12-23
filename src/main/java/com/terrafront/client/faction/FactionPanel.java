@@ -273,6 +273,18 @@ public class FactionPanel {
         String titleStr = "§f§l" + state.getFactionName();
         graphics.drawCenteredString(font, titleStr, x + width / 2, y + 8, 0xFFFFFFFF);
 
+        Component statusBadge = Component.translatable(
+                state.isWarReady() ? "gui.terrafront.faction.status_war_ready" : "gui.terrafront.faction.status_dormant");
+        int badgeColor = state.isWarReady() ? 0xFFFFAA33 : 0xFF9AA3AD;
+        int badgeBg = state.isWarReady() ? 0x664D2A00 : 0x6622262C;
+        int badgeW = font.width(statusBadge) + 8;
+        int badgeX = swatchX + swatchSize + 18;
+        int badgeY = y + 7;
+        graphics.fill(badgeX, badgeY, badgeX + badgeW, badgeY + 12, badgeBg);
+        graphics.fill(badgeX, badgeY, badgeX + badgeW, badgeY + 1, badgeColor);
+        graphics.fill(badgeX, badgeY + 11, badgeX + badgeW, badgeY + 12, badgeColor);
+        graphics.drawString(font, statusBadge, badgeX + 4, badgeY + 2, badgeColor, false);
+
         int leftColW = Math.max(120, (int) (width * 0.32D));
         int contentTop = y + headerH + 2;
         int bottomReserve = 48;

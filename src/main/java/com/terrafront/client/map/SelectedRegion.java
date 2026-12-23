@@ -45,7 +45,12 @@ public record SelectedRegion(
         boolean hasArmy,
         int armyOrdinalIndex,
         int armyEpithetIndex,
-        boolean readyToCollapse
+        boolean readyToCollapse,
+        com.terrafront.claim.ClaimStage claimStage,
+        boolean claimCoreInstalled,
+        float claimActivity,
+        long semiOwnedDecayRemainingTicks,
+        int spawnSuppressionPercent
 ) {
     public static SelectedRegion fromPayload(RegionDetailsPayload payload) {
         RegionDetailsPayload.RegionIdentity id = payload.identity();
@@ -53,6 +58,7 @@ public record SelectedRegion(
         RegionDetailsPayload.FieldBattleStatus fb = payload.fieldBattle();
         RegionDetailsPayload.ArmyInfo army = payload.army();
         RegionDetailsPayload.TerrainInfo terrain = payload.terrain();
+        RegionDetailsPayload.ClaimInfo claim = payload.claim();
         return new SelectedRegion(
                 id.regionX(),
                 id.regionZ(),
@@ -91,7 +97,12 @@ public record SelectedRegion(
                 army.hasArmy(),
                 army.armyOrdinalIndex(),
                 army.armyEpithetIndex(),
-                s.readyToCollapse()
+                s.readyToCollapse(),
+                com.terrafront.claim.ClaimStage.byId(claim.claimStageId()),
+                claim.claimCoreInstalled(),
+                claim.claimActivity(),
+                claim.semiOwnedDecayRemainingTicks(),
+                claim.spawnSuppressionPercent()
         );
     }
 
@@ -123,10 +134,10 @@ public record SelectedRegion(
     }
 
     public SelectedRegion withRemainingSiegeTicks(long newTicks) {
-        return new SelectedRegion(regionX, regionZ, subX, subZ, owner, stability, resistance, baseTier, underSiege, isVisited, newTicks, dominoThreshold, reachableMask, regionReachable, existingSiegeMask, conqueredMask, lostMask, attacker, isAwaitingReinforcements, reinforcementRemainingTicks, isEncircled, baseAnchor, missionSeed, baseSeed, playerFactionName, attackerFactionName, isFieldBattle, attackerProgress, defenderProgress, playerInFactionRegion, terrainName, subTerrainsPacked, subElevationsPacked, subMissionProfilesPacked, hasArmy, armyOrdinalIndex, armyEpithetIndex, readyToCollapse);
+        return new SelectedRegion(regionX, regionZ, subX, subZ, owner, stability, resistance, baseTier, underSiege, isVisited, newTicks, dominoThreshold, reachableMask, regionReachable, existingSiegeMask, conqueredMask, lostMask, attacker, isAwaitingReinforcements, reinforcementRemainingTicks, isEncircled, baseAnchor, missionSeed, baseSeed, playerFactionName, attackerFactionName, isFieldBattle, attackerProgress, defenderProgress, playerInFactionRegion, terrainName, subTerrainsPacked, subElevationsPacked, subMissionProfilesPacked, hasArmy, armyOrdinalIndex, armyEpithetIndex, readyToCollapse, claimStage, claimCoreInstalled, claimActivity, semiOwnedDecayRemainingTicks, spawnSuppressionPercent);
     }
 
     public SelectedRegion withReinforcementRemainingTicks(long newReinfTicks) {
-        return new SelectedRegion(regionX, regionZ, subX, subZ, owner, stability, resistance, baseTier, underSiege, isVisited, remainingSiegeTicks, dominoThreshold, reachableMask, regionReachable, existingSiegeMask, conqueredMask, lostMask, attacker, isAwaitingReinforcements, newReinfTicks, isEncircled, baseAnchor, missionSeed, baseSeed, playerFactionName, attackerFactionName, isFieldBattle, attackerProgress, defenderProgress, playerInFactionRegion, terrainName, subTerrainsPacked, subElevationsPacked, subMissionProfilesPacked, hasArmy, armyOrdinalIndex, armyEpithetIndex, readyToCollapse);
+        return new SelectedRegion(regionX, regionZ, subX, subZ, owner, stability, resistance, baseTier, underSiege, isVisited, remainingSiegeTicks, dominoThreshold, reachableMask, regionReachable, existingSiegeMask, conqueredMask, lostMask, attacker, isAwaitingReinforcements, newReinfTicks, isEncircled, baseAnchor, missionSeed, baseSeed, playerFactionName, attackerFactionName, isFieldBattle, attackerProgress, defenderProgress, playerInFactionRegion, terrainName, subTerrainsPacked, subElevationsPacked, subMissionProfilesPacked, hasArmy, armyOrdinalIndex, armyEpithetIndex, readyToCollapse, claimStage, claimCoreInstalled, claimActivity, semiOwnedDecayRemainingTicks, spawnSuppressionPercent);
     }
 }

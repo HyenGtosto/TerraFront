@@ -22,8 +22,7 @@ public final class TerrafrontBlocks {
     public static final DeferredRegister<CreativeModeTab> CREATIVE_MODE_TABS =
             DeferredRegister.create(Registries.CREATIVE_MODE_TAB, Terrafront.MOD_ID);
 
-    public static final DeferredBlock<Block> CLAIM_CORE = BLOCKS.registerSimpleBlock("claim_core",
-            BlockBehaviour.Properties.ofFullCopy(Blocks.DIRT));
+    public static final DeferredBlock<Block> CLAIM_CORE = BLOCKS.register("claim_core", ClaimCoreBlock::new);
     public static final DeferredItem<BlockItem> CLAIM_CORE_ITEM = TerrafrontItems.ITEMS.registerSimpleBlockItem("claim_core", CLAIM_CORE);
 
     public static final DeferredBlock<Block> COMMAND_TERMINAL = BLOCKS.register("command_terminal",

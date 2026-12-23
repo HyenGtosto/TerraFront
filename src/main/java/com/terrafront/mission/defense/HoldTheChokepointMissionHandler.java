@@ -6,6 +6,7 @@ import com.terrafront.mission.MissionObjectiveHandler;
 import com.terrafront.region.Faction;
 import com.terrafront.region.RegionData;
 import com.terrafront.region.SubRegionPos;
+import com.terrafront.spawn.AttackRoamerManager;
 import com.terrafront.spawn.EnemyEncounterSpawner;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
@@ -17,18 +18,22 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.level.block.state.BlockState;
 
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Objective handler for {@link com.terrafront.mission.MissionType#HOLD_THE_CHOKEPOINT} ("Hold the Ground").
  *
- * Defenders hold an 18-block perimeter across 5 resistance-scaled border waves with a 15-second
- * grace period between waves. Integrity decays by 0.5%/s per enemy inside the perimeter (capped
- * at 5%/s) and recovers passively at 0.5%/s when clear with a defender within 24 blocks.
+ * Uses active {@link AttackRoamerManager} squads targeting the defended subregion directly
+ * (no separate mission-only mobs):
+ *   - 5 resistance-scaled kill waves with a 15-second grace period between waves that temporarily
+ *     pauses new Attack Roamer spawns.
+ *   - Defense Integrity decays at 0.5%/s per living Attack Roamer within 10 blocks of its own
+ *     squad frontline goal (capped at 5%/s) and recovers at 0.5%/s when clear with a defender
+ *     inside the subregion.
+ *   - Plays a directional Pillager warhorn at a living attacker when a squad spawns and every 8s
+ *     while a wave is active.
  *
  * STRICT INVARIANT: ZERO STRUCTURE GENERATION. No blocks placed or templates pasted.
  */
@@ -38,26 +43,34 @@ public final class HoldTheChokepointMissionHandler implements MissionObjectiveHa
 
     private static final int TOTAL_WAVES = 5;
     private static final long GRACE_TICKS = 300L; // 15 seconds
-    private static final double PERIMETER_RADIUS_SQ = 18.0D * 18.0D;
-    private static final double PLAYER_RECOVERY_RADIUS_SQ = 24.0D * 24.0D;
+    private static final double GOAL_REACH_RADIUS_SQ = 10.0D * 10.0D;
+    private static final long HORN_INTERVAL_TICKS = 160L; // 8 seconds
+    private static final float HORN_VOLUME = 4.5F;
     private static final float DECAY_PER_ENEMY_PER_SEC = 0.5F;
     private static final float MAX_DECAY_PER_SEC = 5.0F;
     private static final float PASSIVE_RECOVERY_PER_SEC = 0.5F;
-    private static final double ADVANCE_SPEED = 1.15D;
 
     public static class HoldGroundData {
-        final BlockPos perimeterCenter;
+        final int regionX;
+        final int regionZ;
+        final int subX;
+        final int subZ;
+        final BlockPos siteAnchor;
         float defenseIntegrity = 100.0F;
         int currentWave = 0;
         boolean inGrace = false;
         long graceEndTick = 0L;
-        int waveInitialSize = 0;
-        final Set<UUID> activeWaveMobs = new HashSet<>();
+        int waveKillTarget = 1;
+        int waveKills = 0;
         long lastDecayTick = 0L;
-        long createdAtTick = 0L;
+        long lastHornTick = 0L;
 
-        HoldGroundData(BlockPos perimeterCenter) {
-            this.perimeterCenter = perimeterCenter;
+        HoldGroundData(int regionX, int regionZ, int subX, int subZ, BlockPos siteAnchor) {
+            this.regionX = regionX;
+            this.regionZ = regionZ;
+            this.subX = subX;
+            this.subZ = subZ;
+            this.siteAnchor = siteAnchor;
         }
     }
 
@@ -68,6 +81,55 @@ public final class HoldTheChokepointMissionHandler implements MissionObjectiveHa
 
     public static HoldTheChokepointMissionHandler getInstance() {
         return INSTANCE;
+    }
+
+    public boolean isHoldGroundActiveInSubRegion(int rx, int rz, int sx, int sz) {
+        for (HoldGroundData data : dataMap.values()) {
+            if (data.regionX == rx && data.regionZ == rz && data.subX == sx && data.subZ == sz) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public boolean isInGracePeriod(int rx, int rz, int sx, int sz) {
+        for (HoldGroundData data : dataMap.values()) {
+            if (data.regionX == rx && data.regionZ == rz && data.subX == sx && data.subZ == sz) {
+                return data.inGrace;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Called by {@link AttackRoamerManager} whenever a new Pillager Attack Roamer squad spawns
+     * for an active Hold the Ground subregion.
+     */
+    public void onRoamerSquadSpawned(
+            ServerLevel level,
+            int rx, int rz,
+            int sx, int sz,
+            AttackRoamerManager.ActiveSquad squad) {
+        if (level == null || squad == null) {
+            return;
+        }
+        long now = level.getGameTime();
+        HoldGroundData matching = findData(rx, rz, sx, sz);
+        if (matching == null || matching.inGrace) {
+            return;
+        }
+        if (playHornFromSquad(level, squad)) {
+            matching.lastHornTick = now;
+        }
+    }
+
+    private HoldGroundData findData(int rx, int rz, int sx, int sz) {
+        for (HoldGroundData data : dataMap.values()) {
+            if (data.regionX == rx && data.regionZ == rz && data.subX == sx && data.subZ == sz) {
+                return data;
+            }
+        }
+        return null;
     }
 
     @Override
@@ -98,8 +160,7 @@ public final class HoldTheChokepointMissionHandler implements MissionObjectiveHa
                 surfaceY = player.getBlockY();
             }
             BlockPos centerPos = new BlockPos(centerX, surfaceY, centerZ);
-            HoldGroundData hg = new HoldGroundData(centerPos);
-            hg.createdAtTick = now;
+            HoldGroundData hg = new HoldGroundData(regionX, regionZ, subX, subZ, centerPos);
             boolean hasSavedProgress = (progress.currentProgress() > 0 || progress.phaseIndex() > 0);
             hg.defenseIntegrity = hasSavedProgress ? Math.max(1.0F, Math.min(100.0F, progress.currentProgress())) : 100.0F;
             if (progress.phaseIndex() > 10) {
@@ -109,8 +170,8 @@ public final class HoldTheChokepointMissionHandler implements MissionObjectiveHa
                 hg.graceEndTick = now + secsLeft * 20L;
             } else if (progress.phaseIndex() >= 1) {
                 hg.currentWave = Math.min(TOTAL_WAVES, progress.phaseIndex());
-                hg.activeWaveMobs.addAll(progress.trackedEntityUuids());
-                hg.waveInitialSize = Math.max(hg.activeWaveMobs.size(), progress.secondaryTargetProgress());
+                hg.waveKillTarget = Math.max(1, progress.secondaryTargetProgress());
+                hg.waveKills = Math.max(0, Math.min(hg.waveKillTarget, progress.secondaryCurrentProgress()));
             }
             progress.setTargetProgress(100);
             progress.setCurrentProgress(Math.round(hg.defenseIntegrity));
@@ -118,77 +179,56 @@ public final class HoldTheChokepointMissionHandler implements MissionObjectiveHa
             return hg;
         });
 
-        // Purge dead wave mobs (and exclude standby Wall-Breakers from blocking wave completion)
-        // Guard unloaded chunks after rehydration so mobs aren't mistakenly treated as dead.
-        boolean canPurgeMissing = level.hasChunkAt(data.perimeterCenter) && (now - data.createdAtTick >= 40L);
-        data.activeWaveMobs.removeIf(uuid -> {
-            Entity e = level.getEntity(uuid);
-            if (e instanceof com.terrafront.entity.pillager.PillagerCannoneerEntity c && c.isWallBreaker()) {
-                return true;
-            }
-            if (e == null) {
-                if (!canPurgeMissing) {
-                    return false;
-                }
-                progress.trackedEntityUuids().remove(uuid);
-                return true;
-            }
-            boolean dead = !e.isAlive();
-            if (dead) {
-                progress.trackedEntityUuids().remove(uuid);
-            }
-            return dead;
-        });
-
         // 1. Wave & Grace Period Lifecycle
         if (data.currentWave == 0 && !data.inGrace) {
-            spawnNextWave(level, regionX, regionZ, subX, subZ, progress, data, player, centerX, centerZ);
-        } else if (!data.inGrace && data.activeWaveMobs.isEmpty()) {
+            startNextWave(level, regionX, regionZ, subX, subZ, progress, data, now);
+        } else if (!data.inGrace && data.waveKills >= data.waveKillTarget) {
             if (handleWaveCleared(level, regionX, regionZ, subX, subZ, progress, data, now)) {
                 return;
             }
         } else if (data.inGrace && now >= data.graceEndTick) {
             data.inGrace = false;
-            spawnNextWave(level, regionX, regionZ, subX, subZ, progress, data, player, centerX, centerZ);
+            startNextWave(level, regionX, regionZ, subX, subZ, progress, data, now);
         }
 
-        // 2. Integrity Decay / Passive Recovery Evaluation (every 20 ticks = 1s)
+        // 2. Repeating directional warhorn every 8 seconds during active wave
+        if (!data.inGrace && now - data.lastHornTick >= HORN_INTERVAL_TICKS) {
+            List<AttackRoamerManager.ActiveSquad> squads =
+                    AttackRoamerManager.getActiveSquadsForSubRegion(regionX, regionZ, subX, subZ);
+            if (playHornFromSquads(level, squads)) {
+                data.lastHornTick = now;
+            }
+        }
+
+        // 3. Integrity Decay / Passive Recovery Evaluation (every 20 ticks = 1s)
         if (now - data.lastDecayTick >= 20L) {
             data.lastDecayTick = now;
 
-            int invadersInsidePerimeter = 0;
-            for (UUID mobUuid : data.activeWaveMobs) {
-                Entity e = level.getEntity(mobUuid);
-                if (e != null && e.isAlive()) {
-                    double dx = e.getX() - (data.perimeterCenter.getX() + 0.5D);
-                    double dz = e.getZ() - (data.perimeterCenter.getZ() + 0.5D);
-                    if (dx * dx + dz * dz <= PERIMETER_RADIUS_SQ) {
-                        invadersInsidePerimeter++;
-                    }
-                }
-            }
+            List<AttackRoamerManager.ActiveSquad> activeSquads =
+                    AttackRoamerManager.getActiveSquadsForSubRegion(regionX, regionZ, subX, subZ);
+            int invadersAtGoal = countAttackersNearGoals(level, activeSquads);
 
-            boolean playerNearPerimeter = false;
+            boolean playerInSubregion = false;
             for (ServerPlayer sp : level.players()) {
                 if (sp.isAlive() && !sp.isSpectator()) {
-                    double dx = sp.getX() - (data.perimeterCenter.getX() + 0.5D);
-                    double dz = sp.getZ() - (data.perimeterCenter.getZ() + 0.5D);
-                    if (dx * dx + dz * dz <= PLAYER_RECOVERY_RADIUS_SQ) {
-                        playerNearPerimeter = true;
+                    int px = sp.getBlockX();
+                    int pz = sp.getBlockZ();
+                    if (px >= subMinX && px <= subMaxX && pz >= subMinZ && pz <= subMaxZ) {
+                        playerInSubregion = true;
                         break;
                     }
                 }
             }
 
-            if (invadersInsidePerimeter > 0) {
-                float decay = Math.min(MAX_DECAY_PER_SEC, invadersInsidePerimeter * DECAY_PER_ENEMY_PER_SEC);
+            if (invadersAtGoal > 0) {
+                float decay = Math.min(MAX_DECAY_PER_SEC, invadersAtGoal * DECAY_PER_ENEMY_PER_SEC);
                 data.defenseIntegrity = Math.max(0.0F, data.defenseIntegrity - decay);
-            } else if (playerNearPerimeter && data.defenseIntegrity < 100.0F) {
+            } else if (playerInSubregion && data.defenseIntegrity < 100.0F) {
                 data.defenseIntegrity = Math.min(100.0F, data.defenseIntegrity + PASSIVE_RECOVERY_PER_SEC);
             }
 
             syncHudProgress(progress, data, now);
-            com.terrafront.region.RegionData regions = com.terrafront.region.RegionData.get(level);
+            RegionData regions = RegionData.get(level);
             if (regions != null) {
                 regions.setDirty();
             }
@@ -204,46 +244,94 @@ public final class HoldTheChokepointMissionHandler implements MissionObjectiveHa
         }
     }
 
-    private void spawnNextWave(
+    private void startNextWave(
             ServerLevel level,
             int regionX, int regionZ,
             int subX, int subZ,
             ActiveSubRegionProgress progress,
             HoldGroundData data,
-            ServerPlayer player,
-            int centerX, int centerZ) {
+            long now) {
         data.currentWave++;
+        data.inGrace = false;
+        data.waveKills = 0;
+
+        float attackerRes = DefeatInvadingForcesMissionHandler.resolveAttackerResistance(level, regionX, regionZ);
+        data.waveKillTarget = Math.max(1, EnemyEncounterSpawner.getExpectedDefenseSquadSize(level, attackerRes));
+
+        List<AttackRoamerManager.ActiveSquad> existing =
+                AttackRoamerManager.getActiveSquadsForSubRegion(regionX, regionZ, subX, subZ);
+        boolean hasLivingAttacker = false;
+        for (AttackRoamerManager.ActiveSquad squad : existing) {
+            if (squad.countLiving(level) > 0) {
+                hasLivingAttacker = true;
+                break;
+            }
+        }
 
         RegionData regions = RegionData.get(level);
-        RegionData.SiegeCampaign siege = (regions != null) ? regions.getSiege(regionX, regionZ) : null;
-        int[] borderAnchor = DefeatInvadingForcesMissionHandler.resolveBorderSpawnAnchor(
-                level, siege, regionX, regionZ, subX, subZ);
-        float attackerRes = DefeatInvadingForcesMissionHandler.resolveAttackerResistance(level, regionX, regionZ);
-
-        List<Mob> spawned = EnemyEncounterSpawner.spawnDefenseMissionSquad(
-                level,
-                regionX, regionZ,
-                subX, subZ,
-                attackerRes,
-                borderAnchor[0], borderAnchor[1],
-                centerX, centerZ,
-                progress.missionInstanceId(),
-                ADVANCE_SPEED
-        );
-
-        for (Mob mob : spawned) {
-            progress.trackedEntityUuids().add(mob.getUUID());
-            data.activeWaveMobs.add(mob.getUUID());
+        if (!hasLivingAttacker && regions != null) {
+            RegionData.SiegeCampaign siege = regions.getSiege(regionX, regionZ);
+            if (siege != null && siege.attacker() == Faction.PILLAGER_CONQUERORS) {
+                AttackRoamerManager.ActiveSquad spawned =
+                        AttackRoamerManager.spawnSquadForSubRegion(level, regions, regionX, regionZ, subX, subZ, siege);
+                if (spawned != null) {
+                    existing = List.of(spawned);
+                }
+            }
         }
-        data.waveInitialSize = Math.max(1, spawned.size());
 
-        syncHudProgress(progress, data, level.getGameTime());
+        if (playHornFromSquads(level, existing)) {
+            data.lastHornTick = now;
+        }
+
+        syncHudProgress(progress, data, now);
         if (regions != null) {
             regions.setDirty();
         }
-        level.playSound(null, player.getX(), player.getY(), player.getZ(),
-                SoundEvents.RAID_HORN.value(), SoundSource.HOSTILE, 1.4F, 1.0F);
         ActiveCampaignMissionManager.broadcastHudUpdate(level, regionX, regionZ, subX, subZ, progress);
+    }
+
+    private static int countAttackersNearGoals(ServerLevel level, List<AttackRoamerManager.ActiveSquad> squads) {
+        if (squads.isEmpty()) {
+            return 0;
+        }
+        int count = 0;
+        for (AttackRoamerManager.ActiveSquad squad : squads) {
+            double gx = squad.goalX() + 0.5D;
+            double gz = squad.goalZ() + 0.5D;
+            for (UUID mobUuid : squad.memberUuids()) {
+                Entity e = level.getEntity(mobUuid);
+                if (e != null && e.isAlive()) {
+                    double dx = e.getX() - gx;
+                    double dz = e.getZ() - gz;
+                    if (dx * dx + dz * dz <= GOAL_REACH_RADIUS_SQ) {
+                        count++;
+                    }
+                }
+            }
+        }
+        return count;
+    }
+
+    private static boolean playHornFromSquads(ServerLevel level, List<AttackRoamerManager.ActiveSquad> squads) {
+        for (AttackRoamerManager.ActiveSquad squad : squads) {
+            if (playHornFromSquad(level, squad)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean playHornFromSquad(ServerLevel level, AttackRoamerManager.ActiveSquad squad) {
+        for (UUID mobUuid : squad.memberUuids()) {
+            Entity e = level.getEntity(mobUuid);
+            if (e != null && e.isAlive()) {
+                level.playSound(null, e.getX(), e.getY(), e.getZ(),
+                        SoundEvents.RAID_HORN.value(), SoundSource.HOSTILE, HORN_VOLUME, 1.0F);
+                return true;
+            }
+        }
+        return false;
     }
 
     private boolean handleWaveCleared(
@@ -255,6 +343,7 @@ public final class HoldTheChokepointMissionHandler implements MissionObjectiveHa
             long now) {
         if (data.currentWave >= TOTAL_WAVES) {
             if (data.defenseIntegrity > 0.0F) {
+                AttackRoamerManager.disperseSubRegionSquads(level, regionX, regionZ, subX, subZ);
                 ActiveCampaignMissionManager.completeMission(level, regionX, regionZ, subX, subZ, progress);
                 dataMap.remove(progress.missionInstanceId());
                 return true;
@@ -281,8 +370,8 @@ public final class HoldTheChokepointMissionHandler implements MissionObjectiveHa
             progress.setSecondaryTargetProgress(15);
         } else {
             int wave = Math.max(1, Math.min(TOTAL_WAVES, data.currentWave));
-            int total = Math.max(1, data.waveInitialSize);
-            int defeated = Math.max(0, Math.min(total, total - data.activeWaveMobs.size()));
+            int total = Math.max(1, data.waveKillTarget);
+            int defeated = Math.max(0, Math.min(total, data.waveKills));
             progress.setPhaseIndex(wave);
             progress.setSecondaryCurrentProgress(defeated);
             progress.setSecondaryTargetProgress(total);
@@ -299,33 +388,41 @@ public final class HoldTheChokepointMissionHandler implements MissionObjectiveHa
             String mobRoleName,
             Mob mob
     ) {
-        if (progress == null || progress.isCompleted()) {
+        if (progress == null || progress.isCompleted() || mob == null || mobFaction != Faction.PILLAGER_CONQUERORS) {
             return false;
         }
 
-        UUID mobUuid = (mob != null) ? mob.getUUID() : null;
         UUID instanceId = progress.missionInstanceId();
         HoldGroundData data = dataMap.get(instanceId);
-
-        if (mobUuid != null && data != null && data.activeWaveMobs.remove(mobUuid)) {
-            progress.trackedEntityUuids().remove(mobUuid);
-            long now = level.getGameTime();
-            syncHudProgress(progress, data, now);
-
-            RegionData regions = RegionData.get(level);
-            if (regions != null) {
-                regions.setDirty();
-            }
-
-            if (data.activeWaveMobs.isEmpty()) {
-                handleWaveCleared(level, regionX, regionZ, subX, subZ, progress, data, now);
-            } else {
-                ActiveCampaignMissionManager.broadcastHudUpdate(level, regionX, regionZ, subX, subZ, progress);
-            }
-            return true;
+        if (data == null || data.inGrace || data.currentWave == 0) {
+            return false;
         }
 
-        return false;
+        AttackRoamerManager.ActiveSquad squad = AttackRoamerManager.getSquadForMob(mob.getUUID());
+        boolean belongsToSubRegionSquad = (squad != null
+                && squad.targetSubX() == subX
+                && squad.targetSubZ() == subZ);
+        boolean isAttackRoamerTag = mob.getPersistentData().getBoolean("isAttackRoamer")
+                || mob.getTags().contains("terrafront_attack_roamer");
+        if (!belongsToSubRegionSquad && !isAttackRoamerTag) {
+            return false;
+        }
+
+        data.waveKills++;
+        long now = level.getGameTime();
+        syncHudProgress(progress, data, now);
+
+        RegionData regions = RegionData.get(level);
+        if (regions != null) {
+            regions.setDirty();
+        }
+
+        if (data.waveKills >= data.waveKillTarget) {
+            handleWaveCleared(level, regionX, regionZ, subX, subZ, progress, data, now);
+        } else {
+            ActiveCampaignMissionManager.broadcastHudUpdate(level, regionX, regionZ, subX, subZ, progress);
+        }
+        return true;
     }
 
     @Override
@@ -350,7 +447,7 @@ public final class HoldTheChokepointMissionHandler implements MissionObjectiveHa
     ) {
         if (progress != null) {
             dataMap.remove(progress.missionInstanceId());
-            ActiveCampaignMissionManager.disperseTrackedEntitiesOnCleanup(level, progress);
+            AttackRoamerManager.disperseSubRegionSquads(level, regionX, regionZ, subX, subZ);
         }
     }
 }

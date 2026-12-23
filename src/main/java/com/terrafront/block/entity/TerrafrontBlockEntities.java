@@ -43,6 +43,11 @@ public final class TerrafrontBlockEntities {
                     BlockEntityType.Builder.of(CommandTerminalBlockEntity::new,
                             TerrafrontBlocks.COMMAND_TERMINAL.get()).build(null));
 
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ClaimCoreBlockEntity>> CLAIM_CORE =
+            BLOCK_ENTITIES.register("claim_core", () ->
+                    BlockEntityType.Builder.of(ClaimCoreBlockEntity::new,
+                            TerrafrontBlocks.CLAIM_CORE.get()).build(null));
+
     private TerrafrontBlockEntities() {
     }
 }

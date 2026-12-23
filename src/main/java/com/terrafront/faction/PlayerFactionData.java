@@ -440,12 +440,15 @@ public final class PlayerFactionData extends SavedData {
         if (faction == null) {
             PacketDistributor.sendToPlayer(player, SyncFactionDataPayload.createEmpty());
         } else {
-            PacketDistributor.sendToPlayer(player, SyncFactionDataPayload.fromFaction(faction));
+            boolean warReady = com.terrafront.region.RegionData.get(player.serverLevel()).isFactionWarReady(faction.getId());
+            PacketDistributor.sendToPlayer(player, SyncFactionDataPayload.fromFaction(faction, warReady));
         }
     }
 
     public void syncToFaction(PlayerFaction faction, MinecraftServer server) {
-        SyncFactionDataPayload payload = SyncFactionDataPayload.fromFaction(faction);
+        boolean warReady = server != null && server.overworld() != null
+                && com.terrafront.region.RegionData.get(server.overworld()).isFactionWarReady(faction.getId());
+        SyncFactionDataPayload payload = SyncFactionDataPayload.fromFaction(faction, warReady);
         for (UUID memberUuid : faction.getMembers().keySet()) {
             ServerPlayer memberPlayer = server.getPlayerList().getPlayer(memberUuid);
             if (memberPlayer != null) {

@@ -6,6 +6,8 @@ import com.terrafront.core.TerrafrontDifficulty;
 import com.terrafront.mission.ActiveSubRegionProgress;
 
 import com.terrafront.Terrafront;
+import com.terrafront.claim.ClaimActivityBreakdown;
+import com.terrafront.claim.ClaimStage;
 import com.terrafront.region.generator.ProceduralRegionGenerator;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -82,6 +84,8 @@ public final class RegionData extends SavedData {
     private final Map<Long, com.terrafront.region.army.ClusterArmy> clusterArmiesByHq = new HashMap<>();
     private final Map<Long, com.terrafront.region.army.ClusterArmy> clusterArmiesByPos = new HashMap<>();
     private final Set<Long> initializedHqArmyKeys = new HashSet<>();
+    private final Map<Long, Map<UUID, ClaimActivityBreakdown>> unclaimedRegionActivity = new HashMap<>();
+    private final Map<Long, ClaimActivityBreakdown> semiOwnedRegionActivity = new HashMap<>();
     private UUID worldOwnerUuid = null;
     private int lastOwnerChunkX = Integer.MIN_VALUE;
     private int lastOwnerChunkZ = Integer.MIN_VALUE;
@@ -195,6 +199,27 @@ public final class RegionData extends SavedData {
 
                 boolean basePlaced = regionTag.getBoolean("base_placed");
                 boolean pendingTierUpgradeCleanup = regionTag.getBoolean("pending_tier_upgrade_cleanup");
+                ClaimStage claimStage = ClaimStage.NONE;
+                boolean claimCoreInstalled = false;
+                float claimActivity = 0.0F;
+                long lastFactionVisitTick = 0L;
+                if (faction == Faction.HUMANITY) {
+                    if (regionTag.contains("claim_stage", Tag.TAG_INT)) {
+                        claimStage = ClaimStage.byId(regionTag.getInt("claim_stage"));
+                        if (claimStage == ClaimStage.NONE) {
+                            claimStage = ClaimStage.SEMI_OWNED;
+                        }
+                        claimCoreInstalled = regionTag.getBoolean("claim_core_installed");
+                        claimActivity = Math.clamp(regionTag.getFloat("claim_activity"), 0.0F, ClaimActivityBreakdown.ACTIVITY_THRESHOLD);
+                        lastFactionVisitTick = regionTag.getLong("last_faction_visit_tick");
+                    } else {
+                        // Legacy migration: existing saved HUMANITY regions load as permanent FULL_CLAIM
+                        claimStage = ClaimStage.FULL_CLAIM;
+                        claimCoreInstalled = true;
+                        claimActivity = ClaimActivityBreakdown.ACTIVITY_THRESHOLD;
+                        lastFactionVisitTick = 0L;
+                    }
+                }
                 data.regions.put(regionTag.getLong(REGION_TAG), new RegionState(
                         faction,
                         Math.clamp(rawStab, 0.0F, 100.0F),
@@ -204,7 +229,11 @@ public final class RegionData extends SavedData {
                         baseAnchor,
                         basePlaced,
                         playerFactionId,
-                        pendingTierUpgradeCleanup));
+                        pendingTierUpgradeCleanup,
+                        claimStage,
+                        claimCoreInstalled,
+                        claimActivity,
+                        lastFactionVisitTick));
             } else {
                 data.regions.put(regionTag.getLong(REGION_TAG), new RegionState(
                         Faction.UNCLAIMED, 0.0F, 0.0F, BaseTier.BASE_TIER_0, 0L, null, false, null));
@@ -502,6 +531,37 @@ public final class RegionData extends SavedData {
             data.lastArmyMovementTick = tag.getLong("last_army_move_tick");
         }
 
+        if (tag.contains("unclaimed_claim_activity", Tag.TAG_LIST)) {
+            ListTag unclaimedTag = tag.getList("unclaimed_claim_activity", Tag.TAG_COMPOUND);
+            for (int i = 0; i < unclaimedTag.size(); i++) {
+                CompoundTag entry = unclaimedTag.getCompound(i);
+                long regKey = entry.getLong("region_key");
+                if (entry.hasUUID("faction_id") && entry.contains("breakdown", Tag.TAG_COMPOUND)) {
+                    UUID pfId = entry.getUUID("faction_id");
+                    ClaimActivityBreakdown breakdown = ClaimActivityBreakdown.fromNbt(entry.getCompound("breakdown"));
+                    if (breakdown.totalActivity() > 0.0F) {
+                        data.unclaimedRegionActivity
+                                .computeIfAbsent(regKey, k -> new HashMap<>())
+                                .put(pfId, breakdown);
+                    }
+                }
+            }
+        }
+
+        if (tag.contains("semi_owned_claim_activity", Tag.TAG_LIST)) {
+            ListTag semiTag = tag.getList("semi_owned_claim_activity", Tag.TAG_COMPOUND);
+            for (int i = 0; i < semiTag.size(); i++) {
+                CompoundTag entry = semiTag.getCompound(i);
+                long regKey = entry.getLong("region_key");
+                if (entry.contains("breakdown", Tag.TAG_COMPOUND)) {
+                    ClaimActivityBreakdown breakdown = ClaimActivityBreakdown.fromNbt(entry.getCompound("breakdown"));
+                    if (breakdown.totalActivity() > 0.0F) {
+                        data.semiOwnedRegionActivity.put(regKey, breakdown);
+                    }
+                }
+            }
+        }
+
         return data;
     }
 
@@ -529,6 +589,12 @@ public final class RegionData extends SavedData {
             }
             if (entry.getValue().playerFactionId() != null) {
                 regionTag.putUUID("player_faction_id", entry.getValue().playerFactionId());
+            }
+            if (entry.getValue().owner() == Faction.HUMANITY) {
+                regionTag.putInt("claim_stage", entry.getValue().claimStage().id());
+                regionTag.putBoolean("claim_core_installed", entry.getValue().claimCoreInstalled());
+                regionTag.putFloat("claim_activity", entry.getValue().claimActivity());
+                regionTag.putLong("last_faction_visit_tick", entry.getValue().lastFactionVisitTick());
             }
             regionsTag.add(regionTag);
         }
@@ -717,6 +783,32 @@ public final class RegionData extends SavedData {
         tag.putLong("last_ai_eval_tick", lastAiEvaluationTick);
         tag.putLong("last_army_move_tick", lastArmyMovementTick);
 
+        ListTag unclaimedTag = new ListTag();
+        for (Map.Entry<Long, Map<UUID, ClaimActivityBreakdown>> regEntry : unclaimedRegionActivity.entrySet()) {
+            long regKey = regEntry.getKey();
+            for (Map.Entry<UUID, ClaimActivityBreakdown> fEntry : regEntry.getValue().entrySet()) {
+                if (fEntry.getValue().totalActivity() > 0.0F) {
+                    CompoundTag entry = new CompoundTag();
+                    entry.putLong("region_key", regKey);
+                    entry.putUUID("faction_id", fEntry.getKey());
+                    entry.put("breakdown", fEntry.getValue().toNbt());
+                    unclaimedTag.add(entry);
+                }
+            }
+        }
+        tag.put("unclaimed_claim_activity", unclaimedTag);
+
+        ListTag semiTag = new ListTag();
+        for (Map.Entry<Long, ClaimActivityBreakdown> entry : semiOwnedRegionActivity.entrySet()) {
+            if (entry.getValue().totalActivity() > 0.0F) {
+                CompoundTag sTag = new CompoundTag();
+                sTag.putLong("region_key", entry.getKey());
+                sTag.put("breakdown", entry.getValue().toNbt());
+                semiTag.add(sTag);
+            }
+        }
+        tag.put("semi_owned_claim_activity", semiTag);
+
         return tag;
     }
 
@@ -827,6 +919,8 @@ public final class RegionData extends SavedData {
     Set<Long> visitedRegionSet() { return visitedRegions; }
     Map<UUID, Set<Long>> playerVisitedRegionMap() { return playerVisitedRegions; }
     Set<Long> initializedHqArmyKeySet() { return initializedHqArmyKeys; }
+    Map<Long, Map<UUID, ClaimActivityBreakdown>> unclaimedRegionActivityMap() { return unclaimedRegionActivity; }
+    Map<Long, ClaimActivityBreakdown> semiOwnedRegionActivityMap() { return semiOwnedRegionActivity; }
     ServerLevel boundLevel() { return level; }
     long rawWorldSeedField() { return worldSeed; }
     static Set<Long> failedHqUpgradeAnchors() { return FAILED_HQ_UPGRADE_ANCHORS; }
@@ -890,7 +984,11 @@ public final class RegionData extends SavedData {
         return visible;
     }
 
-    private void recordIntelEntry(ServerLevel effectiveLevel, Component message, Set<UUID> visibleToFactions) {
+    public void addFactionLog(ServerLevel level, Component message, Set<UUID> visibleToFactions) {
+        recordIntelEntry(level != null ? level : this.level, message, visibleToFactions);
+    }
+
+    void recordIntelEntry(ServerLevel effectiveLevel, Component message, Set<UUID> visibleToFactions) {
         if (message != null && !message.getString().isBlank()) {
             terrafrontLogs.add(new IntelLogEntry(message, visibleToFactions));
             while (terrafrontLogs.size() > MAX_STORED_INTEL_LOGS) {
@@ -933,8 +1031,8 @@ public final class RegionData extends SavedData {
         return result;
     }
 
-    public List<Component> getTerrafrontLogsForPlayer(ServerLevel level, UUID playerUUID, boolean hasFogOfWar) {
-        if (!hasFogOfWar) {
+    public List<Component> getTerrafrontLogsForPlayer(ServerLevel level, UUID playerUUID, boolean filterByFactionVisibility) {
+        if (!filterByFactionVisibility) {
             return getTerrafrontLogs();
         }
         if (level == null || playerUUID == null) {
@@ -966,7 +1064,7 @@ public final class RegionData extends SavedData {
                 int rx = ChunkPos.getX(key);
                 int rz = ChunkPos.getZ(key);
                 RegionState s = entry.getValue();
-                list.add(new Region(rx, rz, faction, s.stability(), s.resistance(), s.baseTier(), s.clusterId(), s.baseAnchor(), s.basePlaced(), s.playerFactionId()));
+                list.add(new Region(rx, rz, faction, s.stability(), s.resistance(), s.baseTier(), s.clusterId(), s.baseAnchor(), s.basePlaced(), s.playerFactionId(), s.claimStage(), s.claimCoreInstalled(), s.claimActivity(), s.lastFactionVisitTick()));
             }
         }
         return list;
@@ -981,7 +1079,7 @@ public final class RegionData extends SavedData {
                 int rx = ChunkPos.getX(key);
                 int rz = ChunkPos.getZ(key);
                 RegionState s = entry.getValue();
-                list.add(new Region(rx, rz, s.owner(), s.stability(), s.resistance(), s.baseTier(), s.clusterId(), s.baseAnchor(), s.basePlaced(), s.playerFactionId()));
+                list.add(new Region(rx, rz, s.owner(), s.stability(), s.resistance(), s.baseTier(), s.clusterId(), s.baseAnchor(), s.basePlaced(), s.playerFactionId(), s.claimStage(), s.claimCoreInstalled(), s.claimActivity(), s.lastFactionVisitTick()));
             }
         }
         return list;
@@ -1095,12 +1193,12 @@ public final class RegionData extends SavedData {
             BlockPos resolved = ProceduralRegionGenerator.getInstance()
                     .findPhysicalBaseAnchor(this.level, worldSeed, regionX, regionZ, state.baseTier()).orElse(null);
             if (resolved != null) {
-                state = new RegionState(state.owner(), state.stability(), state.resistance(), state.baseTier(), state.clusterId(), resolved, state.basePlaced(), state.playerFactionId());
+                state = new RegionState(state.owner(), state.stability(), state.resistance(), state.baseTier(), state.clusterId(), resolved, state.basePlaced(), state.playerFactionId(), state.pendingTierUpgradeCleanup(), state.claimStage(), state.claimCoreInstalled(), state.claimActivity(), state.lastFactionVisitTick());
                 regions.put(key, state);
                 setDirty();
             }
         }
-        return new Region(regionX, regionZ, state.owner(), state.stability(), state.resistance(), state.baseTier(), state.clusterId(), state.baseAnchor(), state.basePlaced(), state.playerFactionId());
+        return new Region(regionX, regionZ, state.owner(), state.stability(), state.resistance(), state.baseTier(), state.clusterId(), state.baseAnchor(), state.basePlaced(), state.playerFactionId(), state.claimStage(), state.claimCoreInstalled(), state.claimActivity(), state.lastFactionVisitTick());
     }
 
     public boolean isBasePlaced(int regionX, int regionZ) {
@@ -1141,10 +1239,10 @@ public final class RegionData extends SavedData {
         if (state == null) {
             Region reg = regionAt(regionX, regionZ);
             if (anchorToUse == null) anchorToUse = reg.baseAnchor();
-            state = new RegionState(reg.owner(), reg.stability(), reg.resistance(), reg.baseTier(), reg.clusterId(), anchorToUse, placed, reg.playerFactionId(), false);
+            state = new RegionState(reg.owner(), reg.stability(), reg.resistance(), reg.baseTier(), reg.clusterId(), anchorToUse, placed, reg.playerFactionId(), false, reg.claimStage(), reg.claimCoreInstalled(), reg.claimActivity(), reg.lastFactionVisitTick());
         } else {
             boolean keepCleanup = !placed && state.pendingTierUpgradeCleanup();
-            state = new RegionState(state.owner(), state.stability(), state.resistance(), state.baseTier(), state.clusterId(), anchorToUse, placed, state.playerFactionId(), keepCleanup);
+            state = new RegionState(state.owner(), state.stability(), state.resistance(), state.baseTier(), state.clusterId(), anchorToUse, placed, state.playerFactionId(), keepCleanup, state.claimStage(), state.claimCoreInstalled(), state.claimActivity(), state.lastFactionVisitTick());
         }
         regions.put(key, state);
         setDirty();
@@ -1374,6 +1472,129 @@ public final class RegionData extends SavedData {
         RegionCaptureService.revertRegionSubRegionsToOwner(this, regionX, regionZ);
     }
 
+    // --- 2-Stage Player Claim System API ---
+
+    public ClaimStage installClaimCore(ServerLevel level, int regionX, int regionZ, UUID playerFactionId) {
+        return RegionCaptureService.installClaimCore(this, level, regionX, regionZ, playerFactionId);
+    }
+
+    public ClaimActivityBreakdown getOrCreateActivityBreakdown(int regionX, int regionZ, UUID playerFactionId) {
+        long key = ChunkPos.asLong(regionX, regionZ);
+        RegionState state = regions.get(key);
+        if (state != null && state.owner() == Faction.HUMANITY) {
+            if (state.claimStage() == ClaimStage.SEMI_OWNED
+                    && playerFactionId != null
+                    && playerFactionId.equals(state.playerFactionId())
+                    && state.claimCoreInstalled()
+                    && state.claimActivity() < ClaimActivityBreakdown.ACTIVITY_THRESHOLD) {
+                return semiOwnedRegionActivity.computeIfAbsent(key, k -> ClaimActivityBreakdown.fromScalar(state.claimActivity()));
+            }
+            return null;
+        }
+        if (playerFactionId == null) {
+            return null;
+        }
+        Region raw = regionAt(regionX, regionZ);
+        if (raw.owner() != Faction.UNCLAIMED) {
+            return null;
+        }
+        return unclaimedRegionActivity
+                .computeIfAbsent(key, k -> new HashMap<>())
+                .computeIfAbsent(playerFactionId, k -> ClaimActivityBreakdown.empty());
+    }
+
+    public ClaimActivityBreakdown getExistingActivityBreakdown(int regionX, int regionZ, UUID playerFactionId) {
+        long key = ChunkPos.asLong(regionX, regionZ);
+        RegionState state = regions.get(key);
+        if (state != null && state.owner() == Faction.HUMANITY) {
+            if (state.claimStage() == ClaimStage.SEMI_OWNED
+                    && playerFactionId != null
+                    && playerFactionId.equals(state.playerFactionId())) {
+                return semiOwnedRegionActivity.get(key);
+            }
+            return null;
+        }
+        Map<UUID, ClaimActivityBreakdown> map = unclaimedRegionActivity.get(key);
+        return (map != null && playerFactionId != null) ? map.get(playerFactionId) : null;
+    }
+
+    public float getUnclaimedActivityForFaction(int regionX, int regionZ, UUID playerFactionId) {
+        if (playerFactionId == null) {
+            return 0.0F;
+        }
+        Map<UUID, ClaimActivityBreakdown> map = unclaimedRegionActivity.get(ChunkPos.asLong(regionX, regionZ));
+        if (map == null) {
+            return 0.0F;
+        }
+        ClaimActivityBreakdown b = map.get(playerFactionId);
+        return b != null ? b.totalActivity() : 0.0F;
+    }
+
+    public void onActivityUpdated(ServerLevel level, int regionX, int regionZ, UUID playerFactionId, ClaimActivityBreakdown breakdown) {
+        RegionCaptureService.onActivityUpdated(this, level, regionX, regionZ, playerFactionId, breakdown);
+    }
+
+    public boolean abandonSemiOwnedRegion(ServerLevel level, int regionX, int regionZ, UUID playerFactionId) {
+        return RegionCaptureService.abandonSemiOwnedRegion(this, level, regionX, regionZ, playerFactionId);
+    }
+
+    public boolean expireSemiOwnedRegion(ServerLevel level, int regionX, int regionZ) {
+        return RegionCaptureService.expireSemiOwnedRegion(this, level, regionX, regionZ);
+    }
+
+    public void refreshLastFactionVisitTick(int regionX, int regionZ, long gameTime) {
+        long key = ChunkPos.asLong(regionX, regionZ);
+        RegionState state = regions.get(key);
+        if (state == null || state.owner() != Faction.HUMANITY || state.claimStage() != ClaimStage.SEMI_OWNED) {
+            return;
+        }
+        if (gameTime > state.lastFactionVisitTick()) {
+            boolean shouldDirty = (gameTime - state.lastFactionVisitTick()) >= 200L;
+            regions.put(key, new RegionState(
+                    state.owner(), state.stability(), state.resistance(), state.baseTier(), state.clusterId(),
+                    state.baseAnchor(), state.basePlaced(), state.playerFactionId(), state.pendingTierUpgradeCleanup(),
+                    state.claimStage(), state.claimCoreInstalled(), state.claimActivity(), gameTime));
+            if (shouldDirty) {
+                setDirty();
+            }
+        }
+    }
+
+    public boolean isFactionWarReady(UUID playerFactionId) {
+        if (playerFactionId == null) {
+            return false;
+        }
+        for (RegionState state : regions.values()) {
+            if (state.owner() == Faction.HUMANITY
+                    && state.claimStage().isOwned()
+                    && playerFactionId.equals(state.playerFactionId())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public boolean isAnyPlayerFactionWarReady() {
+        for (RegionState state : regions.values()) {
+            if (state.owner() == Faction.HUMANITY && state.claimStage().isOwned()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public void setClaimStageAdmin(ServerLevel level, int regionX, int regionZ, UUID playerFactionId, ClaimStage stage) {
+        RegionCaptureService.setClaimStageAdmin(this, level, regionX, regionZ, playerFactionId, stage);
+    }
+
+    public void setClaimActivityAdmin(ServerLevel level, int regionX, int regionZ, UUID playerFactionId, float activity) {
+        RegionCaptureService.setClaimActivityAdmin(this, level, regionX, regionZ, playerFactionId, activity);
+    }
+
+    public List<Long> getSavedRegionKeysSnapshot() {
+        return new ArrayList<>(regions.keySet());
+    }
+
     public Map<Long, ReinforcementState> getActiveReinforcements() {
         return activeReinforcements;
     }
@@ -1590,7 +1811,29 @@ public final class RegionData extends SavedData {
         }
     }
 
-    public record RegionState(Faction owner, float stability, float resistance, BaseTier baseTier, long clusterId, BlockPos baseAnchor, boolean basePlaced, UUID playerFactionId, boolean pendingTierUpgradeCleanup) {
+    public record RegionState(
+            Faction owner,
+            float stability,
+            float resistance,
+            BaseTier baseTier,
+            long clusterId,
+            BlockPos baseAnchor,
+            boolean basePlaced,
+            UUID playerFactionId,
+            boolean pendingTierUpgradeCleanup,
+            ClaimStage claimStage,
+            boolean claimCoreInstalled,
+            float claimActivity,
+            long lastFactionVisitTick
+    ) {
+        public RegionState(Faction owner, float stability, float resistance, BaseTier baseTier, long clusterId, BlockPos baseAnchor, boolean basePlaced, UUID playerFactionId, boolean pendingTierUpgradeCleanup) {
+            this(owner, stability, resistance, baseTier, clusterId, baseAnchor, basePlaced, playerFactionId, pendingTierUpgradeCleanup,
+                    owner == Faction.HUMANITY ? ClaimStage.FULL_CLAIM : ClaimStage.NONE,
+                    owner == Faction.HUMANITY,
+                    owner == Faction.HUMANITY ? ClaimActivityBreakdown.ACTIVITY_THRESHOLD : 0.0F,
+                    0L);
+        }
+
         public RegionState(Faction owner, float stability, float resistance, BaseTier baseTier, long clusterId, BlockPos baseAnchor, boolean basePlaced, UUID playerFactionId) {
             this(owner, stability, resistance, baseTier, clusterId, baseAnchor, basePlaced, playerFactionId, false);
         }
@@ -1614,7 +1857,30 @@ public final class RegionData extends SavedData {
         }
     }
 
-    public record Region(int x, int z, Faction owner, float stability, float resistance, BaseTier baseTier, long clusterId, BlockPos baseAnchor, boolean basePlaced, UUID playerFactionId) {
+    public record Region(
+            int x,
+            int z,
+            Faction owner,
+            float stability,
+            float resistance,
+            BaseTier baseTier,
+            long clusterId,
+            BlockPos baseAnchor,
+            boolean basePlaced,
+            UUID playerFactionId,
+            ClaimStage claimStage,
+            boolean claimCoreInstalled,
+            float claimActivity,
+            long lastFactionVisitTick
+    ) {
+        public Region(int x, int z, Faction owner, float stability, float resistance, BaseTier baseTier, long clusterId, BlockPos baseAnchor, boolean basePlaced, UUID playerFactionId) {
+            this(x, z, owner, stability, resistance, baseTier, clusterId, baseAnchor, basePlaced, playerFactionId,
+                    owner == Faction.HUMANITY ? ClaimStage.FULL_CLAIM : ClaimStage.NONE,
+                    owner == Faction.HUMANITY,
+                    owner == Faction.HUMANITY ? ClaimActivityBreakdown.ACTIVITY_THRESHOLD : 0.0F,
+                    0L);
+        }
+
         public Region(int x, int z, Faction owner, float stability, float resistance, BaseTier baseTier, long clusterId) {
             this(x, z, owner, stability, resistance, baseTier, clusterId, null, false, null);
         }

@@ -19,6 +19,8 @@ public final class TerrafrontPayloads {
                 LaunchAttackPayload::handle);
         registrar.playToServer(CollapseRegionPayload.TYPE, CollapseRegionPayload.STREAM_CODEC,
                 CollapseRegionPayload::handle);
+        registrar.playToServer(AbandonClaimPayload.TYPE, AbandonClaimPayload.STREAM_CODEC,
+                AbandonClaimPayload::handle);
         registrar.playToServer(CloseMapSessionPayload.TYPE, CloseMapSessionPayload.STREAM_CODEC,
                 CloseMapSessionPayload::handle);
         registrar.playToServer(RequestQuickRespawnPayload.TYPE, RequestQuickRespawnPayload.STREAM_CODEC,

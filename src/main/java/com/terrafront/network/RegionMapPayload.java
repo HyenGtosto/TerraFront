@@ -61,12 +61,12 @@ public record RegionMapPayload(
             int rz = buf.readVarInt();
             boolean visited = buf.readBoolean();
             if (!visited) {
-                return new RegionTileData(rx, rz, false, (byte) 0, (byte) 0, (byte) 0, (byte) 0, (byte) 0, 0L);
+                return new RegionTileData(rx, rz, false, (byte) 0, (byte) 0, (byte) 0, (byte) 0, (byte) 0, 0L, (byte) 0);
             }
             return new RegionTileData(
                     rx, rz, true,
                     buf.readByte(), buf.readByte(), buf.readByte(), buf.readByte(),
-                    buf.readByte(), buf.readVarLong());
+                    buf.readByte(), buf.readVarLong(), buf.readByte());
         }
 
         @Override
@@ -81,6 +81,7 @@ public record RegionMapPayload(
                 buf.writeByte(value.sub11FactionId());
                 buf.writeByte(value.activeMissionMask());
                 buf.writeVarLong(value.clusterId());
+                buf.writeByte(value.claimStageId());
             }
         }
     };
@@ -302,8 +303,18 @@ public record RegionMapPayload(
             boolean visited,
             byte sub00FactionId, byte sub10FactionId, byte sub01FactionId, byte sub11FactionId,
             byte activeMissionMask,
-            long clusterId
+            long clusterId,
+            byte claimStageId
     ) {
+        public RegionTileData(
+                int regionX, int regionZ,
+                boolean visited,
+                byte sub00FactionId, byte sub10FactionId, byte sub01FactionId, byte sub11FactionId,
+                byte activeMissionMask,
+                long clusterId
+        ) {
+            this(regionX, regionZ, visited, sub00FactionId, sub10FactionId, sub01FactionId, sub11FactionId, activeMissionMask, clusterId, (byte) 0);
+        }
         public int subFactionId(int subX, int subZ) {
             int idx = (subZ << 1) | subX;
             return switch (idx) {

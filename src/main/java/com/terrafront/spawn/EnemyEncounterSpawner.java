@@ -411,6 +411,24 @@ public final class EnemyEncounterSpawner {
             int destX,
             int destZ,
             UUID squadId) {
+        int targetSubX = Math.floorMod(Math.floorDiv(destX, com.terrafront.region.SubRegionPos.SUBREGION_SIZE_BLOCKS), 2);
+        int targetSubZ = Math.floorMod(Math.floorDiv(destZ, com.terrafront.region.SubRegionPos.SUBREGION_SIZE_BLOCKS), 2);
+        return spawnPillagerAttackRoamerSquad(
+                level, regionX, regionZ, targetSubX, targetSubZ, resistance, borderX, borderZ, destX, destZ, squadId);
+    }
+
+    public static List<Mob> spawnPillagerAttackRoamerSquad(
+            ServerLevel level,
+            int regionX,
+            int regionZ,
+            int targetSubX,
+            int targetSubZ,
+            float resistance,
+            int borderX,
+            int borderZ,
+            int destX,
+            int destZ,
+            UUID squadId) {
 
         if (squadId == null) {
             return List.of();
@@ -422,6 +440,13 @@ public final class EnemyEncounterSpawner {
         if (roles.isEmpty()) {
             return List.of();
         }
+
+        int subMinX = regionX * com.terrafront.region.RegionData.REGION_SIZE_BLOCKS
+                + targetSubX * com.terrafront.region.SubRegionPos.SUBREGION_SIZE_BLOCKS;
+        int subMaxX = subMinX + com.terrafront.region.SubRegionPos.SUBREGION_SIZE_BLOCKS - 1;
+        int subMinZ = regionZ * com.terrafront.region.RegionData.REGION_SIZE_BLOCKS
+                + targetSubZ * com.terrafront.region.SubRegionPos.SUBREGION_SIZE_BLOCKS;
+        int subMaxZ = subMinZ + com.terrafront.region.SubRegionPos.SUBREGION_SIZE_BLOCKS - 1;
 
         List<Mob> spawnedMobs = new ArrayList<>();
         final int SCATTER = 4; // Tight squad formation at border
@@ -443,12 +468,12 @@ public final class EnemyEncounterSpawner {
             net.neoforged.neoforge.event.EventHooks.finalizeMobSpawn(mob, level, level.getCurrentDifficultyAt(spawnPos), MobSpawnType.EVENT, null);
 
             int[] offset = SQUAD_SPREAD_OFFSETS[i % SQUAD_SPREAD_OFFSETS.length];
-            int mobDestX = destX + offset[0];
-            int mobDestZ = destZ + offset[1];
+            int mobDestX = Math.clamp(destX + offset[0], subMinX + 4, subMaxX - 4);
+            int mobDestZ = Math.clamp(destZ + offset[1], subMinZ + 4, subMaxZ - 4);
             int mobDestY = findDryLandSurfaceY(level, mobDestX, mobDestZ);
             if (mobDestY == Integer.MIN_VALUE) {
-                mobDestX = destX;
-                mobDestZ = destZ;
+                mobDestX = Math.clamp(destX, subMinX + 4, subMaxX - 4);
+                mobDestZ = Math.clamp(destZ, subMinZ + 4, subMaxZ - 4);
             }
 
             // Configure Attack Roamer goals via shared rehydration helper
@@ -466,6 +491,8 @@ public final class EnemyEncounterSpawner {
             mob.getPersistentData().putInt("destPosZ", mobDestZ);
             mob.getPersistentData().putInt("originRegionX", regionX);
             mob.getPersistentData().putInt("originRegionZ", regionZ);
+            mob.getPersistentData().putInt("originSubX", targetSubX);
+            mob.getPersistentData().putInt("originSubZ", targetSubZ);
             mob.getPersistentData().putInt("faction", Faction.PILLAGER_CONQUERORS.id());
             mob.getPersistentData().putString("targetRoleName", role.toString());
             mob.getPersistentData().putLong("spawnGameTime", level.getGameTime());

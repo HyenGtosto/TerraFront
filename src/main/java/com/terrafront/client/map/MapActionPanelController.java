@@ -1,9 +1,11 @@
 package com.terrafront.client.map;
 
+import com.mojang.blaze3d.vertex.PoseStack;
 import com.terrafront.Terrafront;
 import com.terrafront.client.faction.FactionClientState;
 import com.terrafront.client.faction.FactionPanel;
 import com.terrafront.mission.SubRegionMission;
+import com.terrafront.network.AbandonClaimPayload;
 import com.terrafront.network.CollapseRegionPayload;
 import com.terrafront.network.LaunchAttackPayload;
 import com.terrafront.network.RequestRegionDetailsPayload;
@@ -11,11 +13,14 @@ import com.terrafront.network.faction.RequestFactionDataPayload;
 import com.terrafront.region.BaseTier;
 import com.terrafront.region.Faction;
 import com.terrafront.region.army.ClusterArmy;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.network.chat.Component;
 import net.neoforged.neoforge.network.PacketDistributor;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -33,6 +38,7 @@ public final class MapActionPanelController {
     private Button defendAreaButton;
     private Button confirmCampaignButton;
     private Button collapseRegionButton;
+    private Button abandonClaimButton;
     private Button mapTabButton;
     private Button logsTabButton;
     private Button factionTabButton;
@@ -51,7 +57,11 @@ public final class MapActionPanelController {
         this.onExitTacticalView = onExit != null ? onExit : () -> {};
     }
 
-    public void createActionButtons(MapViewport viewport, Function<Button, Button> widgetAdder) {
+    public void createActionButtons(
+            MapViewport viewport,
+            @Nullable HandheldTerminalLayout.Layout handheldLayout,
+            Function<Button, Button> widgetAdder
+    ) {
         int rightLeft = viewport.rightPanelLeft();
         int rightWidth = viewport.rightPanelWidth();
         int top = viewport.mapTop() + 4;
@@ -68,6 +78,13 @@ public final class MapActionPanelController {
                 .bounds(rightLeft, top, rightWidth, btnHeight)
                 .build());
         defendAreaButton.visible = false;
+
+        abandonClaimButton = widgetAdder.apply(Button.builder(Component.translatable("screen.terrafront.action.abandon_claim"),
+                b -> onAbandonClaim())
+                .bounds(rightLeft, top, rightWidth, btnHeight)
+                .build());
+        abandonClaimButton.visible = false;
+        abandonClaimButton.setTooltip(Tooltip.create(Component.translatable("screen.terrafront.tooltip.abandon_claim")));
 
         // 1x4 vertical stack of square buttons leaving room for Confirm + Collapse/Cancel rows underneath
         int btnGap = 4;
@@ -104,31 +121,70 @@ public final class MapActionPanelController {
         collapseRegionButton.visible = false;
 
         boolean isCommandTerminal = state.isCommandTerminalMap();
-        int tabY = isCommandTerminal ? 6 : viewport.frameTop() + 3;
-        int tabLeft = isCommandTerminal ? 8 : viewport.frameLeft() + 6;
-        int tabWidth = Math.clamp((int) (viewport.frameWidth() * (isCommandTerminal ? 0.14D : 0.12D)), 60, 90);
-        mapTabButton = widgetAdder.apply(Button.builder(Component.translatable("screen.terrafront.tab.map_view"), b -> {
-            state.setActiveTab(RegionMapState.ActiveTab.MAP_VIEW);
-            updateActionButtons();
-        }).bounds(tabLeft, tabY, tabWidth, 18).build());
+        boolean isHandheldTerminal = state.getViewType() == com.terrafront.map.MapViewType.SCOUT;
+        if (isHandheldTerminal && handheldLayout != null) {
+            HandheldTerminalLayout.ButtonRect mapRect = handheldLayout.mapButton();
+            HandheldTerminalLayout.ButtonRect intelRect = handheldLayout.intelButton();
+            HandheldTerminalLayout.ButtonRect factionRect = handheldLayout.factionButton();
 
-        logsTabButton = widgetAdder.apply(Button.builder(Component.translatable("screen.terrafront.tab.intel"), b -> {
-            state.setActiveTab(RegionMapState.ActiveTab.INTELLIGENCE_LOGS);
-            onExitTacticalView.run();
-            updateActionButtons();
-        }).bounds(tabLeft + 4 + tabWidth, tabY, tabWidth, 18).build());
+            mapTabButton = widgetAdder.apply(new TransparentTabButton(
+                    HandheldTerminalAnimator.TabButton.MAP,
+                    mapRect.x(), mapRect.y(), mapRect.width(), mapRect.height(),
+                    Component.translatable("screen.terrafront.tab.map_view"),
+                    b -> {
+                        HandheldTerminalAnimator.triggerButtonPress(HandheldTerminalAnimator.TabButton.MAP);
+                        state.setActiveTab(RegionMapState.ActiveTab.MAP_VIEW);
+                        updateActionButtons();
+                    }));
 
-        if (!isCommandTerminal) {
-            int factionTabX = viewport.frameLeft() + viewport.frameWidth() - tabWidth - 6;
-            factionTabButton = widgetAdder.apply(Button.builder(Component.translatable("screen.terrafront.tab.faction"), b -> {
-                state.setActiveTab(RegionMapState.ActiveTab.FACTION);
-                updateActionButtons();
-                PacketDistributor.sendToServer(new RequestFactionDataPayload());
-            }).bounds(factionTabX, tabY, tabWidth, 18).build());
+            logsTabButton = widgetAdder.apply(new TransparentTabButton(
+                    HandheldTerminalAnimator.TabButton.INTEL,
+                    intelRect.x(), intelRect.y(), intelRect.width(), intelRect.height(),
+                    Component.translatable("screen.terrafront.tab.intel"),
+                    b -> {
+                        HandheldTerminalAnimator.triggerButtonPress(HandheldTerminalAnimator.TabButton.INTEL);
+                        state.setActiveTab(RegionMapState.ActiveTab.INTELLIGENCE_LOGS);
+                        onExitTacticalView.run();
+                        updateActionButtons();
+                    }));
+
+            factionTabButton = widgetAdder.apply(new TransparentTabButton(
+                    HandheldTerminalAnimator.TabButton.FACTION,
+                    factionRect.x(), factionRect.y(), factionRect.width(), factionRect.height(),
+                    Component.translatable("screen.terrafront.tab.faction"),
+                    b -> {
+                        HandheldTerminalAnimator.triggerButtonPress(HandheldTerminalAnimator.TabButton.FACTION);
+                        state.setActiveTab(RegionMapState.ActiveTab.FACTION);
+                        updateActionButtons();
+                        PacketDistributor.sendToServer(new RequestFactionDataPayload());
+                    }));
         } else {
-            factionTabButton = null;
-            if (state.getActiveTab() == RegionMapState.ActiveTab.FACTION) {
+            int tabY = isCommandTerminal ? 6 : viewport.frameTop() + 3;
+            int tabLeft = isCommandTerminal ? 8 : viewport.frameLeft() + 6;
+            int tabWidth = Math.clamp((int) (viewport.frameWidth() * (isCommandTerminal ? 0.14D : 0.12D)), 60, 90);
+            mapTabButton = widgetAdder.apply(Button.builder(Component.translatable("screen.terrafront.tab.map_view"), b -> {
                 state.setActiveTab(RegionMapState.ActiveTab.MAP_VIEW);
+                updateActionButtons();
+            }).bounds(tabLeft, tabY, tabWidth, 18).build());
+
+            logsTabButton = widgetAdder.apply(Button.builder(Component.translatable("screen.terrafront.tab.intel"), b -> {
+                state.setActiveTab(RegionMapState.ActiveTab.INTELLIGENCE_LOGS);
+                onExitTacticalView.run();
+                updateActionButtons();
+            }).bounds(tabLeft + 4 + tabWidth, tabY, tabWidth, 18).build());
+
+            if (!isCommandTerminal) {
+                int factionTabX = viewport.frameLeft() + viewport.frameWidth() - tabWidth - 6;
+                factionTabButton = widgetAdder.apply(Button.builder(Component.translatable("screen.terrafront.tab.faction"), b -> {
+                    state.setActiveTab(RegionMapState.ActiveTab.FACTION);
+                    updateActionButtons();
+                    PacketDistributor.sendToServer(new RequestFactionDataPayload());
+                }).bounds(factionTabX, tabY, tabWidth, 18).build());
+            } else {
+                factionTabButton = null;
+                if (state.getActiveTab() == RegionMapState.ActiveTab.FACTION) {
+                    state.setActiveTab(RegionMapState.ActiveTab.MAP_VIEW);
+                }
             }
         }
 
@@ -331,6 +387,16 @@ public final class MapActionPanelController {
                 launchAttackButton.setTooltip(null);
             }
             defendAreaButton.visible = false;
+            boolean showAbandon = inFaction
+                    && !selectedRegion.underSiege()
+                    && selectedRegion.owner() == Faction.HUMANITY
+                    && selectedRegion.claimStage() == com.terrafront.claim.ClaimStage.SEMI_OWNED
+                    && !myFaction.isEmpty()
+                    && myFaction.equalsIgnoreCase(selectedRegion.playerFactionName());
+            if (abandonClaimButton != null) {
+                abandonClaimButton.visible = showAbandon;
+                abandonClaimButton.active = showAbandon;
+            }
             if (confirmCampaignButton != null) { confirmCampaignButton.visible = false; confirmCampaignButton.setTooltip(null); }
             if (collapseRegionButton != null) { collapseRegionButton.visible = false; collapseRegionButton.setTooltip(null); }
             for (int i = 0; i < 4; i++) {
@@ -340,6 +406,7 @@ public final class MapActionPanelController {
             launchAttackButton.visible = false;
             launchAttackButton.setTooltip(null);
             defendAreaButton.visible = false;
+            if (abandonClaimButton != null) { abandonClaimButton.visible = false; }
 
             Faction enemyFaction = isDefense ? selectedRegion.attacker() : selectedRegion.owner();
             if (enemyFaction == null || enemyFaction == Faction.HUMANITY || enemyFaction == Faction.UNCLAIMED) {
@@ -458,6 +525,7 @@ public final class MapActionPanelController {
     private void hideAllCampaignButtons() {
         if (launchAttackButton != null) { launchAttackButton.visible = false; launchAttackButton.setTooltip(null); }
         if (defendAreaButton != null) defendAreaButton.visible = false;
+        if (abandonClaimButton != null) abandonClaimButton.visible = false;
         if (confirmCampaignButton != null) { confirmCampaignButton.visible = false; confirmCampaignButton.setTooltip(null); }
         if (collapseRegionButton != null) { collapseRegionButton.visible = false; collapseRegionButton.setTooltip(null); }
         for (int i = 0; i < 4; i++) {
@@ -510,6 +578,24 @@ public final class MapActionPanelController {
                 onEnterTacticalView.accept(selectedRegion);
             }
         }
+    }
+
+    private void onAbandonClaim() {
+        SelectedRegion selectedRegion = state.getSelectedRegion();
+        if (selectedRegion == null
+                || selectedRegion.underSiege()
+                || selectedRegion.owner() != Faction.HUMANITY
+                || selectedRegion.claimStage() != com.terrafront.claim.ClaimStage.SEMI_OWNED) {
+            return;
+        }
+        PacketDistributor.sendToServer(new AbandonClaimPayload(selectedRegion.regionX(), selectedRegion.regionZ()));
+        if (abandonClaimButton != null) {
+            abandonClaimButton.active = false;
+        }
+        renderer.markTextureDirty();
+        PacketDistributor.sendToServer(new RequestRegionDetailsPayload(
+                selectedRegion.regionX(), selectedRegion.regionZ(),
+                selectedRegion.subX(), selectedRegion.subZ(), state.getViewType()));
     }
 
     private void onCollapseRegion() {
@@ -647,5 +733,49 @@ public final class MapActionPanelController {
         graphics.fill(x,         y + h - 1, x + w,     y + h,     color);
         graphics.fill(x,         y,         x + 1,     y + h,     color);
         graphics.fill(x + w - 1, y,         x + w,     y + h,     color);
+    }
+
+    /** Text-only transparent button aligned over the 3D handheld terminal's physical bezel buttons. */
+    private static final class TransparentTabButton extends Button {
+        private final HandheldTerminalAnimator.TabButton tabButton;
+
+        TransparentTabButton(
+                HandheldTerminalAnimator.TabButton tabButton,
+                int x, int y, int width, int height,
+                Component message,
+                OnPress onPress
+        ) {
+            super(x, y, width, height, message, onPress, DEFAULT_NARRATION);
+            this.tabButton = tabButton;
+        }
+
+        @Override
+        public void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+            float press = Math.clamp(HandheldTerminalAnimator.getButtonPressProgress(tabButton), 0.0F, 1.0F);
+            if (press > 0.01F) {
+                int shadeAlpha = Math.round(0x44 * press);
+                graphics.fill(this.getX(), this.getY(),
+                        this.getX() + this.getWidth(), this.getY() + this.getHeight(), shadeAlpha << 24);
+            }
+
+            Font font = Minecraft.getInstance().font;
+            Component label = this.getMessage();
+            int textW = Math.max(1, font.width(label));
+            int availW = Math.max(8, this.getWidth() - 4);
+            int availH = Math.max(6, this.getHeight() - 2);
+            float scale = Math.min(1.0F, Math.min(availW / (float) textW, availH / (float) font.lineHeight));
+
+            // !active indicates the currently selected tab
+            int color = !this.active ? 0xFFFFE082 : (this.isHoveredOrFocused() ? 0xFFFFFFFF : 0xFFD0D8E0);
+            float cx = this.getX() + this.getWidth() * 0.5F;
+            float cy = this.getY() + this.getHeight() * 0.5F + press;
+
+            PoseStack pose = graphics.pose();
+            pose.pushPose();
+            pose.translate(cx, cy, 0.0F);
+            pose.scale(scale, scale, 1.0F);
+            graphics.drawString(font, label, Math.round(-textW * 0.5F), Math.round(-font.lineHeight * 0.5F), color, true);
+            pose.popPose();
+        }
     }
 }

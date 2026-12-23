@@ -3,7 +3,9 @@ package com.terrafront.client.map;
 import com.terrafront.block.CommandTerminalBlock;
 import com.terrafront.network.CloseMapSessionPayload;
 import net.minecraft.client.CameraType;
+import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.Input;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
@@ -12,6 +14,7 @@ import net.minecraft.world.entity.Marker;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.MovementInputUpdateEvent;
 import net.neoforged.neoforge.client.event.RenderGuiLayerEvent;
 import net.neoforged.neoforge.client.event.RenderHandEvent;
 import net.neoforged.neoforge.client.event.ViewportEvent;
@@ -118,6 +121,8 @@ public final class TerminalCameraController {
         cameraMarker.setYRot(startYaw);
         cameraMarker.setXRot(startPitch);
         mc.setCameraEntity(cameraMarker);
+        KeyMapping.releaseAll();
+        clearPlayerMovement(player);
     }
 
     public static void beginReturn() {
@@ -263,7 +268,7 @@ public final class TerminalCameraController {
     }
 
     public static void onRenderHand(RenderHandEvent event) {
-        if (isActive()) {
+        if (isActive() || HandheldTerminalAnimator.shouldHideFirstPersonHand()) {
             event.setCanceled(true);
         }
     }
@@ -272,6 +277,40 @@ public final class TerminalCameraController {
         if (isActive() && progress > 0.15F) {
             event.setCanceled(true);
         }
+    }
+
+    public static void onMovementInputUpdate(MovementInputUpdateEvent event) {
+        if (!isActive()) {
+            return;
+        }
+        clearInput(event.getInput());
+        if (event.getEntity() instanceof LocalPlayer player) {
+            player.xxa = 0.0F;
+            player.zza = 0.0F;
+            player.setJumping(false);
+            player.setSprinting(false);
+        }
+    }
+
+    private static void clearPlayerMovement(LocalPlayer player) {
+        player.xxa = 0.0F;
+        player.zza = 0.0F;
+        player.setJumping(false);
+        player.setSprinting(false);
+        if (player.input != null) {
+            clearInput(player.input);
+        }
+    }
+
+    private static void clearInput(Input input) {
+        input.forwardImpulse = 0.0F;
+        input.leftImpulse = 0.0F;
+        input.up = false;
+        input.down = false;
+        input.left = false;
+        input.right = false;
+        input.jumping = false;
+        input.shiftKeyDown = false;
     }
 
     private static float easeInOutCubic(float t) {

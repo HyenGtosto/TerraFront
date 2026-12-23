@@ -16,7 +16,8 @@ public record RegionDetailsPayload(
         SiegeStatus siege,
         FieldBattleStatus fieldBattle,
         ArmyInfo army,
-        TerrainInfo terrain
+        TerrainInfo terrain,
+        ClaimInfo claim
 ) implements CustomPacketPayload {
 
     public static RegionDetailsPayload unvisited(int regionX, int regionZ, int subX, int subZ) {
@@ -28,7 +29,8 @@ public record RegionDetailsPayload(
                         Faction.UNCLAIMED.id(), "", false, 0L, false, false),
                 new FieldBattleStatus(false, 0.0F, 0.0F),
                 new ArmyInfo(false, 0, 0),
-                new TerrainInfo("Unknown", 0, 0, 0L)
+                new TerrainInfo("Unknown", 0, 0, 0L),
+                new ClaimInfo(0, false, 0.0F, 0L, 0)
         );
     }
 
@@ -82,6 +84,12 @@ public record RegionDetailsPayload(
             int subElevationsPacked = ByteBufCodecs.VAR_INT.decode(buf);
             long subMissionProfilesPacked = buf.readLong();
 
+            int claimStageId = ByteBufCodecs.VAR_INT.decode(buf);
+            boolean claimCoreInstalled = ByteBufCodecs.BOOL.decode(buf);
+            float claimActivity = ByteBufCodecs.FLOAT.decode(buf);
+            long semiOwnedDecayRemainingTicks = ByteBufCodecs.VAR_LONG.decode(buf);
+            int spawnSuppressionPercent = ByteBufCodecs.VAR_INT.decode(buf);
+
             return new RegionDetailsPayload(
                     new RegionIdentity(rx, rz, sx, sz, factionId, stability, resistance, baseTierId,
                             isVisited, baseAnchor, missionSeed, baseSeed, playerFactionName, playerInFactionRegion),
@@ -90,7 +98,8 @@ public record RegionDetailsPayload(
                             isAwaitingReinforcements, reinforcementRemainingTicks, isEncircled, readyToCollapse),
                     new FieldBattleStatus(isFieldBattle, attackerProgress, defenderProgress),
                     new ArmyInfo(hasArmy, armyOrdinalIndex, armyEpithetIndex),
-                    new TerrainInfo(terrainName, subTerrainsPacked, subElevationsPacked, subMissionProfilesPacked)
+                    new TerrainInfo(terrainName, subTerrainsPacked, subElevationsPacked, subMissionProfilesPacked),
+                    new ClaimInfo(claimStageId, claimCoreInstalled, claimActivity, semiOwnedDecayRemainingTicks, spawnSuppressionPercent)
             );
         }
 
@@ -146,6 +155,13 @@ public record RegionDetailsPayload(
             ByteBufCodecs.VAR_INT.encode(buf, terrain.subTerrainsPacked());
             ByteBufCodecs.VAR_INT.encode(buf, terrain.subElevationsPacked());
             buf.writeLong(terrain.subMissionProfilesPacked());
+
+            ClaimInfo claim = payload.claim();
+            ByteBufCodecs.VAR_INT.encode(buf, claim.claimStageId());
+            ByteBufCodecs.BOOL.encode(buf, claim.claimCoreInstalled());
+            ByteBufCodecs.FLOAT.encode(buf, claim.claimActivity());
+            ByteBufCodecs.VAR_LONG.encode(buf, claim.semiOwnedDecayRemainingTicks());
+            ByteBufCodecs.VAR_INT.encode(buf, claim.spawnSuppressionPercent());
         }
     };
 
@@ -205,5 +221,13 @@ public record RegionDetailsPayload(
             int subTerrainsPacked,
             int subElevationsPacked,
             long subMissionProfilesPacked
+    ) {}
+
+    public record ClaimInfo(
+            int claimStageId,
+            boolean claimCoreInstalled,
+            float claimActivity,
+            long semiOwnedDecayRemainingTicks,
+            int spawnSuppressionPercent
     ) {}
 }

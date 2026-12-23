@@ -206,7 +206,9 @@ final class RegionTopologyService {
             return false;
         }
         Region region = data.regionAt(neighborRX, neighborRZ);
-        if (region.owner() != Faction.HUMANITY || !playerFactionId.equals(region.playerFactionId())) {
+        if (region.owner() != Faction.HUMANITY
+                || region.claimStage() != com.terrafront.claim.ClaimStage.FULL_CLAIM
+                || !playerFactionId.equals(region.playerFactionId())) {
             return false;
         }
         SiegeCampaign defense = data.activeSiegeMap().get(ChunkPos.asLong(neighborRX, neighborRZ));

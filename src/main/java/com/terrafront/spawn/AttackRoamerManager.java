@@ -84,16 +84,27 @@ public final class AttackRoamerManager {
         private final long spawnGameTime;
         private final int goalX;
         private final int goalZ;
+        private final int targetSubX;
+        private final int targetSubZ;
         private final ManagedSquadLifecycle.ChaseLeashState chaseLeash = new ManagedSquadLifecycle.ChaseLeashState();
         private volatile boolean retired = false;
 
         public ActiveSquad(UUID squadId, int initialSize, List<UUID> memberUuids, long spawnGameTime, int goalX, int goalZ) {
+            this(squadId, initialSize, memberUuids, spawnGameTime, goalX, goalZ,
+                    Math.floorMod(Math.floorDiv(goalX, com.terrafront.region.SubRegionPos.SUBREGION_SIZE_BLOCKS), 2),
+                    Math.floorMod(Math.floorDiv(goalZ, com.terrafront.region.SubRegionPos.SUBREGION_SIZE_BLOCKS), 2));
+        }
+
+        public ActiveSquad(UUID squadId, int initialSize, List<UUID> memberUuids, long spawnGameTime,
+                           int goalX, int goalZ, int targetSubX, int targetSubZ) {
             this.squadId = squadId;
             this.initialSize = initialSize;
             this.memberUuids = new CopyOnWriteArrayList<>(memberUuids);
             this.spawnGameTime = spawnGameTime;
             this.goalX = goalX;
             this.goalZ = goalZ;
+            this.targetSubX = targetSubX;
+            this.targetSubZ = targetSubZ;
         }
 
         public UUID squadId() { return squadId; }
@@ -102,6 +113,8 @@ public final class AttackRoamerManager {
         public List<UUID> memberUuids() { return memberUuids; }
         public int goalX() { return goalX; }
         public int goalZ() { return goalZ; }
+        public int targetSubX() { return targetSubX; }
+        public int targetSubZ() { return targetSubZ; }
         public long spawnGameTime() { return spawnGameTime; }
         public boolean isRetired() { return retired; }
         public void markRetired() { this.retired = true; }
@@ -213,6 +226,80 @@ public final class AttackRoamerManager {
         LAST_SPAWN_TIME_BY_REGION.clear();
         lastTerminalDispersalTick = 0L;
         SESSION_ID = UUID.randomUUID();
+    }
+
+    public static ActiveSquad getSquadForMob(UUID mobUuid) {
+        return mobUuid != null ? MOB_TO_SQUAD.get(mobUuid) : null;
+    }
+
+    public static List<ActiveSquad> getActiveSquadsForSubRegion(int rx, int rz, int sx, int sz) {
+        List<ActiveSquad> squads = ACTIVE_SQUADS_BY_REGION.get(ChunkPos.asLong(rx, rz));
+        if (squads == null || squads.isEmpty()) {
+            return List.of();
+        }
+        List<ActiveSquad> matching = new ArrayList<>();
+        for (ActiveSquad squad : squads) {
+            if (squad != null && !squad.isRetired() && squad.targetSubX() == sx && squad.targetSubZ() == sz) {
+                matching.add(squad);
+            }
+        }
+        return matching;
+    }
+
+    /**
+     * Spawns a new Attack Roamer squad targeting {@code (rx, rz, sx, sz)}, registers it as active,
+     * and returns the squad (or {@code null} if no valid dry-land border/goal was found).
+     */
+    public static ActiveSquad spawnSquadForSubRegion(
+            ServerLevel level,
+            RegionData regions,
+            int rx, int rz,
+            int sx, int sz,
+            RegionData.SiegeCampaign campaign) {
+        if (level == null || regions == null || campaign == null) {
+            return null;
+        }
+        if (campaign.attacker() != Faction.PILLAGER_CONQUERORS) {
+            return null;
+        }
+        long regionKey = ChunkPos.asLong(rx, rz);
+        List<ActiveSquad> squads = ACTIVE_SQUADS_BY_REGION.computeIfAbsent(regionKey, k -> new CopyOnWriteArrayList<>());
+        ActiveSquad newSquad = spawnNewSquadForSiege(level, regions, rx, rz, sx, sz, campaign, squads);
+        if (newSquad != null) {
+            squads.add(newSquad);
+            LAST_SPAWN_TIME_BY_REGION.put(regionKey, level.getGameTime());
+        }
+        return newSquad;
+    }
+
+    /**
+     * Retires all active Attack Roamer squads targeting {@code (rx, rz, sx, sz)} and moves them
+     * into staggered terminal dispersal.
+     */
+    public static void disperseSubRegionSquads(ServerLevel level, int rx, int rz, int sx, int sz) {
+        long regionKey = ChunkPos.asLong(rx, rz);
+        List<ActiveSquad> squads = ACTIVE_SQUADS_BY_REGION.get(regionKey);
+        if (squads == null || squads.isEmpty()) {
+            return;
+        }
+        List<ActiveSquad> toRetire = new ArrayList<>();
+        for (ActiveSquad squad : squads) {
+            if (squad != null && squad.targetSubX() == sx && squad.targetSubZ() == sz) {
+                squad.markRetired();
+                SQUAD_BY_ID.remove(squad.squadId(), squad);
+                for (UUID id : squad.memberUuids()) {
+                    MOB_TO_SQUAD.remove(id, squad);
+                }
+                toRetire.add(squad);
+            }
+        }
+        if (!toRetire.isEmpty()) {
+            squads.removeAll(toRetire);
+            TERMINAL_SQUADS_BY_REGION.computeIfAbsent(regionKey, k -> new CopyOnWriteArrayList<>()).addAll(toRetire);
+            if (squads.isEmpty()) {
+                ACTIVE_SQUADS_BY_REGION.remove(regionKey, squads);
+            }
+        }
     }
 
     public static void attachOrRehydrateGoals(Mob mob, int destX, int destZ) {
@@ -408,10 +495,14 @@ public final class AttackRoamerManager {
 
             List<ActiveSquad> squads = ACTIVE_SQUADS_BY_REGION.computeIfAbsent(regionKey, k -> new CopyOnWriteArrayList<>());
 
-            // Clean up squads where >= 75% are killed (wiped trigger removes squad and deducts 1 from active count)
+            // Clean up squads where >= 75% are killed (wiped trigger removes squad and deducts 1 from active count).
+            // During active Hold the Ground missions, keep squads tracked until 0 members remain so every kill counts.
             List<ActiveSquad> wipedSquads = new ArrayList<>();
             for (ActiveSquad squad : squads) {
-                if (squad.isWiped(level)) {
+                boolean inHoldGround = com.terrafront.mission.defense.HoldTheChokepointMissionHandler.getInstance()
+                        .isHoldGroundActiveInSubRegion(rx, rz, squad.targetSubX(), squad.targetSubZ());
+                boolean shouldRetire = inHoldGround ? (squad.countLiving(level) == 0) : squad.isWiped(level);
+                if (shouldRetire) {
                     squad.markRetired();
                     SQUAD_BY_ID.remove(squad.squadId(), squad);
                     for (UUID id : squad.memberUuids()) {
@@ -436,10 +527,38 @@ public final class AttackRoamerManager {
                         rx, rz, wipedSquads.size(), squads.size(), maxSquads);
             }
 
-            // Pause new Attack Roamer squad spawns while any defense mission is active in this region,
-            // leaving pre-existing Attack Roamer squads alive on the field.
-            if (com.terrafront.mission.ActiveCampaignMissionManager.getActiveSubRegionsMask(rx, rz) != 0) {
-                continue;
+            // Defense mission spawn gating:
+            // - Any non-Hold-Ground active mission pauses roamer spawns (leaving existing roamers alive).
+            // - Hold the Ground missions drive their attacks via Attack Roamers; pause only during the
+            //   between-wave grace period, and target non-grace Hold Ground subregions while waves are active.
+            int activeMissionMask = com.terrafront.mission.ActiveCampaignMissionManager.getActiveSubRegionsMask(rx, rz);
+            List<int[]> holdGroundTargets = null;
+            if (activeMissionMask != 0) {
+                boolean hasNonHoldGround = false;
+                holdGroundTargets = new ArrayList<>();
+                for (int bit = 0; bit < 4; bit++) {
+                    if ((activeMissionMask & (1 << bit)) == 0) {
+                        continue;
+                    }
+                    int sx = bit & 1;
+                    int sz = (bit >> 1) & 1;
+                    com.terrafront.mission.ActiveSubRegionProgress prog =
+                            com.terrafront.mission.ActiveCampaignMissionManager.getActiveProgress(rx, rz, sx, sz);
+                    if (prog == null || prog.isCompleted()) {
+                        continue;
+                    }
+                    if (prog.missionType() != com.terrafront.mission.MissionType.HOLD_THE_CHOKEPOINT) {
+                        hasNonHoldGround = true;
+                        break;
+                    }
+                    if (!com.terrafront.mission.defense.HoldTheChokepointMissionHandler.getInstance()
+                            .isInGracePeriod(rx, rz, sx, sz)) {
+                        holdGroundTargets.add(new int[]{sx, sz});
+                    }
+                }
+                if (hasNonHoldGround || holdGroundTargets.isEmpty()) {
+                    continue;
+                }
             }
 
             // Check if we can spawn a new squad (below cap and timer ready)
@@ -448,12 +567,29 @@ public final class AttackRoamerManager {
                 boolean timerReady = (lastSpawn == null) || ((gameTime - lastSpawn) >= spawnInterval);
 
                 if (timerReady) {
-                    ActiveSquad newSquad = spawnNewSquadForSiege(level, regions, rx, rz, campaign, squads);
+                    int preferredSx = -1;
+                    int preferredSz = -1;
+                    if (holdGroundTargets != null) {
+                        int bestCount = Integer.MAX_VALUE;
+                        for (int[] candidate : holdGroundTargets) {
+                            int count = getActiveSquadsForSubRegion(rx, rz, candidate[0], candidate[1]).size();
+                            if (count < bestCount) {
+                                bestCount = count;
+                                preferredSx = candidate[0];
+                                preferredSz = candidate[1];
+                            }
+                        }
+                    }
+                    ActiveSquad newSquad = spawnNewSquadForSiege(level, regions, rx, rz, preferredSx, preferredSz, campaign, squads);
                     if (newSquad != null) {
                         squads.add(newSquad);
                         LAST_SPAWN_TIME_BY_REGION.put(regionKey, gameTime);
-                        Terrafront.LOGGER.info("Attack Roamer squad spawned for Region ({}, {}). Active squads: {}/{}",
-                                rx, rz, squads.size(), maxSquads);
+                        if (holdGroundTargets != null) {
+                            com.terrafront.mission.defense.HoldTheChokepointMissionHandler.getInstance()
+                                    .onRoamerSquadSpawned(level, rx, rz, newSquad.targetSubX(), newSquad.targetSubZ(), newSquad);
+                        }
+                        Terrafront.LOGGER.info("Attack Roamer squad spawned for Region ({}, {}) sub ({}, {}). Active squads: {}/{}",
+                                rx, rz, newSquad.targetSubX(), newSquad.targetSubZ(), squads.size(), maxSquads);
                     }
                 }
             }
@@ -464,6 +600,7 @@ public final class AttackRoamerManager {
             ServerLevel level,
             RegionData regions,
             int rx, int rz,
+            int requiredSubX, int requiredSubZ,
             RegionData.SiegeCampaign campaign,
             List<ActiveSquad> existingSquads) {
 
@@ -471,15 +608,22 @@ public final class AttackRoamerManager {
                 rx, rz, campaign.sources(),
                 campaign.lostSubRegionsMask(), campaign.defendedSubRegionsMask());
 
+        boolean filterSub = (requiredSubX >= 0 && requiredSubZ >= 0);
         BlockPos borderSpawnPos = null;
         BlockPos destPos = null;
+        int pickedSubX = filterSub ? requiredSubX : 0;
+        int pickedSubZ = filterSub ? requiredSubZ : 0;
         double bestMinDistSq = -1.0D;
 
         for (int candidate = 0; candidate < 12; candidate++) {
-            BlockPos candSpawn = shape.getRandomBorderSpawnPos(level, level.getRandom());
+            BlockPos candSpawn = filterSub
+                    ? shape.getRandomBorderSpawnPosForSubRegion(requiredSubX, requiredSubZ, level, level.getRandom())
+                    : shape.getRandomBorderSpawnPos(level, level.getRandom());
             if (candSpawn == null) {
                 continue;
             }
+            int candSx = shape.getLastPickedSubX();
+            int candSz = shape.getLastPickedSubZ();
             BlockPos candDest = shape.calculateFrontlineDestination(candSpawn.getX(), candSpawn.getZ(), level);
 
             double minDistSq = Double.MAX_VALUE;
@@ -501,6 +645,8 @@ public final class AttackRoamerManager {
                 bestMinDistSq = minDistSq;
                 borderSpawnPos = candSpawn;
                 destPos = candDest;
+                pickedSubX = candSx;
+                pickedSubZ = candSz;
             }
             if (minDistSq >= MIN_GOAL_SEPARATION_SQ) {
                 break;
@@ -566,13 +712,15 @@ public final class AttackRoamerManager {
 
         UUID newSquadId = UUID.randomUUID();
         ActiveSquad activeSquad = new ActiveSquad(
-                newSquadId, 0, List.of(), level.getGameTime(), destPos.getX(), destPos.getZ());
+                newSquadId, 0, List.of(), level.getGameTime(),
+                destPos.getX(), destPos.getZ(), pickedSubX, pickedSubZ);
         // Pre-register BEFORE addFreshEntity so synchronous EntityJoinLevelEvent sees an active squad
         SQUAD_BY_ID.put(newSquadId, activeSquad);
 
         List<Mob> spawned = EnemyEncounterSpawner.spawnPillagerAttackRoamerSquad(
                 level,
                 rx, rz,
+                pickedSubX, pickedSubZ,
                 attackerResistance,
                 borderSpawnPos.getX(), borderSpawnPos.getZ(),
                 destPos.getX(), destPos.getZ(),
