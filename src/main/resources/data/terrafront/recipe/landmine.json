@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "pattern": [
+    " P ",
+    " R ",
+    " T "
+  ],
+  "key": {
+    "P": { "item": "minecraft:heavy_weighted_pressure_plate" },
+    "I": { "tag": "c:ingots/iron" },
+    "T": { "item": "minecraft:tnt" },
+    "R": { "item": "minecraft:redstone" }
+  },
+  "result": {
+    "id": "terrafront:landmine",
+    "count": 2
+  }
+}

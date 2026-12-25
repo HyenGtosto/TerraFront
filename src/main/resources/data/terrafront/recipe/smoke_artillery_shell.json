@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    " C ",
+    "IKI",
+    "IGI"
+  ],
+  "key": {
+    "C": { "item": "minecraft:coal" },
+    "K": { "item": "minecraft:campfire" },
+    "I": { "tag": "c:ingots/iron" },
+    "G": { "item": "minecraft:gunpowder" }
+  },
+  "result": {
+    "id": "terrafront:smoke_artillery_shell",
+    "count": 2
+  }
+}

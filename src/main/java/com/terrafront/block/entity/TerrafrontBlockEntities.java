@@ -48,6 +48,13 @@ public final class TerrafrontBlockEntities {
                     BlockEntityType.Builder.of(ClaimCoreBlockEntity::new,
                             TerrafrontBlocks.CLAIM_CORE.get()).build(null));
 
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<BuildingCoreBlockEntity>> BUILDING_CORE =
+            BLOCK_ENTITIES.register("building_core", () ->
+                    BlockEntityType.Builder.of(BuildingCoreBlockEntity::new,
+                            TerrafrontBlocks.WARHORN_TOWER_CORE.get(),
+                            TerrafrontBlocks.WATCHER_TOWER_CORE.get(),
+                            TerrafrontBlocks.PATROL_BARRACKS_CORE.get()).build(null));
+
     private TerrafrontBlockEntities() {
     }
 }

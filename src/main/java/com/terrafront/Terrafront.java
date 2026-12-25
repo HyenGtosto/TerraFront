@@ -100,6 +100,7 @@ public final class Terrafront {
         NeoForge.EVENT_BUS.addListener(com.terrafront.region.base.hq.HQSquadPatrolManager::onLivingChangeTarget);
         NeoForge.EVENT_BUS.addListener(com.terrafront.region.base.hq.HQSquadPatrolManager::onMobDespawn);
         NeoForge.EVENT_BUS.addListener(com.terrafront.region.base.hq.HQSquadPatrolManager::onEntityLeaveLevel);
+        NeoForge.EVENT_BUS.addListener(com.terrafront.entity.humanity.AbstractHumanityGuardEntity::onMobDespawn);
         NeoForge.EVENT_BUS.addListener(com.terrafront.region.bridge.SubregionBridgeManager::onServerTick);
         NeoForge.EVENT_BUS.addListener(com.terrafront.spawn.WinterHazardHelper::onEntityTick);
         NeoForge.EVENT_BUS.addListener(com.terrafront.effect.CryoFreezeHandler::onEntityTick);

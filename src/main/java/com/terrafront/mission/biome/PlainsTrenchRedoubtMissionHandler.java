@@ -54,7 +54,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * - Phase 2 (phaseIndex == 2): 20-second fortification grace period to trap & barricade the trenches.
  * - Phase 3 (phaseIndex == 3): 90-second Hold Ground with abstract Defense Integrity (100% -> 0%),
  *   draining -1%/s per attacker physically inside any trench cell, pit, or central bunker, and disarming
- *   both Mortar Mounts for SALVAGED_MORTAR_CORE salvage upon victory.
+ *   mortars drop a Mortar Barrel crafting item when destroyed by explosives.
  */
 public final class PlainsTrenchRedoubtMissionHandler implements MissionObjectiveHandler {
 

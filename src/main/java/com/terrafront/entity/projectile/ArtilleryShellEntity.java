@@ -134,7 +134,7 @@ public class ArtilleryShellEntity extends Projectile implements GeoEntity {
             serverLevel.sendParticles(ParticleTypes.EXPLOSION_EMITTER, getX(), getY(), getZ(), 1, 0.0D, 0.0D, 0.0D, 0.0D);
             serverLevel.playSound(null, blockPosition(), SoundEvents.GENERIC_EXPLODE.value(), SoundSource.BLOCKS, 5.0F, 0.75F);
 
-            // 2. Wide Lethality Radius: 5.0 blocks
+            // 2. Wide Lethality Radius: 8.0 blocks
             // Direct hit (dist <= 1.0) inflicts 25.0 raw damage:
             // Calculated against Netherite Armor (20 armor, 12 toughness):
             // defensePoints = clamp(20 - 25/5, 4, 20) = 15
@@ -142,7 +142,7 @@ public class ArtilleryShellEntity extends Projectile implements GeoEntity {
             // finalDamage = 25.0 * 0.40 = 10.0 exact damage (5 hearts)!
             // Non-direct hit falls off smoothly so players aren't one-shot unless direct hit.
             // Blast Protection enchantment applies via damageSources().explosion().
-            final double maxDamageRadius = 5.0D;
+            final double maxDamageRadius = 8.0D;
             AABB damageArea = this.getBoundingBox().inflate(maxDamageRadius);
             List<LivingEntity> targets = serverLevel.getEntitiesOfClass(LivingEntity.class, damageArea);
             Vec3 explosionCenter = this.position();
@@ -154,7 +154,7 @@ public class ArtilleryShellEntity extends Projectile implements GeoEntity {
                     if (exposure > 0.0F) {
                         double distRatio = Math.max(0.0D, dist - 1.0D) / (maxDamageRadius - 1.0D);
                         // At direct hit (dist <= 1.0), rawDamage = 25.0 (10 damage to Netherite)
-                        // At outer edge (dist = 5.0), rawDamage = 10.0 (4 damage to Netherite)
+                        // At outer edge (dist = 8.0), rawDamage = 10.0 (4 damage to Netherite)
                         double falloff = 1.0D - distRatio * 0.60D;
                         float rawDamage = (float) (25.0D * falloff * exposure);
 

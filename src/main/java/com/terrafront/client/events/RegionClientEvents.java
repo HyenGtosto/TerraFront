@@ -198,6 +198,10 @@ public final class RegionClientEvents {
         event.registerEntityRenderer(ModEntities.BALLISTA_BOLT.get(), com.terrafront.client.renderer.BallistaBoltRenderer::new);
         event.registerEntityRenderer(ModEntities.PILLAGER_LEGIONNAIRE.get(), com.terrafront.client.renderer.PillagerLegionnaireRenderer::new);
         event.registerEntityRenderer(ModEntities.JAVELIN_PROJECTILE.get(), com.terrafront.client.renderer.JavelinProjectileRenderer::new);
+        event.registerEntityRenderer(ModEntities.VILLAGER_SPOTTER.get(), com.terrafront.client.renderer.VillagerSpotterRenderer::new);
+        event.registerEntityRenderer(ModEntities.VILLAGER_WARRIOR.get(), com.terrafront.client.renderer.VillagerWarriorRenderer::new);
+        event.registerEntityRenderer(ModEntities.VILLAGER_MARKSMAN.get(), com.terrafront.client.renderer.VillagerMarksmanRenderer::new);
+        event.registerEntityRenderer(ModEntities.SPOTTER_SPECTRAL_ARROW.get(), net.minecraft.client.renderer.entity.SpectralArrowRenderer::new);
         event.registerBlockEntityRenderer(com.terrafront.block.entity.TerrafrontBlockEntities.MORTAR.get(), context -> new com.terrafront.client.renderer.MortarBlockRenderer());
         event.registerBlockEntityRenderer(com.terrafront.block.entity.TerrafrontBlockEntities.PILLAGER_BALLISTA.get(), context -> new com.terrafront.client.renderer.PillagerBallistaBlockRenderer());
         event.registerBlockEntityRenderer(com.terrafront.block.entity.TerrafrontBlockEntities.AMMO_RACK.get(), context -> new com.terrafront.client.renderer.AmmoRackBlockRenderer());
@@ -205,6 +209,7 @@ public final class RegionClientEvents {
         event.registerBlockEntityRenderer(com.terrafront.block.entity.TerrafrontBlockEntities.FRIENDLY_BALLISTA.get(), context -> new com.terrafront.client.renderer.FriendlyBallistaBlockRenderer());
         event.registerBlockEntityRenderer(com.terrafront.block.entity.TerrafrontBlockEntities.COMMAND_TERMINAL.get(), context -> new com.terrafront.client.renderer.CommandTerminalBlockRenderer());
         event.registerBlockEntityRenderer(com.terrafront.block.entity.TerrafrontBlockEntities.CLAIM_CORE.get(), context -> new com.terrafront.client.renderer.ClaimCoreBlockRenderer());
+        event.registerBlockEntityRenderer(com.terrafront.block.entity.TerrafrontBlockEntities.BUILDING_CORE.get(), com.terrafront.client.renderer.BuildingCoreOutlineRenderer::new);
     }
 
     public static void registerParticleProviders(
@@ -218,5 +223,6 @@ public final class RegionClientEvents {
     public static void registerMenuScreens(RegisterMenuScreensEvent event) {
         event.register(TerrafrontMenus.FRIENDLY_MORTAR_MENU.get(), FriendlyMortarScreen::new);
         event.register(TerrafrontMenus.FRIENDLY_BALLISTA_MENU.get(), com.terrafront.client.gui.FriendlyBallistaScreen::new);
+        event.register(TerrafrontMenus.BUILDING_CORE_MENU.get(), com.terrafront.client.gui.BuildingCoreScreen::new);
     }
 }

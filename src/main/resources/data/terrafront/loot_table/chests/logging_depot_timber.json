@@ -4,9 +4,10 @@
     {
       "rolls": {
         "type": "minecraft:uniform",
-        "min": 4,
-        "max": 6
+        "min": 2.0,
+        "max": 3.0
       },
+      "bonus_rolls": 0.0,
       "entries": [
         {
           "type": "minecraft:item",
@@ -17,9 +18,10 @@
               "function": "minecraft:set_count",
               "count": {
                 "type": "minecraft:uniform",
-                "min": 24,
-                "max": 48
-              }
+                "min": 8.0,
+                "max": 16.0
+              },
+              "add": false
             }
           ]
         },
@@ -32,9 +34,10 @@
               "function": "minecraft:set_count",
               "count": {
                 "type": "minecraft:uniform",
-                "min": 24,
-                "max": 48
-              }
+                "min": 8.0,
+                "max": 16.0
+              },
+              "add": false
             }
           ]
         },
@@ -47,9 +50,10 @@
               "function": "minecraft:set_count",
               "count": {
                 "type": "minecraft:uniform",
-                "min": 16,
-                "max": 32
-              }
+                "min": 6.0,
+                "max": 14.0
+              },
+              "add": false
             }
           ]
         },
@@ -62,9 +66,10 @@
               "function": "minecraft:set_count",
               "count": {
                 "type": "minecraft:uniform",
-                "min": 16,
-                "max": 32
-              }
+                "min": 6.0,
+                "max": 14.0
+              },
+              "add": false
             }
           ]
         },
@@ -77,9 +82,10 @@
               "function": "minecraft:set_count",
               "count": {
                 "type": "minecraft:uniform",
-                "min": 16,
-                "max": 32
-              }
+                "min": 6.0,
+                "max": 14.0
+              },
+              "add": false
             }
           ]
         },
@@ -92,23 +98,30 @@
               "function": "minecraft:set_count",
               "count": {
                 "type": "minecraft:uniform",
-                "min": 16,
-                "max": 32
-              }
+                "min": 8.0,
+                "max": 16.0
+              },
+              "add": false
             }
           ]
         }
       ]
     },
     {
-      "rolls": 1,
+      "rolls": 1.0,
+      "bonus_rolls": 0.0,
       "entries": [
+        {
+          "type": "minecraft:empty",
+          "weight": 2
+        },
         {
           "type": "minecraft:item",
           "name": "minecraft:iron_axe",
-          "weight": 3
+          "weight": 1
         }
       ]
     }
-  ]
+  ],
+  "random_sequence": "terrafront:chests/logging_depot_timber"
 }

@@ -207,7 +207,7 @@ public class FriendlyArtilleryShellEntity extends Projectile implements GeoEntit
                 return false;
             }
         };
-        serverLevel.explode(this, null, blockOnlyCalc, getX(), getY(), getZ(), 2.8F, false, Level.ExplosionInteraction.BLOCK);
+        serverLevel.explode(this, null, blockOnlyCalc, getX(), getY(), getZ(), 5.0F, false, Level.ExplosionInteraction.BLOCK);
         serverLevel.sendParticles(ParticleTypes.EXPLOSION_EMITTER, getX(), getY(), getZ(), 3, 0.4D, 0.4D, 0.4D, 0.0D);
         serverLevel.sendParticles(ParticleTypes.CAMPFIRE_COSY_SMOKE, getX(), getY(), getZ(), 20, 1.5D, 0.8D, 1.5D, 0.08D);
         serverLevel.playSound(null, blockPosition(), SoundEvents.GENERIC_EXPLODE.value(), SoundSource.BLOCKS, 7.0F, 0.70F);
@@ -257,7 +257,7 @@ public class FriendlyArtilleryShellEntity extends Projectile implements GeoEntit
                 if (x * x + z * z <= radius * radius) {
                     BlockPos surfacePos = serverLevel.getHeightmapPos(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, center.offset(x, 0, z));
                     if (serverLevel.getBlockState(surfacePos).isAir() && serverLevel.getBlockState(surfacePos.below()).isSolidRender(serverLevel, surfacePos.below())) {
-                        if (random.nextFloat() < 0.25F) {
+                        if (random.nextFloat() < 0.40F) {
                             serverLevel.setBlock(surfacePos, Blocks.FIRE.defaultBlockState(), 3);
                         }
                     }

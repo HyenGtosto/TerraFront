@@ -56,6 +56,10 @@ public final class HardMissionStructures {
             Registries.LOOT_TABLE,
             ResourceLocation.fromNamespaceAndPath(Terrafront.MOD_ID, "chests/strongpoint_pillbox_loot")
     );
+    public static final ResourceKey<LootTable> ARTILLERY_BATTERY_CHEST_LOOT = ResourceKey.create(
+            Registries.LOOT_TABLE,
+            ResourceLocation.fromNamespaceAndPath(Terrafront.MOD_ID, "chests/artillery_battery_loot")
+    );
 
     public record StrongpointResult(
             List<BlockPos> structureBlocks,
@@ -1019,7 +1023,7 @@ public final class HardMissionStructures {
                                     }
                                 } else if (state.is(Blocks.CHEST)) {
                                     chestPositions.add(imm);
-                                    ForestMissionStructures.assignChestLootTable(level, imm, STRONGPOINT_CHEST_LOOT, chestSeed++);
+                                    ForestMissionStructures.assignChestLootTable(level, imm, ARTILLERY_BATTERY_CHEST_LOOT, chestSeed++);
                                 }
                             }
                         }

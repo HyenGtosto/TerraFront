@@ -154,6 +154,9 @@ public final class HQIntelligenceCenterMissionHandler implements MissionObjectiv
 
         PersistentBaseProtectionManager.instantRepairBaseSubregion(level, regionX, regionZ, subX, subZ, anchor, regState);
 
+        com.terrafront.loot.HQLootManager.populateWingAndShellHalf(
+                level, anchor, MissionType.BASE_DESTROY_INTEL);
+
         progress.trackedEntityUuids().clear();
         progress.trackedBlockPositions().clear();
 
@@ -380,6 +383,10 @@ public final class HQIntelligenceCenterMissionHandler implements MissionObjectiv
             disarmWarDesks(level, progress.missionSiteAnchor());
             BaseGarrisonManager.disperseWingSlotsOnVictory(level, regionX, regionZ, "WING_INTEL_");
         } else {
+            if (progress.missionSiteAnchor() != null) {
+                com.terrafront.loot.HQLootManager.clearWingAndShellHalf(
+                        level, progress.missionSiteAnchor(), MissionType.BASE_DESTROY_INTEL);
+            }
             progress.trackedEntityUuids().clear();
         }
     }

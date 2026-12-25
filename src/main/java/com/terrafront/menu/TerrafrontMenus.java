@@ -41,6 +41,19 @@ public final class TerrafrontMenus {
                 }
             }));
 
+    public static final DeferredHolder<MenuType<?>, MenuType<BuildingCoreMenu>> BUILDING_CORE_MENU =
+            MENUS.register("building_core", () -> IMenuTypeExtension.create(new IContainerFactory<BuildingCoreMenu>() {
+                @Override
+                public BuildingCoreMenu create(int windowId, Inventory inv, RegistryFriendlyByteBuf data) {
+                    return new BuildingCoreMenu(windowId, inv, data);
+                }
+
+                @Override
+                public BuildingCoreMenu create(int windowId, Inventory inv) {
+                    return new BuildingCoreMenu(windowId, inv);
+                }
+            }));
+
     private TerrafrontMenus() {
     }
 }

@@ -4,72 +4,89 @@
     {
       "rolls": {
         "type": "minecraft:uniform",
-        "min": 2,
-        "max": 4
+        "min": 1.0,
+        "max": 2.0
       },
+      "bonus_rolls": 0.0,
       "entries": [
         {
           "type": "minecraft:item",
           "name": "minecraft:arrow",
-          "weight": 9,
+          "weight": 10,
           "functions": [
             {
               "function": "minecraft:set_count",
-              "count": { "type": "minecraft:uniform", "min": 10, "max": 20 }
+              "count": {
+                "type": "minecraft:uniform",
+                "min": 6.0,
+                "max": 12.0
+              },
+              "add": false
             }
           ]
         },
         {
           "type": "minecraft:item",
           "name": "minecraft:spectral_arrow",
-          "weight": 5,
+          "weight": 4,
           "functions": [
             {
               "function": "minecraft:set_count",
-              "count": { "type": "minecraft:uniform", "min": 4, "max": 8 }
+              "count": {
+                "type": "minecraft:uniform",
+                "min": 2.0,
+                "max": 5.0
+              },
+              "add": false
             }
           ]
         },
         {
           "type": "minecraft:item",
           "name": "minecraft:crossbow",
-          "weight": 4
+          "weight": 3
         },
         {
           "type": "minecraft:item",
           "name": "minecraft:bow",
-          "weight": 4
+          "weight": 3
         },
         {
           "type": "minecraft:item",
           "name": "minecraft:iron_sword",
-          "weight": 4
+          "weight": 2
         },
         {
           "type": "minecraft:item",
           "name": "minecraft:iron_axe",
-          "weight": 4
+          "weight": 2
         },
         {
           "type": "minecraft:item",
           "name": "minecraft:shield",
-          "weight": 3
+          "weight": 2
+        },
+        {
+          "type": "minecraft:empty",
+          "weight": 4
         }
       ]
     },
     {
-      "rolls": 1,
+      "rolls": 1.0,
+      "bonus_rolls": 0.0,
       "entries": [
         {
           "type": "minecraft:empty",
-          "weight": 5
+          "weight": 8
         },
         {
           "type": "minecraft:item",
           "name": "terrafront:giant_bolt_bundle",
-          "weight": 3
+          "weight": 1
         }
       ]
     }
-  ]
+  ],
+  "random_sequence": "terrafront:chests/hunting_stash_armament"
 }

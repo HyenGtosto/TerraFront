@@ -570,6 +570,27 @@ public final class AIAttackManager {
             anyAttackLaunched = true;
 
             RegionData.RegionState targetRegion = getRawOrSavedRegionState(level, regions, chosen.targetRegionX(), chosen.targetRegionZ());
+            // Warhorn Tower alert: play loud 256m horn + notify defending faction players (+5 min delay already applied in durationTicks)
+            if (targetRegion.owner() == Faction.HUMANITY) {
+                net.minecraft.core.BlockPos warhornPos = com.terrafront.claim.PlayerConstructionTracker.getInstance()
+                        .getOperationalWarhornTowerPos(level, chosen.targetRegionX(), chosen.targetRegionZ());
+                if (warhornPos != null) {
+                    if (level.hasChunkAt(warhornPos)
+                            && level.getBlockEntity(warhornPos) instanceof com.terrafront.block.entity.BuildingCoreBlockEntity warhornBe) {
+                        warhornBe.triggerWarhornAlert(level, chosen.sourceRegionX(), chosen.sourceRegionZ());
+                    }
+                    level.playSound(null, warhornPos.above(12),
+                            com.terrafront.sound.TerrafrontSounds.WARHORN_TOWER_ALERT.get(),
+                            net.minecraft.sounds.SoundSource.BLOCKS, 1.0F, 1.0F);
+                    if (targetRegion.playerFactionId() != null) {
+                        com.terrafront.util.TerrafrontMessages.sendChatToFactions(
+                                level,
+                                java.util.List.of(targetRegion.playerFactionId()),
+                                "chat.terrafront.warhorn_tower.alert",
+                                faction.displayName(), chosen.targetRegionX(), chosen.targetRegionZ());
+                    }
+                }
+            }
             Component ownerComp = targetRegion.owner().displayName();
             if (targetRegion.playerFactionId() != null) {
                 com.terrafront.faction.PlayerFaction pf = com.terrafront.faction.PlayerFactionData.get(level).getFactionById(targetRegion.playerFactionId());

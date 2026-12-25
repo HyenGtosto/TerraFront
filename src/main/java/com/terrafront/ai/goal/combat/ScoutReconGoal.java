@@ -87,7 +87,7 @@ public class ScoutReconGoal extends Goal {
         if (this.scout.isAmbushScout()) return false;
         // Yield if already engaged in combat
         if (this.scout.getTarget() != null && this.scout.getTarget().isAlive()) return false;
-        if (this.scout.areDaggersDrawn()) return false;
+        if (this.scout.areDaggersDrawn() || this.scout.isBowDrawn()) return false;
         return true;
     }
 
@@ -99,7 +99,7 @@ public class ScoutReconGoal extends Goal {
             return this.scout.getActionState() == PillagerScoutEntity.ACTION_ALERT;
         }
         if (this.scout.getTarget() != null && this.scout.getTarget().isAlive()) return false;
-        if (this.scout.areDaggersDrawn()) return false;
+        if (this.scout.areDaggersDrawn() || this.scout.isBowDrawn()) return false;
         return true;
     }
 
@@ -302,8 +302,10 @@ public class ScoutReconGoal extends Goal {
         if (!canCallReinforcements) {
             this.scout.getNavigation().stop();
             this.scout.setActionState(PillagerScoutEntity.ACTION_NONE, 0);
-            this.scout.setDaggersDrawn(true);
-            this.scout.setActionState(PillagerScoutEntity.ACTION_UNSHEATHE, 18);
+            if (this.scout.distanceToSqr(player) <= PillagerScoutEntity.MELEE_ENTER_RANGE * PillagerScoutEntity.MELEE_ENTER_RANGE) {
+                this.scout.setDaggersDrawn(true);
+                this.scout.setActionState(PillagerScoutEntity.ACTION_UNSHEATHE, 18);
+            }
             this.scout.setTarget(player);
             this.currentState = ReconSubState.MOVING;
             this.moveTicks = 0;
@@ -357,12 +359,13 @@ public class ScoutReconGoal extends Goal {
 
         this.stateTicks--;
         if (this.stateTicks <= 0) {
-            // Horn sequence completed! Draw daggers and engage player in melee to stall them
+            // Horn sequence completed! Draw daggers if close or let ScoutBowCombatGoal draw bow at range
             this.scout.setActionState(PillagerScoutEntity.ACTION_NONE, 0);
-            this.scout.setDaggersDrawn(true);
-            this.scout.setActionState(PillagerScoutEntity.ACTION_UNSHEATHE, 18);
-
             if (this.detectedPlayer != null && this.detectedPlayer.isAlive()) {
+                if (this.scout.distanceToSqr(this.detectedPlayer) <= PillagerScoutEntity.MELEE_ENTER_RANGE * PillagerScoutEntity.MELEE_ENTER_RANGE) {
+                    this.scout.setDaggersDrawn(true);
+                    this.scout.setActionState(PillagerScoutEntity.ACTION_UNSHEATHE, 18);
+                }
                 this.scout.setTarget(this.detectedPlayer);
             }
 

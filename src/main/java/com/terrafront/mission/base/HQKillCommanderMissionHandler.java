@@ -119,6 +119,10 @@ public final class HQKillCommanderMissionHandler implements MissionObjectiveHand
         // Rearm Commander War Desks inside the Keep
         rearmWarDesks(level, anchor);
 
+        // Populate Keep + its HQ shell half chests
+        com.terrafront.loot.HQLootManager.populateWingAndShellHalf(
+                level, anchor, com.terrafront.mission.MissionType.BASE_KILL_COMMANDER);
+
         // 3. Prepare garrison (heals living defenders, instant respawns missing Wing A + Shell guards)
         BaseGarrisonManager.prepareAndEnlistMissionGarrison(
                 level, regionX, regionZ, subX, subZ, anchor, instanceId, progress);
@@ -279,6 +283,10 @@ public final class HQKillCommanderMissionHandler implements MissionObjectiveHand
             // Clear Keep garrison slot UUIDs in BaseGarrisonData so defeated Keep guards don't respawn
             BaseGarrisonManager.disperseWingSlotsOnVictory(level, regionX, regionZ, "WING_A_");
         } else {
+            if (anchor != null) {
+                com.terrafront.loot.HQLootManager.clearWingAndShellHalf(
+                        level, anchor, com.terrafront.mission.MissionType.BASE_KILL_COMMANDER);
+            }
             progress.trackedEntityUuids().clear();
         }
         BaseGarrisonManager.clearMissionTags(level, regionX, regionZ, progress.missionInstanceId());

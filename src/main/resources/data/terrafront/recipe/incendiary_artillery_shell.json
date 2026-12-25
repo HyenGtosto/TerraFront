@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    " F ",
+    "IMI",
+    "IGI"
+  ],
+  "key": {
+    "F": { "item": "minecraft:fire_charge" },
+    "M": { "item": "minecraft:magma_cream" },
+    "I": { "tag": "c:ingots/iron" },
+    "G": { "item": "minecraft:gunpowder" }
+  },
+  "result": {
+    "id": "terrafront:incendiary_artillery_shell",
+    "count": 2
+  }
+}

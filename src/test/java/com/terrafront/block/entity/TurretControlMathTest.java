@@ -98,5 +98,36 @@ class TurretControlMathTest {
         assertTrue(low.pitchClamped());
 
         assertEquals(120, TurretControlMath.MANUAL_COOLDOWN_TICKS);
+
+        // Zero gravity compensation on manual aim: level target at 100m gives pitch 0.0
+        var level100 = TurretControlMath.solveBallistaDirectAim(muzzle, lookEast, new Vec3(100.5D, 65.5625D, 0.5D));
+        assertEquals(0.0F, level100.targetPitch(), 1.0E-3);
+        assertFalse(level100.pitchClamped());
+    }
+
+    @Test
+    void ballistaSeatTracksPitchKeepingEyesAlignedAboveFiringLine() {
+        BlockPos pos = new BlockPos(0, 64, 0);
+        Vec3 levelSeat = TurretControlMath.computeSeatPosition(pos, 0.0F, 0.0F, false);
+        Vec3 lookingDownSeat = TurretControlMath.computeSeatPosition(pos, 0.0F, -25.0F, false);
+        Vec3 lookingUpSeat = TurretControlMath.computeSeatPosition(pos, 0.0F, 35.0F, false);
+
+        // Looking down (-25 deg) lifts the player higher; looking up (+35 deg) lowers them
+        assertTrue(lookingDownSeat.y > levelSeat.y, "Seat must rise when ballista pitches down");
+        assertTrue(lookingUpSeat.y < levelSeat.y, "Seat must lower when ballista pitches up");
+        assertTrue(lookingUpSeat.y >= pos.getY(), "Seat must never sink below turret block floor");
+
+        // Verify exact perpendicular eye clearance above the physical bolt rail at 0 deg and -25 deg
+        for (float pitch : new float[]{0.0F, -25.0F}) {
+            Vec3 seat = TurretControlMath.computeSeatPosition(pos, 0.0F, pitch, false);
+            Vec3 eyePos = seat.add(0.0D, TurretControlMath.BALLISTA_PLAYER_EYE_HEIGHT, 0.0D);
+            Vec3 railOrigin = TurretControlMath.computeBallistaMuzzleOrigin(pos, 0.0F, pitch);
+
+            double pitchRad = Math.toRadians(pitch);
+            Vec3 upNormal = new Vec3(0.0D, Math.cos(pitchRad), Math.sin(pitchRad));
+            double eyeAboveRail = eyePos.subtract(railOrigin).dot(upNormal);
+            assertEquals(TurretControlMath.BALLISTA_EYE_ABOVE_RAIL, eyeAboveRail, 1.0E-5,
+                    "Eyes must stay aligned slightly above firing line at pitch " + pitch);
+        }
     }
 }

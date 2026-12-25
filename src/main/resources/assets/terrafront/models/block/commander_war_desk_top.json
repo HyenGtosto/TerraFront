@@ -1,0 +1,22 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "atlas": "terrafront:block/commander_war_desk",
+    "particle": "terrafront:block/commander_war_desk"
+  },
+  "elements": [
+    {
+      "name": "tabletop_slab",
+      "from": [0, 12, 0],
+      "to": [16, 15, 16],
+      "faces": {
+        "north": {"uv": [8, 0, 16, 2], "texture": "#atlas"},
+        "east":  {"uv": [8, 0, 16, 2], "texture": "#atlas"},
+        "south": {"uv": [8, 0, 16, 2], "texture": "#atlas"},
+        "west":  {"uv": [8, 0, 16, 2], "texture": "#atlas"},
+        "up":    {"uv": [0, 0, 8, 8], "texture": "#atlas"},
+        "down":  {"uv": [8, 0, 16, 8], "texture": "#atlas"}
+      }
+    }
+  ]
+}

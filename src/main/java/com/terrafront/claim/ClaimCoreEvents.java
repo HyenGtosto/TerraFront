@@ -32,6 +32,66 @@ public final class ClaimCoreEvents {
             handleFriendlyMortarPlaced(event, level);
         } else if (event.getPlacedBlock().is(TerrafrontBlocks.FRIENDLY_BALLISTA.get())) {
             handleFriendlyBallistaPlaced(event, level);
+        } else if (event.getPlacedBlock().getBlock() instanceof com.terrafront.block.BuildingCoreBlock coreBlock) {
+            handleBuildingCorePlaced(event, level, coreBlock, coreBlock.getCoreType());
+        }
+    }
+
+    private static void handleBuildingCorePlaced(
+            BlockEvent.EntityPlaceEvent event,
+            ServerLevel level,
+            Block coreBlock,
+            com.terrafront.block.BuildingCoreType type
+    ) {
+        if (level.dimension() != Level.OVERWORLD) {
+            cancelFortificationPlacement(event, level);
+            if (event.getEntity() instanceof ServerPlayer player) {
+                TerrafrontMessages.sendActionBar(player, "actionbar.terrafront.building_core.overworld_only");
+            }
+            return;
+        }
+
+        if (!(event.getEntity() instanceof ServerPlayer player)) {
+            cancelFortificationPlacement(event, level);
+            return;
+        }
+
+        PlayerFaction pf = PlayerFactionData.get(level).getFactionByPlayer(player.getUUID());
+        if (pf == null) {
+            cancelFortificationPlacement(event, level);
+            TerrafrontMessages.sendActionBar(player, "actionbar.terrafront.building_core.must_be_in_faction");
+            return;
+        }
+
+        RegionData regions = RegionData.get(level);
+        RegionData.Region region = regions.regionAt(event.getPos());
+        if (region.owner() != Faction.HUMANITY || region.playerFactionId() == null
+                || !region.playerFactionId().equals(pf.getId())) {
+            cancelFortificationPlacement(event, level);
+            TerrafrontMessages.sendActionBar(player, "actionbar.terrafront.building_core.not_own_faction_territory");
+            return;
+        }
+
+        if (region.claimStage() != ClaimStage.FULL_CLAIM) {
+            cancelFortificationPlacement(event, level);
+            TerrafrontMessages.sendActionBar(player, "actionbar.terrafront.building_core.full_claim_required");
+            return;
+        }
+
+        int regCount = PlayerConstructionTracker.getInstance()
+                .getBuildingCountInRegion(level, region.x(), region.z(), coreBlock);
+        if (regCount > type.regionCap()) {
+            cancelFortificationPlacement(event, level);
+            TerrafrontMessages.sendActionBar(player, "actionbar.terrafront.building_core.region_limit_reached", type.regionCap());
+            return;
+        }
+
+        SubRegionPos subPos = SubRegionPos.fromChunk(event.getPos().getX() >> 4, event.getPos().getZ() >> 4);
+        int subCount = PlayerConstructionTracker.getInstance()
+                .getBuildingCountInSubRegion(level, region.x(), region.z(), subPos.subX(), subPos.subZ(), coreBlock);
+        if (subCount > type.subRegionCap()) {
+            cancelFortificationPlacement(event, level);
+            TerrafrontMessages.sendActionBar(player, "actionbar.terrafront.building_core.subregion_limit_reached", type.subRegionCap());
         }
     }
 

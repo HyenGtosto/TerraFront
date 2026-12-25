@@ -1,7 +1,39 @@
 {
-  "variants": {
-    "": {
-      "model": "terrafront:block/commander_war_desk"
+  "multipart": [
+    {
+      "apply": { "model": "terrafront:block/commander_war_desk_top" }
+    },
+    {
+      "when": { "north": "false" },
+      "apply": { "model": "terrafront:block/commander_war_desk_edge", "y": 0 }
+    },
+    {
+      "when": { "east": "false" },
+      "apply": { "model": "terrafront:block/commander_war_desk_edge", "y": 90 }
+    },
+    {
+      "when": { "south": "false" },
+      "apply": { "model": "terrafront:block/commander_war_desk_edge", "y": 180 }
+    },
+    {
+      "when": { "west": "false" },
+      "apply": { "model": "terrafront:block/commander_war_desk_edge", "y": 270 }
+    },
+    {
+      "when": { "north": "false", "west": "false" },
+      "apply": { "model": "terrafront:block/commander_war_desk_leg", "y": 0 }
+    },
+    {
+      "when": { "north": "false", "east": "false" },
+      "apply": { "model": "terrafront:block/commander_war_desk_leg", "y": 90 }
+    },
+    {
+      "when": { "south": "false", "east": "false" },
+      "apply": { "model": "terrafront:block/commander_war_desk_leg", "y": 180 }
+    },
+    {
+      "when": { "south": "false", "west": "false" },
+      "apply": { "model": "terrafront:block/commander_war_desk_leg", "y": 270 }
     }
-  }
+  ]
 }

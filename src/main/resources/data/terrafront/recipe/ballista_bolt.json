@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "I",
+    "S",
+    "F"
+  ],
+  "key": {
+    "I": { "tag": "c:ingots/iron" },
+    "S": { "item": "minecraft:stick" },
+    "F": { "item": "minecraft:feather" }
+  },
+  "result": {
+    "id": "terrafront:ballista_bolt",
+    "count": 4
+  }
+}

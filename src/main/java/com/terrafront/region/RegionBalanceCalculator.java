@@ -169,6 +169,12 @@ final class RegionBalanceCalculator {
         return Math.round(minutes * 60.0D * 20.0D);
     }
 
+    public static final long WARHORN_DEFENSE_DELAY_TICKS = 5L * 60L * 20L; // +5 minutes (6000 ticks)
+
+    static long applyWarhornDelayTicks(long baseTicks, boolean hasOperationalWarhornTower) {
+        return hasOperationalWarhornTower ? baseTicks + WARHORN_DEFENSE_DELAY_TICKS : baseTicks;
+    }
+
     static long calculateDefenseDurationTicks(RegionData data, int targetRX, int targetRZ, List<SourcePos> sources) {
         if (AIAttackManager.isTurboAttackTimer()) {
             return 200L; // 10 seconds in turbo mode
@@ -176,7 +182,14 @@ final class RegionBalanceCalculator {
         float attackerRes = calculateAttackerResistance(data, sources);
         float defenderStab = calculateEffectiveStability(data, targetRX, targetRZ);
         double minutes = TerrafrontDifficultyHelper.getDefenseDurationMinutes(data, defenderStab, attackerRes);
-        return Math.round(minutes * 60.0D * 20.0D);
+        long baseTicks = Math.round(minutes * 60.0D * 20.0D);
+        boolean hasWarhorn = false;
+        ServerLevel level = data.boundLevel();
+        if (level != null && data.regionAt(targetRX, targetRZ).owner() == Faction.HUMANITY) {
+            hasWarhorn = PlayerConstructionTracker.getInstance()
+                    .hasOperationalWarhornTower(level, targetRX, targetRZ);
+        }
+        return applyWarhornDelayTicks(baseTicks, hasWarhorn);
     }
 
     static long calculateReinforcementDurationTicks(RegionData data, int regionX, int regionZ, Faction faction, BaseTier baseTier) {
@@ -245,6 +258,17 @@ final class RegionBalanceCalculator {
             int operationalFortifications,
             boolean resistance
     ) {
+        return calculateHumanityEffectiveStat(baseValue, stage, cardinalFullClaimNeighbors, operationalFortifications, 0.0F, resistance);
+    }
+
+    static float calculateHumanityEffectiveStat(
+            float baseValue,
+            com.terrafront.claim.ClaimStage stage,
+            int cardinalFullClaimNeighbors,
+            int operationalFortifications,
+            float upgradeBonus,
+            boolean resistance
+    ) {
         if (stage != com.terrafront.claim.ClaimStage.FULL_CLAIM) {
             return Math.clamp(baseValue, 0.0F, 100.0F);
         }
@@ -252,7 +276,7 @@ final class RegionBalanceCalculator {
         int clampedTurrets = Math.clamp(operationalFortifications, 0, 6);
         float cohesionBoost = clampedNeighbors * 5.0F;
         float fortBoost = resistance ? (clampedTurrets * 10.0F) : (clampedTurrets * 5.0F);
-        return Math.clamp(baseValue + cohesionBoost + fortBoost, 0.0F, 100.0F);
+        return Math.clamp(baseValue + cohesionBoost + fortBoost + upgradeBonus, 0.0F, 100.0F);
     }
 
     private static float calculateEffectiveStat(RegionData data, int regionX, int regionZ, boolean resistance) {
@@ -278,12 +302,16 @@ final class RegionBalanceCalculator {
                 }
             }
             int opTurrets = 0;
+            float upgradeBonus = 0.0F;
             ServerLevel level = data.boundLevel();
             if (level != null) {
-                opTurrets = PlayerConstructionTracker.getInstance()
-                        .getOperationalFortificationCount(level, regionX, regionZ);
+                PlayerConstructionTracker tracker = PlayerConstructionTracker.getInstance();
+                opTurrets = tracker.getOperationalFortificationCount(level, regionX, regionZ);
+                upgradeBonus = resistance
+                        ? tracker.getUpgradeResistanceBonus(level, regionX, regionZ)
+                        : tracker.getUpgradeStabilityBonus(level, regionX, regionZ);
             }
-            return calculateHumanityEffectiveStat(baseValue, region.claimStage(), cardinalFullClaims, opTurrets, resistance);
+            return calculateHumanityEffectiveStat(baseValue, region.claimStage(), cardinalFullClaims, opTurrets, upgradeBonus, resistance);
         }
         RegionalStrengthCalculator.RegionalStrength boosts = calculateSurroundingBaseBoosts(
                 data, regionX, regionZ, region.owner());

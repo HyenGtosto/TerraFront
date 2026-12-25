@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "IPI",
+    "RMR",
+    "IPI"
+  ],
+  "key": {
+    "I": { "tag": "c:ingots/iron" },
+    "P": { "tag": "minecraft:planks" },
+    "R": { "item": "minecraft:redstone" },
+    "M": { "item": "terrafront:map_terminal" }
+  },
+  "result": {
+    "id": "terrafront:command_terminal",
+    "count": 4
+  }
+}

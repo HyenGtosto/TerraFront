@@ -1,0 +1,21 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "IGI",
+    "BPB",
+    "SRS"
+  ],
+  "key": {
+    "I": { "item": "minecraft:iron_ingot" },
+    "G": { "item": "terrafront:scout_spyglass" },
+    "B": { "item": "minecraft:stone_bricks" },
+    "P": { "item": "minecraft:bow" },
+    "S": { "item": "minecraft:spruce_planks" },
+    "R": { "item": "minecraft:redstone_block" }
+  },
+  "result": {
+    "id": "terrafront:watcher_tower_core",
+    "count": 1
+  }
+}

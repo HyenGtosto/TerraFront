@@ -128,7 +128,7 @@ public class TowerCornerPatrolScoutGoal extends Goal {
         if (this.scout.getTarget() != null && this.scout.getTarget().isAlive()) {
             return false;
         }
-        return !this.scout.areDaggersDrawn();
+        return !this.scout.areDaggersDrawn() && !this.scout.isBowDrawn();
     }
 
     @Override
@@ -367,8 +367,10 @@ public class TowerCornerPatrolScoutGoal extends Goal {
         if (!canCallReinforcements) {
             scout.getNavigation().stop();
             scout.setActionState(PillagerScoutEntity.ACTION_NONE, 0);
-            scout.setDaggersDrawn(true);
-            scout.setActionState(PillagerScoutEntity.ACTION_UNSHEATHE, 18);
+            if (player != null && scout.distanceToSqr(player) <= PillagerScoutEntity.MELEE_ENTER_RANGE * PillagerScoutEntity.MELEE_ENTER_RANGE) {
+                scout.setDaggersDrawn(true);
+                scout.setActionState(PillagerScoutEntity.ACTION_UNSHEATHE, 18);
+            }
             scout.setTarget(player);
             return false;
         }
@@ -411,10 +413,11 @@ public class TowerCornerPatrolScoutGoal extends Goal {
         this.stateTicks--;
         if (this.stateTicks <= 0) {
             this.scout.setActionState(PillagerScoutEntity.ACTION_NONE, 0);
-            this.scout.setDaggersDrawn(true);
-            this.scout.setActionState(PillagerScoutEntity.ACTION_UNSHEATHE, 18);
-
             if (this.detectedPlayer != null && this.detectedPlayer.isAlive()) {
+                if (this.scout.distanceToSqr(this.detectedPlayer) <= PillagerScoutEntity.MELEE_ENTER_RANGE * PillagerScoutEntity.MELEE_ENTER_RANGE) {
+                    this.scout.setDaggersDrawn(true);
+                    this.scout.setActionState(PillagerScoutEntity.ACTION_UNSHEATHE, 18);
+                }
                 this.scout.setTarget(this.detectedPlayer);
             }
 

@@ -62,6 +62,15 @@
       }
     ]
   },
+  "block.warhorn_tower.alert": {
+    "subtitle": "subtitles.terrafront.block.warhorn_tower.alert",
+    "sounds": [
+      {
+        "name": "terrafront:block/warhorn_tower_alert",
+        "attenuation_distance": 256
+      }
+    ]
+  },
   "music.pillager_mission_1.start": {
     "sounds": [
       {

@@ -23,6 +23,15 @@ public class PillagerScoutModel extends DefaultedEntityGeoModel<PillagerScoutEnt
         boolean isAlerting = action == PillagerScoutEntity.ACTION_ALERT;
         getBone("horn").ifPresent(b -> b.setHidden(!isAlerting));
 
+        boolean bowDrawn = animatable.isBowDrawn();
+        getBone("bow").ifPresent(b -> b.setHidden(!bowDrawn));
+        getBone("bow_body").ifPresent(b -> b.setHidden(bowDrawn));
+
+        byte arrowMask = animatable.getArrowVisibilityMask();
+        getBone("arrow_1").ifPresent(b -> b.setHidden((arrowMask & 0b001) == 0));
+        getBone("arrow_2").ifPresent(b -> b.setHidden((arrowMask & 0b010) == 0));
+        getBone("arrow_3").ifPresent(b -> b.setHidden((arrowMask & 0b100) == 0));
+
         if (action == PillagerScoutEntity.ACTION_UNSHEATHE || action == PillagerScoutEntity.ACTION_SHEATHE) {
             getBone("kniferightheld").ifPresent(b -> b.setHidden(false));
             getBone("knifeleftheld").ifPresent(b -> b.setHidden(false));

@@ -1,7 +1,9 @@
 {
   "values": [
-    "terrafront:salvaged_mortar_core",
-    "terrafront:heavy_pivot_bearing",
+    "terrafront:friendly_mortar",
+    "terrafront:command_terminal",
+    "terrafront:commander_war_desk",
+    "terrafront:warhorn",
     "terrafront:barbed_wire",
     "terrafront:landmine",
     "terrafront:pillager_landmine"

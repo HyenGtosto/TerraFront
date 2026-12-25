@@ -1,7 +1,8 @@
 {
   "variants": {
-    "": {
-      "model": "terrafront:block/warhorn"
-    }
+    "facing=north": { "model": "terrafront:block/warhorn" },
+    "facing=east":  { "model": "terrafront:block/warhorn", "y": 90 },
+    "facing=south": { "model": "terrafront:block/warhorn", "y": 180 },
+    "facing=west":  { "model": "terrafront:block/warhorn", "y": 270 }
   }
 }

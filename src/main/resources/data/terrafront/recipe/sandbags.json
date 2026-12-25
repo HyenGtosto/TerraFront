@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "pattern": [
+    "TTT",
+    "SSS",
+    "SSS"
+  ],
+  "key": {
+    "T": { "item": "minecraft:string" },
+    "S": { "tag": "minecraft:sand" }
+  },
+  "result": {
+    "id": "terrafront:sandbags",
+    "count": 8
+  }
+}

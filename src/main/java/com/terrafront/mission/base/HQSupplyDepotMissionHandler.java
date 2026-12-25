@@ -162,6 +162,9 @@ public final class HQSupplyDepotMissionHandler implements MissionObjectiveHandle
 
         PersistentBaseProtectionManager.instantRepairBaseSubregion(level, regionX, regionZ, subX, subZ, anchor, regState);
 
+        com.terrafront.loot.HQLootManager.populateWingAndShellHalf(
+                level, anchor, MissionType.BASE_DESTROY_SUPPLIES);
+
         progress.trackedBlockPositions().clear();
         Boolean isSlotA = HQLayoutGeometry.resolveWingIsSlotA(level, anchor, MissionType.BASE_DESTROY_SUPPLIES);
         if (isSlotA != null) {
@@ -309,6 +312,9 @@ public final class HQSupplyDepotMissionHandler implements MissionObjectiveHandle
     ) {
         if (progress != null && progress.isCompleted()) {
             BaseGarrisonManager.disperseWingSlotsOnVictory(level, regionX, regionZ, "WING_SUPPLY_");
+        } else if (progress != null && progress.missionSiteAnchor() != null) {
+            com.terrafront.loot.HQLootManager.clearWingAndShellHalf(
+                    level, progress.missionSiteAnchor(), MissionType.BASE_DESTROY_SUPPLIES);
         }
     }
 

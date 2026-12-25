@@ -1,0 +1,45 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "atlas": "terrafront:block/commander_war_desk",
+    "particle": "terrafront:block/commander_war_desk"
+  },
+  "elements": [
+    {
+      "name": "leg_post_nw",
+      "from": [1, 2, 1],
+      "to": [4, 12, 4],
+      "faces": {
+        "north": {"uv": [8, 0, 11, 8], "texture": "#atlas"},
+        "east":  {"uv": [8, 0, 11, 8], "texture": "#atlas"},
+        "south": {"uv": [8, 0, 11, 8], "texture": "#atlas"},
+        "west":  {"uv": [8, 0, 11, 8], "texture": "#atlas"}
+      }
+    },
+    {
+      "name": "leg_iron_shoe_nw",
+      "from": [0.75, 0, 0.75],
+      "to": [4.25, 2, 4.25],
+      "faces": {
+        "north": {"uv": [0, 8, 4, 10], "texture": "#atlas"},
+        "east":  {"uv": [0, 8, 4, 10], "texture": "#atlas"},
+        "south": {"uv": [0, 8, 4, 10], "texture": "#atlas"},
+        "west":  {"uv": [0, 8, 4, 10], "texture": "#atlas"},
+        "up":    {"uv": [0, 8, 4, 12], "texture": "#atlas"},
+        "down":  {"uv": [0, 8, 4, 12], "texture": "#atlas"}
+      }
+    },
+    {
+      "name": "leg_iron_cap_nw",
+      "from": [0.5, 11, 0.5],
+      "to": [4.5, 12.25, 4.5],
+      "faces": {
+        "north": {"uv": [0, 8, 4, 10], "texture": "#atlas"},
+        "east":  {"uv": [0, 8, 4, 10], "texture": "#atlas"},
+        "south": {"uv": [0, 8, 4, 10], "texture": "#atlas"},
+        "west":  {"uv": [0, 8, 4, 10], "texture": "#atlas"},
+        "down":  {"uv": [0, 8, 4, 12], "texture": "#atlas"}
+      }
+    }
+  ]
+}

@@ -43,7 +43,10 @@ public final class PlayerConstructionTracker {
     private static final Set<Block> TRACKED_BLOCKS = Set.of(
             TerrafrontBlocks.COMMAND_TERMINAL.get(),
             TerrafrontBlocks.FRIENDLY_MORTAR.get(),
-            TerrafrontBlocks.FRIENDLY_BALLISTA.get()
+            TerrafrontBlocks.FRIENDLY_BALLISTA.get(),
+            TerrafrontBlocks.WARHORN_TOWER_CORE.get(),
+            TerrafrontBlocks.WATCHER_TOWER_CORE.get(),
+            TerrafrontBlocks.PATROL_BARRACKS_CORE.get()
     );
 
     /**
@@ -157,11 +160,97 @@ public final class PlayerConstructionTracker {
                                 fort.setChanged();
                                 level.sendBlockUpdated(pos, level.getBlockState(pos), level.getBlockState(pos), 3);
                             }
+                        } else if (be instanceof com.terrafront.block.entity.BuildingCoreBlockEntity coreBe) {
+                            if (ownerFactionId.equals(coreBe.getOwnerFactionId()) && coreBe.isDeactivated() == shouldActivate) {
+                                coreBe.setDeactivated(!shouldActivate);
+                                coreBe.setChanged();
+                                level.sendBlockUpdated(pos, level.getBlockState(pos), level.getBlockState(pos), 3);
+                            }
                         }
                     }
                 }
             }
         }
+    }
+
+    public boolean hasOperationalWarhornTower(ServerLevel level, int rx, int rz) {
+        return getOperationalWarhornTowerPos(level, rx, rz) != null;
+    }
+
+    public BlockPos getOperationalWarhornTowerPos(ServerLevel level, int rx, int rz) {
+        return getOperationalCorePosInRegion(level, rx, rz, TerrafrontBlocks.WARHORN_TOWER_CORE.get());
+    }
+
+    public boolean hasOperationalWatcherTower(ServerLevel level, int rx, int rz) {
+        return getOperationalCorePosInRegion(level, rx, rz, TerrafrontBlocks.WATCHER_TOWER_CORE.get()) != null;
+    }
+
+    public int getOperationalPatrolBarracksCount(ServerLevel level, int rx, int rz) {
+        return countOperationalCoresInRegion(level, rx, rz, TerrafrontBlocks.PATROL_BARRACKS_CORE.get());
+    }
+
+    public float getUpgradeResistanceBonus(ServerLevel level, int rx, int rz) {
+        if (level == null) return 0.0F;
+        float bonus = 0.0F;
+        if (hasOperationalWatcherTower(level, rx, rz)) {
+            bonus += com.terrafront.block.BuildingCoreType.WATCHER_TOWER.resistanceBonus();
+        }
+        int barracks = Math.min(3, getOperationalPatrolBarracksCount(level, rx, rz));
+        bonus += barracks * com.terrafront.block.BuildingCoreType.PATROL_BARRACKS.resistanceBonus();
+        return bonus;
+    }
+
+    public float getUpgradeStabilityBonus(ServerLevel level, int rx, int rz) {
+        if (level == null) return 0.0F;
+        float bonus = 0.0F;
+        if (hasOperationalWarhornTower(level, rx, rz)) {
+            bonus += com.terrafront.block.BuildingCoreType.WARHORN_TOWER.stabilityBonus();
+        }
+        if (hasOperationalWatcherTower(level, rx, rz)) {
+            bonus += com.terrafront.block.BuildingCoreType.WATCHER_TOWER.stabilityBonus();
+        }
+        return bonus;
+    }
+
+    private BlockPos getOperationalCorePosInRegion(ServerLevel level, int rx, int rz, Block targetBlock) {
+        if (level == null) return null;
+        for (int sx = 0; sx <= 1; sx++) {
+            for (int sz = 0; sz <= 1; sz++) {
+                for (BlockPos pos : getPlayerConstructionPositions(rx, rz, sx, sz)) {
+                    if (blockTypeMap.get(pos) != targetBlock) continue;
+                    if (level.isLoaded(pos)) {
+                        if (level.getBlockEntity(pos) instanceof com.terrafront.block.entity.BuildingCoreBlockEntity coreBe
+                                && coreBe.isOperational()) {
+                            return pos;
+                        }
+                    } else {
+                        return pos;
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    private int countOperationalCoresInRegion(ServerLevel level, int rx, int rz, Block targetBlock) {
+        if (level == null) return 0;
+        int count = 0;
+        for (int sx = 0; sx <= 1; sx++) {
+            for (int sz = 0; sz <= 1; sz++) {
+                for (BlockPos pos : getPlayerConstructionPositions(rx, rz, sx, sz)) {
+                    if (blockTypeMap.get(pos) != targetBlock) continue;
+                    if (level.isLoaded(pos)) {
+                        if (level.getBlockEntity(pos) instanceof com.terrafront.block.entity.BuildingCoreBlockEntity coreBe
+                                && coreBe.isOperational()) {
+                            count++;
+                        }
+                    } else {
+                        count++;
+                    }
+                }
+            }
+        }
+        return count;
     }
 
     /**
@@ -262,7 +351,11 @@ public final class PlayerConstructionTracker {
             // AI Takeover: Void inventories and destroy terrafront structures without synchronous chunk loads
             for (BlockPos pos : positions) {
                 if (level.hasChunkAt(pos)) {
-                    destroyTrackedBlockNow(level, pos);
+                    if (level.getBlockEntity(pos) instanceof com.terrafront.block.entity.BuildingCoreBlockEntity coreBe) {
+                        coreBe.salvageCleanly(level, null, false);
+                    } else {
+                        destroyTrackedBlockNow(level, pos);
+                    }
                 } else {
                     removeFromTracking(pos);
                     pendingDestructions.add(pos.immutable());
@@ -276,6 +369,10 @@ public final class PlayerConstructionTracker {
                     if (be instanceof com.terrafront.block.entity.AbstractPlayerFortificationBlockEntity fort) {
                         fort.setDeactivated(true);
                         fort.setChanged();
+                        level.sendBlockUpdated(pos, level.getBlockState(pos), level.getBlockState(pos), 3);
+                    } else if (be instanceof com.terrafront.block.entity.BuildingCoreBlockEntity coreBe) {
+                        coreBe.setDeactivated(true);
+                        coreBe.setChanged();
                         level.sendBlockUpdated(pos, level.getBlockState(pos), level.getBlockState(pos), 3);
                     }
                 }
@@ -292,6 +389,12 @@ public final class PlayerConstructionTracker {
                             if (fort.getOwnerFactionId() != null && fort.getOwnerFactionId().equals(newPlayerFactionId)) {
                                 fort.setDeactivated(false);
                                 fort.setChanged();
+                                level.sendBlockUpdated(pos, level.getBlockState(pos), level.getBlockState(pos), 3);
+                            }
+                        } else if (be instanceof com.terrafront.block.entity.BuildingCoreBlockEntity coreBe) {
+                            if (coreBe.getOwnerFactionId() != null && coreBe.getOwnerFactionId().equals(newPlayerFactionId)) {
+                                coreBe.setDeactivated(false);
+                                coreBe.setChanged();
                                 level.sendBlockUpdated(pos, level.getBlockState(pos), level.getBlockState(pos), 3);
                             }
                         }
@@ -379,6 +482,10 @@ public final class PlayerConstructionTracker {
     }
 
     private void destroyTrackedBlockNow(ServerLevel level, BlockPos pos) {
+        if (level.getBlockEntity(pos) instanceof com.terrafront.block.entity.BuildingCoreBlockEntity coreBe) {
+            coreBe.salvageCleanly(level, null, false);
+            return;
+        }
         BlockState state = level.getBlockState(pos);
         BlockEntity be = level.getBlockEntity(pos);
         if (be instanceof Container container) {

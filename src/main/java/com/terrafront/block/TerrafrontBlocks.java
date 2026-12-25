@@ -33,35 +33,27 @@ public final class TerrafrontBlocks {
                     .noOcclusion()));
     public static final DeferredItem<BlockItem> COMMAND_TERMINAL_ITEM = TerrafrontItems.ITEMS.registerSimpleBlockItem("command_terminal", COMMAND_TERMINAL);
 
-    // --- Reward / Pristine Machinery Blocks & Items ---
-    public static final DeferredBlock<Block> SALVAGED_MORTAR_CORE = BLOCKS.registerSimpleBlock("salvaged_mortar_core",
-            BlockBehaviour.Properties.of()
-                    .mapColor(MapColor.METAL)
-                    .strength(5.0F, 1200.0F)
-                    .sound(SoundType.NETHERITE_BLOCK)
-                    .requiresCorrectToolForDrops());
-    public static final DeferredItem<BlockItem> SALVAGED_MORTAR_CORE_ITEM = TerrafrontItems.ITEMS.registerSimpleBlockItem("salvaged_mortar_core", SALVAGED_MORTAR_CORE);
-
-    public static final DeferredBlock<Block> HEAVY_PIVOT_BEARING = BLOCKS.registerSimpleBlock("heavy_pivot_bearing",
-            BlockBehaviour.Properties.of()
-                    .mapColor(MapColor.METAL)
-                    .strength(5.0F, 1200.0F)
-                    .sound(SoundType.NETHERITE_BLOCK)
-                    .requiresCorrectToolForDrops());
-    public static final DeferredItem<BlockItem> HEAVY_PIVOT_BEARING_ITEM = TerrafrontItems.ITEMS.registerSimpleBlockItem("heavy_pivot_bearing", HEAVY_PIVOT_BEARING);
-
     // --- Warhorn Tower Objective Block ---
-    public static final DeferredBlock<Block> WARHORN = BLOCKS.registerSimpleBlock("warhorn",
-            BlockBehaviour.Properties.of()
-                    .mapColor(MapColor.METAL)
-                    .strength(2.5F, 1.5F)
-                    .sound(SoundType.METAL));
+    public static final DeferredBlock<Block> WARHORN = BLOCKS.register("warhorn", () -> new WarhornBlock());
     public static final DeferredItem<BlockItem> WARHORN_ITEM = TerrafrontItems.ITEMS.registerSimpleBlockItem("warhorn", WARHORN);
 
     // --- Salvage Machinery Blocks (Armored during combat, disarmed on victory) ---
     public static final DeferredBlock<Block> COMMANDER_WAR_DESK = BLOCKS.register("commander_war_desk",
             () -> new SalvageMachineryBlock(SalvageMachineryBlock.SalvageType.WAR_DESK));
     public static final DeferredItem<BlockItem> COMMANDER_WAR_DESK_ITEM = TerrafrontItems.ITEMS.registerSimpleBlockItem("commander_war_desk", COMMANDER_WAR_DESK);
+
+    // --- Strategic Region Upgrade Building Cores ---
+    public static final DeferredBlock<BuildingCoreBlock> WARHORN_TOWER_CORE = BLOCKS.register("warhorn_tower_core",
+            () -> new BuildingCoreBlock(BuildingCoreType.WARHORN_TOWER));
+    public static final DeferredItem<BlockItem> WARHORN_TOWER_CORE_ITEM = TerrafrontItems.ITEMS.registerSimpleBlockItem("warhorn_tower_core", WARHORN_TOWER_CORE);
+
+    public static final DeferredBlock<BuildingCoreBlock> WATCHER_TOWER_CORE = BLOCKS.register("watcher_tower_core",
+            () -> new BuildingCoreBlock(BuildingCoreType.WATCHER_TOWER));
+    public static final DeferredItem<BlockItem> WATCHER_TOWER_CORE_ITEM = TerrafrontItems.ITEMS.registerSimpleBlockItem("watcher_tower_core", WATCHER_TOWER_CORE);
+
+    public static final DeferredBlock<BuildingCoreBlock> PATROL_BARRACKS_CORE = BLOCKS.register("patrol_barracks_core",
+            () -> new BuildingCoreBlock(BuildingCoreType.PATROL_BARRACKS));
+    public static final DeferredItem<BlockItem> PATROL_BARRACKS_CORE_ITEM = TerrafrontItems.ITEMS.registerSimpleBlockItem("patrol_barracks_core", PATROL_BARRACKS_CORE);
 
     // --- Heavy Emplacements ---
     public static final DeferredBlock<MortarBlock> MORTAR = BLOCKS.register("mortar", MortarBlock::new);
@@ -107,6 +99,9 @@ public final class TerrafrontBlocks {
                         // Core & Command Tools
                         output.accept(CLAIM_CORE_ITEM);
                         output.accept(COMMAND_TERMINAL_ITEM);
+                        output.accept(WARHORN_TOWER_CORE_ITEM);
+                        output.accept(WATCHER_TOWER_CORE_ITEM);
+                        output.accept(PATROL_BARRACKS_CORE_ITEM);
                         output.accept(TerrafrontItems.MAP_TERMINAL);
                         if (params.hasPermissions()) {
                             output.accept(TerrafrontItems.TESTING_MAP_TERMINAL);
@@ -134,8 +129,11 @@ public final class TerrafrontBlocks {
                         // Mission & Salvage Blocks / Items
                         output.accept(WARHORN_ITEM);
                         output.accept(COMMANDER_WAR_DESK_ITEM);
-                        output.accept(SALVAGED_MORTAR_CORE_ITEM);
-                        output.accept(HEAVY_PIVOT_BEARING_ITEM);
+                        output.accept(TerrafrontItems.MORTAR_BARREL);
+                        output.accept(TerrafrontItems.HEAVY_BEARING);
+                        output.accept(TerrafrontItems.ACOUSTIC_HORN);
+                        output.accept(TerrafrontItems.TACTICAL_DOCUMENTS);
+                        output.accept(TerrafrontItems.SCOUT_SPYGLASS);
 
                         // Bio-Stims
                         output.accept(TerrafrontItems.COMBAT_STIM);

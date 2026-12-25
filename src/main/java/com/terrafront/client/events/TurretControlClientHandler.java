@@ -108,7 +108,7 @@ public final class TurretControlClientHandler {
             solution = TurretControlMath.solveMortarArcAim(muzzlePos, lookDir, hitPoint);
             mortar.mirrorClientManualAim(solution.targetYaw(), solution.targetPitch());
         } else if (!isMortar && turret instanceof FriendlyBallistaBlockEntity ballista) {
-            Vec3 muzzlePos = new Vec3(turretPos.getX() + 0.5D, turretPos.getY() + 1.5625D, turretPos.getZ() + 0.5D);
+            Vec3 muzzlePos = TurretControlMath.computeBallistaMuzzleOrigin(turretPos, ballista.getCurrentYaw(), ballista.getCurrentPitch());
             solution = TurretControlMath.solveBallistaDirectAim(muzzlePos, lookDir, hitPoint);
             ballista.mirrorClientManualAim(solution.targetYaw(), solution.targetPitch());
         } else {
@@ -213,19 +213,15 @@ public final class TurretControlClientHandler {
             Vec3 entityRayEnd = (bestHit != null) ? bestHit : rayEnd;
             AABB box = new AABB(eyePos, entityRayEnd).inflate(1.0D);
             EntityHitResult entityHit = ProjectileUtil.getEntityHitResult(
-                    level,
                     player,
                     eyePos,
                     entityRayEnd,
                     box,
                     entity -> entity != player && entity != seat && !entity.isSpectator() && entity.isPickable(),
-                    0.3F
+                    bestDistSq
             );
             if (entityHit != null) {
-                double distSq = eyePos.distanceToSqr(entityHit.getLocation());
-                if (distSq < bestDistSq) {
-                    bestHit = entityHit.getLocation();
-                }
+                bestHit = entityHit.getLocation();
             }
         }
 

@@ -56,6 +56,18 @@ public final class MissionBlockEventHandler {
             com.terrafront.region.base.hq.HQGatePortcullisController.onBlockBroken(level, pos);
         }
 
+        // Player Building Core structures are strictly zero-drop (auto-patched by core)
+        if (com.terrafront.claim.PlayerBuildingBlockTracker.isTrackedPlayerBuildingBlock(level, pos)) {
+            event.setCanceled(true);
+            level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+            level.levelEvent(null, 2001, pos, Block.getId(state));
+            if (!player.isCreative()) {
+                player.getMainHandItem().mineBlock(level, state, pos, player);
+            }
+            com.terrafront.claim.PlayerBuildingBlockTracker.get(level).untrackBlock(pos);
+            return;
+        }
+
         // Signal Beacon redstone cores must never drop actual redstone blocks
         if (state.is(Blocks.REDSTONE_BLOCK)
                 && MountainBeaconBastionMissionHandler.isTrackedBeaconCore(level, rx, rz, sx, sz, pos)) {
@@ -113,6 +125,13 @@ public final class MissionBlockEventHandler {
             com.terrafront.region.base.PersistentBaseProtectionManager.markBasePotentiallyDamaged(rx, rz);
 
             BlockState state = level.getBlockState(pos);
+            if (com.terrafront.claim.PlayerBuildingBlockTracker.isTrackedPlayerBuildingBlock(level, pos)) {
+                it.remove();
+                level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+                level.levelEvent(null, 2001, pos, Block.getId(state));
+                com.terrafront.claim.PlayerBuildingBlockTracker.get(level).untrackBlock(pos);
+                continue;
+            }
             if (state.is(Blocks.REDSTONE_BLOCK)
                     && MountainBeaconBastionMissionHandler.isTrackedBeaconCore(level, rx, rz, sx, sz, pos)) {
                 it.remove();
@@ -161,7 +180,15 @@ public final class MissionBlockEventHandler {
     }
 
     private static boolean isTrackedBeaconRedstone(ServerLevel level, BlockPos pos) {
-        if (!level.hasChunkAt(pos) || !level.getBlockState(pos).is(Blocks.REDSTONE_BLOCK)) {
+        if (!level.hasChunkAt(pos)) {
+            return false;
+        }
+        BlockState st = level.getBlockState(pos);
+        if (st.getBlock() instanceof com.terrafront.block.BuildingCoreBlock
+                || com.terrafront.claim.PlayerBuildingBlockTracker.isTrackedPlayerBuildingBlock(level, pos)) {
+            return true;
+        }
+        if (!st.is(Blocks.REDSTONE_BLOCK)) {
             return false;
         }
         SubRegionPos subPos = SubRegionPos.fromChunk(pos.getX() >> 4, pos.getZ() >> 4);

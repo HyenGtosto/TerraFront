@@ -2,6 +2,9 @@ package com.terrafront.block;
 
 import com.terrafront.block.entity.MortarBlockEntity;
 import com.terrafront.block.entity.TerrafrontBlockEntities;
+import com.terrafront.item.TerrafrontItems;
+import com.terrafront.mission.biome.BiomeMissionSiteHelper;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
@@ -35,7 +38,7 @@ import org.jetbrains.annotations.Nullable;
  * Characteristics:
  * - Immune to mining damage (hardness -1.0F / 0 destroy progress).
  * - Weak to explosives (TNT / heavy explosions break it).
- * - Underneath the base is a salvageable reward block (SalvageMachineryBlock.MORTAR_MOUNT).
+ * - Drops a blast-immune Mortar Barrel crafting item when destroyed by explosives.
  */
 public class MortarBlock extends Block implements EntityBlock {
 
@@ -87,6 +90,8 @@ public class MortarBlock extends Block implements EntityBlock {
             serverLevel.sendParticles(ParticleTypes.CAMPFIRE_COSY_SMOKE, pos.getX() + 0.5D, pos.getY() + 1.0D, pos.getZ() + 0.5D, 15, 0.6D, 0.6D, 0.6D, 0.08D);
             serverLevel.playSound(null, pos, SoundEvents.ANVIL_DESTROY, SoundSource.BLOCKS, 2.5F, 0.8F);
             serverLevel.playSound(null, pos, SoundEvents.GENERIC_EXPLODE.value(), SoundSource.BLOCKS, 3.0F, 0.9F);
+            BiomeMissionSiteHelper.dropProtectedChestLoot(
+                    serverLevel, pos, List.of(new ItemStack(TerrafrontItems.MORTAR_BARREL.get(), 1)));
         }
         super.onBlockExploded(state, level, pos, explosion);
     }

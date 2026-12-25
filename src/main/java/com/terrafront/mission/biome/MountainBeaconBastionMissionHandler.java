@@ -549,6 +549,14 @@ public final class MountainBeaconBastionMissionHandler implements MissionObjecti
         }
         ActiveCampaignMissionManager.disperseTrackedEntitiesOnCleanup(level, progress);
         if (!progress.isCompleted()) {
+            for (BlockPos p : progress.structureBlockPositions()) {
+                if (level.hasChunkAt(p)
+                        && level.getBlockEntity(p) instanceof net.minecraft.world.level.block.entity.ChestBlockEntity chest) {
+                    chest.setLootTable(null, 0L);
+                    chest.clearContent();
+                    chest.setChanged();
+                }
+            }
             progress.setPhaseIndex(0);
         }
     }

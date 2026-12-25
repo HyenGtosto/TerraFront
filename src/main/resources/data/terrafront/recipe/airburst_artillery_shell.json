@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "RFR",
+    "ITI",
+    "IFI"
+  ],
+  "key": {
+    "R": { "item": "minecraft:redstone" },
+    "F": { "item": "minecraft:flint" },
+    "I": { "tag": "c:ingots/iron" },
+    "T": { "item": "minecraft:tnt" }
+  },
+  "result": {
+    "id": "terrafront:airburst_artillery_shell",
+    "count": 3
+  }
+}

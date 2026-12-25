@@ -426,6 +426,16 @@ public final class ArtilleryBatteryMissionHandler implements MissionObjectiveHan
             ActiveSubRegionProgress progress
     ) {
         batteryDataMap.remove(progress.missionInstanceId());
+        if (!progress.isCompleted()) {
+            for (BlockPos p : progress.structureBlockPositions()) {
+                if (level.hasChunkAt(p)
+                        && level.getBlockEntity(p) instanceof net.minecraft.world.level.block.entity.ChestBlockEntity chest) {
+                    chest.setLootTable(null, 0L);
+                    chest.clearContent();
+                    chest.setChanged();
+                }
+            }
+        }
         ActiveCampaignMissionManager.disperseTrackedEntitiesOnCleanup(level, progress);
         progress.setPhaseIndex(0);
     }

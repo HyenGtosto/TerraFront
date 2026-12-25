@@ -56,6 +56,11 @@ public final class MountainMissionStructures {
     private static final ResourceLocation MOUNTAIN_LOOKOUT_POST_TEMPLATE =
             ResourceLocation.fromNamespaceAndPath(Terrafront.MOD_ID, "mountain/mountain_lookout_post");
 
+    public static final ResourceKey<LootTable> LOOT_LOOKOUT_POST = ResourceKey.create(
+            Registries.LOOT_TABLE, ResourceLocation.fromNamespaceAndPath(Terrafront.MOD_ID, "chests/mountain_lookout_post"));
+    public static final ResourceKey<LootTable> LOOT_BEACON_BASTION = ResourceKey.create(
+            Registries.LOOT_TABLE, ResourceLocation.fromNamespaceAndPath(Terrafront.MOD_ID, "chests/mountain_beacon_bastion"));
+
     /**
      * Places the native NBT Summit Observation Post structure template (13x24x13) with stepped
      * downward foundations under leg columns and the ground entrance pad.
@@ -150,9 +155,9 @@ public final class MountainMissionStructures {
                         }
                         if (state.is(Blocks.CHEST)) {
                             rewardChestPos = immutable;
-                            if (level.getBlockEntity(immutable) instanceof ChestBlockEntity chest) {
-                                populateLookoutPostChest(chest, level.getRandom());
-                            }
+                            ForestMissionStructures.assignChestLootTable(
+                                    level, immutable, LOOT_LOOKOUT_POST,
+                                    com.terrafront.mission.WeightedMissionSelector.mix64(immutable.asLong() ^ level.getSeed()));
                         } else if (immutable.getY() >= upperStartY) {
                             upperHousing.add(immutable);
                         }
@@ -467,6 +472,10 @@ public final class MountainMissionStructures {
                         }
                         if (state.is(Blocks.REDSTONE_BLOCK)) {
                             corePositions.add(immutable);
+                        } else if (state.is(Blocks.CHEST)) {
+                            ForestMissionStructures.assignChestLootTable(
+                                    level, immutable, LOOT_BEACON_BASTION,
+                                    com.terrafront.mission.WeightedMissionSelector.mix64(immutable.asLong() ^ level.getSeed()));
                         }
                     }
                 }

@@ -1,0 +1,21 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "IDI",
+    "WCW",
+    "SRS"
+  ],
+  "key": {
+    "I": { "item": "minecraft:iron_ingot" },
+    "D": { "item": "terrafront:tactical_documents" },
+    "W": { "item": "minecraft:blue_wool" },
+    "C": { "item": "minecraft:iron_sword" },
+    "S": { "item": "minecraft:cobblestone" },
+    "R": { "item": "minecraft:redstone_block" }
+  },
+  "result": {
+    "id": "terrafront:patrol_barracks_core",
+    "count": 1
+  }
+}

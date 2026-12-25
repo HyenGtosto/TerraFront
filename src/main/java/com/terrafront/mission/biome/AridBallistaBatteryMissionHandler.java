@@ -366,12 +366,6 @@ public final class AridBallistaBatteryMissionHandler implements MissionObjective
         int destroyedCount = siteData.totalBallistas - siteData.remainingBallistas.size();
         progress.setSecondaryCurrentProgress(Math.max(progress.secondaryCurrentProgress() + 1, destroyedCount));
 
-        // Blast-immune Ballista salvage (1 Heavy Pivot Bearing, 2-4 Iron Ingots)
-        List<ItemStack> salvage = new ArrayList<>();
-        salvage.add(new ItemStack(TerrafrontBlocks.HEAVY_PIVOT_BEARING.get(), 1));
-        salvage.add(new ItemStack(Items.IRON_INGOT, 2 + level.random.nextInt(3)));
-        BiomeMissionSiteHelper.dropProtectedChestLoot(level, ballistaPos, salvage);
-
         ActiveCampaignMissionManager.notifyAttackingPlayersActionbar(
                 level, regionX, regionZ, "actionbar.terrafront.mission.ballista_destroyed",
                 progress.secondaryCurrentProgress(), Math.max(1, progress.secondaryTargetProgress()));

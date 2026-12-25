@@ -217,6 +217,36 @@ public final class ModEntities {
                             .updateInterval(1)
                             .build("pillager_assault_boat"));
 
+    public static final DeferredHolder<EntityType<?>, EntityType<com.terrafront.entity.humanity.VillagerSpotterEntity>> VILLAGER_SPOTTER =
+            ENTITY_TYPES.register("villager_spotter", () ->
+                    EntityType.Builder.of(com.terrafront.entity.humanity.VillagerSpotterEntity::new, MobCategory.CREATURE)
+                            .sized(0.6f, 1.95f)
+                            .clientTrackingRange(10)
+                            .build("villager_spotter"));
+
+    public static final DeferredHolder<EntityType<?>, EntityType<com.terrafront.entity.humanity.VillagerWarriorEntity>> VILLAGER_WARRIOR =
+            ENTITY_TYPES.register("villager_warrior", () ->
+                    EntityType.Builder.of(com.terrafront.entity.humanity.VillagerWarriorEntity::new, MobCategory.CREATURE)
+                            .sized(0.6f, 1.95f)
+                            .clientTrackingRange(10)
+                            .build("villager_warrior"));
+
+    public static final DeferredHolder<EntityType<?>, EntityType<com.terrafront.entity.humanity.VillagerMarksmanEntity>> VILLAGER_MARKSMAN =
+            ENTITY_TYPES.register("villager_marksman", () ->
+                    EntityType.Builder.of(com.terrafront.entity.humanity.VillagerMarksmanEntity::new, MobCategory.CREATURE)
+                            .sized(0.6f, 1.95f)
+                            .clientTrackingRange(10)
+                            .build("villager_marksman"));
+
+    public static final DeferredHolder<EntityType<?>, EntityType<com.terrafront.entity.projectile.SpotterSpectralArrowEntity>> SPOTTER_SPECTRAL_ARROW =
+            ENTITY_TYPES.register("spotter_spectral_arrow", () ->
+                    EntityType.Builder.<com.terrafront.entity.projectile.SpotterSpectralArrowEntity>of(
+                                    com.terrafront.entity.projectile.SpotterSpectralArrowEntity::new, MobCategory.MISC)
+                            .sized(0.5f, 0.5f)
+                            .clientTrackingRange(20)
+                            .updateInterval(1)
+                            .build("spotter_spectral_arrow"));
+
     private ModEntities() {
     }
 
@@ -241,5 +271,8 @@ public final class ModEntities {
         event.put(PILLAGER_LEGIONNAIRE.get(), PillagerLegionnaireEntity.createAttributes().build());
         event.put(PILLAGER_PATROL_BOAT.get(), PillagerPatrolBoatEntity.createAttributes().build());
         event.put(PILLAGER_ASSAULT_BOAT.get(), PillagerAssaultBoatEntity.createAttributes().build());
+        event.put(VILLAGER_SPOTTER.get(), com.terrafront.entity.humanity.VillagerSpotterEntity.createAttributes().build());
+        event.put(VILLAGER_WARRIOR.get(), com.terrafront.entity.humanity.VillagerWarriorEntity.createAttributes().build());
+        event.put(VILLAGER_MARKSMAN.get(), com.terrafront.entity.humanity.VillagerMarksmanEntity.createAttributes().build());
     }
 }

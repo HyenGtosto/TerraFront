@@ -196,11 +196,13 @@ public class EmplacementSeatEntity extends Entity {
         }
         BlockPos turretPos = getTurretPos();
         float yaw = 0.0F;
+        float pitch = 0.0F;
         if (level().isLoaded(turretPos)
                 && level().getBlockEntity(turretPos) instanceof AbstractPlayerFortificationBlockEntity turret) {
             yaw = turret.getCurrentYaw();
+            pitch = turret.getCurrentPitch();
         }
-        Vec3 seatPos = TurretControlMath.computeWallSafeSeatPosition(level(), turretPos, yaw, isMortar());
+        Vec3 seatPos = TurretControlMath.computeWallSafeSeatPosition(level(), turretPos, yaw, pitch, isMortar());
         callback.accept(passenger, seatPos.x, seatPos.y, seatPos.z);
     }
 
@@ -208,11 +210,13 @@ public class EmplacementSeatEntity extends Entity {
     public Vec3 getDismountLocationForPassenger(LivingEntity passenger) {
         BlockPos turretPos = getTurretPos();
         float yaw = 0.0F;
+        float pitch = 0.0F;
         if (level().isLoaded(turretPos)
                 && level().getBlockEntity(turretPos) instanceof AbstractPlayerFortificationBlockEntity turret) {
             yaw = turret.getCurrentYaw();
+            pitch = turret.getCurrentPitch();
         }
-        Vec3 seatPos = TurretControlMath.computeWallSafeSeatPosition(level(), turretPos, yaw, isMortar());
+        Vec3 seatPos = TurretControlMath.computeWallSafeSeatPosition(level(), turretPos, yaw, pitch, isMortar());
         BlockPos base = BlockPos.containing(seatPos.x, Math.floor(seatPos.y), seatPos.z);
 
         Vec3 direct = DismountHelper.findSafeDismountLocation(passenger.getType(), level(), base, false);

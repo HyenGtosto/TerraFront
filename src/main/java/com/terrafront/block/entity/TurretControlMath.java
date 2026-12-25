@@ -23,6 +23,10 @@ public final class TurretControlMath {
 
     public static final double BALLISTA_SEAT_RADIUS = 1.55D;
     public static final double BALLISTA_SEAT_Y_OFFSET = 1.25D;
+    public static final double BALLISTA_TRUNNION_Y = 1.5625D;                 // 25/16 blocks ("Ballista" bone pivot)
+    public static final double BALLISTA_RAIL_HEIGHT_ABOVE_TRUNNION = 0.640625D; // (35.25 - 25.0)/16 ("Bolt" channel)
+    public static final double BALLISTA_EYE_ABOVE_RAIL = 0.50D;               // clears bolt fletching above firing line
+    public static final double BALLISTA_PLAYER_EYE_HEIGHT = 1.62D;
 
     public static final double MORTAR_SEAT_RADIUS = 1.55D;
     public static final double MORTAR_SEAT_REAR_OFFSET = 0.25D;
@@ -61,19 +65,46 @@ public final class TurretControlMath {
     }
 
     /**
-     * Computes the ideal world-space rider seat position orbiting the turret center.
+     * Computes the world-space origin of the Ballista's physical bolt rail rotated around its trunnion pivot.
+     */
+    public static Vec3 computeBallistaMuzzleOrigin(BlockPos turretPos, float turretYawDeg, float turretPitchDeg) {
+        double yawRad = Math.toRadians(turretYawDeg);
+        double pitchRad = Math.toRadians(turretPitchDeg);
+
+        double upX = -Math.sin(yawRad) * Math.sin(pitchRad);
+        double upY = Math.cos(pitchRad);
+        double upZ = Math.cos(yawRad) * Math.sin(pitchRad);
+
+        return new Vec3(
+                turretPos.getX() + 0.5D + upX * BALLISTA_RAIL_HEIGHT_ABOVE_TRUNNION,
+                turretPos.getY() + BALLISTA_TRUNNION_Y + upY * BALLISTA_RAIL_HEIGHT_ABOVE_TRUNNION,
+                turretPos.getZ() + 0.5D + upZ * BALLISTA_RAIL_HEIGHT_ABOVE_TRUNNION
+        );
+    }
+
+    /**
+     * Computes the ideal world-space rider seat position orbiting the turret center at level pitch.
      * Forward vector at yaw = 0 is North (0, 0, -1), rotating clockwise toward East (+1, 0, 0) at yaw = 90.
      * Ballista seats sit on the rear side; Mortar seats sit on the left side beside the breech.
      */
     public static Vec3 computeSeatPosition(BlockPos turretPos, float turretYawDeg, boolean isMortar) {
+        return computeSeatPosition(turretPos, turretYawDeg, 0.0F, isMortar);
+    }
+
+    /**
+     * Computes the ideal world-space rider seat position orbiting the turret center.
+     * Ballista seats track turret pitch around the trunnion pivot so the player rises when looking down
+     * and lowers when looking up, keeping eyes aligned slightly above the physical bolt firing line.
+     * Mortar seats orbit in yaw only on the left side beside the breech.
+     */
+    public static Vec3 computeSeatPosition(BlockPos turretPos, float turretYawDeg, float turretPitchDeg, boolean isMortar) {
         double cx = turretPos.getX() + 0.5D;
         double cz = turretPos.getZ() + 0.5D;
         double yawRad = Math.toRadians(turretYawDeg);
 
-        double rearX = -Math.sin(yawRad);
-        double rearZ = Math.cos(yawRad);
-
         if (isMortar) {
+            double rearX = -Math.sin(yawRad);
+            double rearZ = Math.cos(yawRad);
             double leftX = -Math.cos(yawRad);
             double leftZ = -Math.sin(yawRad);
             return new Vec3(
@@ -83,19 +114,39 @@ public final class TurretControlMath {
             );
         }
 
-        return new Vec3(
-                cx + rearX * BALLISTA_SEAT_RADIUS,
-                turretPos.getY() + BALLISTA_SEAT_Y_OFFSET,
-                cz + rearZ * BALLISTA_SEAT_RADIUS
-        );
+        double pitchRad = Math.toRadians(Mth.clamp(
+                turretPitchDeg, FriendlyBallistaBlockEntity.MIN_PITCH, FriendlyBallistaBlockEntity.MAX_PITCH));
+        double fwdX = Math.sin(yawRad) * Math.cos(pitchRad);
+        double fwdY = Math.sin(pitchRad);
+        double fwdZ = -Math.cos(yawRad) * Math.cos(pitchRad);
+
+        double upX = -Math.sin(yawRad) * Math.sin(pitchRad);
+        double upY = Math.cos(pitchRad);
+        double upZ = Math.cos(yawRad) * Math.sin(pitchRad);
+
+        double eyeHeightAboveTrunnion = BALLISTA_RAIL_HEIGHT_ABOVE_TRUNNION + BALLISTA_EYE_ABOVE_RAIL;
+        double eyeX = cx - fwdX * BALLISTA_SEAT_RADIUS + upX * eyeHeightAboveTrunnion;
+        double eyeY = (turretPos.getY() + BALLISTA_TRUNNION_Y) - fwdY * BALLISTA_SEAT_RADIUS + upY * eyeHeightAboveTrunnion;
+        double eyeZ = cz - fwdZ * BALLISTA_SEAT_RADIUS + upZ * eyeHeightAboveTrunnion;
+        double seatY = Math.max(turretPos.getY(), eyeY - BALLISTA_PLAYER_EYE_HEIGHT);
+
+        return new Vec3(eyeX, seatY, eyeZ);
+    }
+
+    /**
+     * Computes a wall-safe seat position at level pitch by pulling the orbiting seat inward if a solid
+     * outer block obstructs the radial path from the turret center.
+     */
+    public static Vec3 computeWallSafeSeatPosition(Level level, BlockPos turretPos, float turretYawDeg, boolean isMortar) {
+        return computeWallSafeSeatPosition(level, turretPos, turretYawDeg, 0.0F, isMortar);
     }
 
     /**
      * Computes a wall-safe seat position by pulling the orbiting seat inward if a solid
      * outer block obstructs the radial path from the turret center.
      */
-    public static Vec3 computeWallSafeSeatPosition(Level level, BlockPos turretPos, float turretYawDeg, boolean isMortar) {
-        Vec3 ideal = computeSeatPosition(turretPos, turretYawDeg, isMortar);
+    public static Vec3 computeWallSafeSeatPosition(Level level, BlockPos turretPos, float turretYawDeg, float turretPitchDeg, boolean isMortar) {
+        Vec3 ideal = computeSeatPosition(turretPos, turretYawDeg, turretPitchDeg, isMortar);
         if (level == null) {
             return ideal;
         }

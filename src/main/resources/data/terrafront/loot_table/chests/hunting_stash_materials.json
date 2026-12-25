@@ -4,9 +4,10 @@
     {
       "rolls": {
         "type": "minecraft:uniform",
-        "min": 3,
-        "max": 5
+        "min": 1.0,
+        "max": 2.0
       },
+      "bonus_rolls": 0.0,
       "entries": [
         {
           "type": "minecraft:item",
@@ -17,9 +18,10 @@
               "function": "minecraft:set_count",
               "count": {
                 "type": "minecraft:uniform",
-                "min": 12,
-                "max": 24
-              }
+                "min": 6.0,
+                "max": 12.0
+              },
+              "add": false
             }
           ]
         },
@@ -32,9 +34,10 @@
               "function": "minecraft:set_count",
               "count": {
                 "type": "minecraft:uniform",
-                "min": 12,
-                "max": 24
-              }
+                "min": 6.0,
+                "max": 12.0
+              },
+              "add": false
             }
           ]
         },
@@ -47,9 +50,10 @@
               "function": "minecraft:set_count",
               "count": {
                 "type": "minecraft:uniform",
-                "min": 16,
-                "max": 32
-              }
+                "min": 8.0,
+                "max": 16.0
+              },
+              "add": false
             }
           ]
         },
@@ -62,9 +66,10 @@
               "function": "minecraft:set_count",
               "count": {
                 "type": "minecraft:uniform",
-                "min": 16,
-                "max": 32
-              }
+                "min": 8.0,
+                "max": 14.0
+              },
+              "add": false
             }
           ]
         },
@@ -77,9 +82,10 @@
               "function": "minecraft:set_count",
               "count": {
                 "type": "minecraft:uniform",
-                "min": 12,
-                "max": 24
-              }
+                "min": 6.0,
+                "max": 12.0
+              },
+              "add": false
             }
           ]
         },
@@ -92,9 +98,10 @@
               "function": "minecraft:set_count",
               "count": {
                 "type": "minecraft:uniform",
-                "min": 6,
-                "max": 12
-              }
+                "min": 4.0,
+                "max": 8.0
+              },
+              "add": false
             }
           ]
         },
@@ -107,13 +114,15 @@
               "function": "minecraft:set_count",
               "count": {
                 "type": "minecraft:uniform",
-                "min": 6,
-                "max": 12
-              }
+                "min": 4.0,
+                "max": 8.0
+              },
+              "add": false
             }
           ]
         }
       ]
     }
-  ]
+  ],
+  "random_sequence": "terrafront:chests/hunting_stash_materials"
 }

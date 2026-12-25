@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "   ",
+    "ITI",
+    "IGI"
+  ],
+  "key": {
+    "I": { "tag": "c:ingots/iron" },
+    "T": { "item": "minecraft:tnt" },
+    "G": { "item": "minecraft:gunpowder" }
+  },
+  "result": {
+    "id": "terrafront:he_artillery_shell",
+    "count": 2
+  }
+}

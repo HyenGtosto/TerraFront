@@ -42,6 +42,9 @@ public final class TerrafrontSounds {
     public static final DeferredHolder<SoundEvent, SoundEvent> BALLISTA_BOLT_HIT =
             registerFixedRange("entity.ballista_bolt.hit", 64.0F);
 
+    public static final DeferredHolder<SoundEvent, SoundEvent> WARHORN_TOWER_ALERT =
+            registerFixedRange("block.warhorn_tower.alert", 256.0F);
+
     public static final DeferredHolder<SoundEvent, SoundEvent> MUSIC_PILLAGER_MISSION_1_START =
             registerVariable("music.pillager_mission_1.start");
     public static final DeferredHolder<SoundEvent, SoundEvent> MUSIC_PILLAGER_MISSION_1_LOOP =

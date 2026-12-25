@@ -70,6 +70,9 @@ public class PillagerAttackStrategy implements FactionAttackStrategy {
                 if (regions.hasArmyAt(candidate.sourceRegionX(), candidate.sourceRegionZ())) {
                     retScore = (retScore * 3.0D) + 60.0D;
                 }
+                if (hasWatcherStealth(context, candidate.targetRegionX(), candidate.targetRegionZ())) {
+                    retScore *= WATCHER_TARGET_WEIGHT_MULT;
+                }
                 retaliationCandidates.add(new ScoredCandidate(candidate, retScore));
             }
         }
@@ -178,6 +181,9 @@ public class PillagerAttackStrategy implements FactionAttackStrategy {
                 if (sourceHasArmy) {
                     t1Score = (t1Score * 3.0D) + 60.0D;
                 }
+                if (hasWatcherStealth(context, targetX, targetZ)) {
+                    t1Score *= WATCHER_TARGET_WEIGHT_MULT;
+                }
                 tier1DirectHumanity.add(new ScoredCandidate(candidate, t1Score));
             } else {
                 if (sourceHasArmy) {
@@ -272,6 +278,15 @@ public class PillagerAttackStrategy implements FactionAttackStrategy {
         while (angle > Math.PI) angle -= 2 * Math.PI;
         while (angle < -Math.PI) angle += 2 * Math.PI;
         return angle;
+    }
+
+    public static final double WATCHER_TARGET_WEIGHT_MULT = 0.85D;
+
+    private static boolean hasWatcherStealth(AttackContext context, int rx, int rz) {
+        return context.level() != null
+                && getRawOrSavedRegionState(context, rx, rz).owner() == Faction.HUMANITY
+                && com.terrafront.claim.PlayerConstructionTracker.getInstance()
+                        .hasOperationalWatcherTower(context.level(), rx, rz);
     }
 
     private record ScoredCandidate(AttackCandidate candidate, double score) {}

@@ -2,11 +2,16 @@ package com.terrafront.block;
 
 import com.terrafront.block.entity.PillagerBallistaBlockEntity;
 import com.terrafront.block.entity.TerrafrontBlockEntities;
+import com.terrafront.item.TerrafrontItems;
+import com.terrafront.mission.biome.BiomeMissionSiteHelper;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Explosion;
 import net.minecraft.world.level.Level;
@@ -65,8 +70,25 @@ public class PillagerBallistaBlock extends Block implements EntityBlock {
             serverLevel.sendParticles(ParticleTypes.CAMPFIRE_COSY_SMOKE, pos.getX() + 0.5D, pos.getY() + 1.0D, pos.getZ() + 0.5D, 15, 0.6D, 0.6D, 0.6D, 0.08D);
             serverLevel.playSound(null, pos, SoundEvents.ZOMBIE_BREAK_WOODEN_DOOR, SoundSource.BLOCKS, 2.5F, 0.75F);
             serverLevel.playSound(null, pos, SoundEvents.ANVIL_DESTROY, SoundSource.BLOCKS, 2.0F, 0.85F);
+            BiomeMissionSiteHelper.dropProtectedChestLoot(
+                    serverLevel, pos, List.of(new ItemStack(TerrafrontItems.HEAVY_BEARING.get(), 1)));
         }
         super.onBlockExploded(state, level, pos, explosion);
+    }
+
+    @Override
+    public void playerDestroy(
+            Level level,
+            Player player,
+            BlockPos pos,
+            BlockState state,
+            @Nullable BlockEntity blockEntity,
+            ItemStack tool
+    ) {
+        super.playerDestroy(level, player, pos, state, blockEntity, tool);
+        if (!level.isClientSide() && level instanceof ServerLevel serverLevel && !player.isCreative()) {
+            popResource(serverLevel, pos, new ItemStack(TerrafrontItems.HEAVY_BEARING.get(), 1));
+        }
     }
 
     @Override

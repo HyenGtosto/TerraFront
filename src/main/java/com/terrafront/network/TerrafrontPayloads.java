@@ -66,6 +66,8 @@ public final class TerrafrontPayloads {
                 TurretManualFirePayload::handle);
         registrar.playToServer(OpenMountedTurretMenuPayload.TYPE, OpenMountedTurretMenuPayload.STREAM_CODEC,
                 OpenMountedTurretMenuPayload::handle);
+        registrar.playToServer(SalvageBuildingCorePayload.TYPE, SalvageBuildingCorePayload.STREAM_CODEC,
+                SalvageBuildingCorePayload::handle);
     }
 
     private static void registerDedicatedServerS2CPayloads(PayloadRegistrar registrar) {

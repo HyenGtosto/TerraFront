@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    " B ",
+    "IPI",
+    "IRI"
+  ],
+  "key": {
+    "B": { "item": "terrafront:mortar_barrel" },
+    "I": { "item": "minecraft:iron_block" },
+    "P": { "tag": "c:ingots/iron" },
+    "R": { "item": "minecraft:redstone_block" }
+  },
+  "result": {
+    "id": "terrafront:friendly_mortar",
+    "count": 1
+  }
+}

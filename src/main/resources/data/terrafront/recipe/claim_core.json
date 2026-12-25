@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "IDI",
+    "DRD",
+    "IDI"
+  ],
+  "key": {
+    "D": { "tag": "c:gems/diamond" },
+    "I": { "tag": "c:ingots/iron" },
+    "R": { "item": "minecraft:redstone_block" }
+  },
+  "result": {
+    "id": "terrafront:claim_core",
+    "count": 1
+  }
+}

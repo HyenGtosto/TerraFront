@@ -68,6 +68,21 @@ public final class AlliedFactionHelper {
         if (a == null || b == null || a == b) return true;
 
         if (a instanceof LivingEntity livingA && b instanceof LivingEntity livingB) {
+            // 0. Friendly Humanity villager guards are allied with each other and same-faction players
+            if (livingA instanceof com.terrafront.entity.humanity.AbstractHumanityGuardEntity gA
+                    && livingB instanceof com.terrafront.entity.humanity.AbstractHumanityGuardEntity gB) {
+                return gA.getOwnerFactionId() == null || gB.getOwnerFactionId() == null
+                        || gA.getOwnerFactionId().equals(gB.getOwnerFactionId());
+            }
+            if (livingA instanceof com.terrafront.entity.humanity.AbstractHumanityGuardEntity guard
+                    && livingB instanceof net.minecraft.world.entity.player.Player player) {
+                return isPlayerAlliedWithGuard(player, guard);
+            }
+            if (livingB instanceof com.terrafront.entity.humanity.AbstractHumanityGuardEntity guard
+                    && livingA instanceof net.minecraft.world.entity.player.Player player) {
+                return isPlayerAlliedWithGuard(player, guard);
+            }
+
             // 1. Both are Pillagers / Raiders / Illagers (Pillager Conquerors faction)
             if (isPillager(livingA) && isPillager(livingB)) {
                 return true;
@@ -98,6 +113,19 @@ public final class AlliedFactionHelper {
             }
         }
 
+        return false;
+    }
+
+    private static boolean isPlayerAlliedWithGuard(net.minecraft.world.entity.player.Player player,
+                                                   com.terrafront.entity.humanity.AbstractHumanityGuardEntity guard) {
+        if (guard.getOwnerFactionId() == null) {
+            return true;
+        }
+        if (player.level() instanceof net.minecraft.server.level.ServerLevel sl) {
+            com.terrafront.faction.PlayerFaction pf =
+                    com.terrafront.faction.PlayerFactionData.get(sl).getFactionByPlayer(player.getUUID());
+            return pf != null && guard.getOwnerFactionId().equals(pf.getId());
+        }
         return false;
     }
 

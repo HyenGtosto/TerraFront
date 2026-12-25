@@ -4,9 +4,10 @@
     {
       "rolls": {
         "type": "minecraft:uniform",
-        "min": 4,
-        "max": 7
+        "min": 2.0,
+        "max": 3.0
       },
+      "bonus_rolls": 0.0,
       "entries": [
         {
           "type": "minecraft:item",
@@ -17,9 +18,10 @@
               "function": "minecraft:set_count",
               "count": {
                 "type": "minecraft:uniform",
-                "min": 5,
-                "max": 10
-              }
+                "min": 2.0,
+                "max": 5.0
+              },
+              "add": false
             }
           ]
         },
@@ -32,9 +34,10 @@
               "function": "minecraft:set_count",
               "count": {
                 "type": "minecraft:uniform",
-                "min": 5,
-                "max": 12
-              }
+                "min": 2.0,
+                "max": 5.0
+              },
+              "add": false
             }
           ]
         },
@@ -47,9 +50,10 @@
               "function": "minecraft:set_count",
               "count": {
                 "type": "minecraft:uniform",
-                "min": 16,
-                "max": 32
-              }
+                "min": 8.0,
+                "max": 16.0
+              },
+              "add": false
             }
           ]
         },
@@ -62,9 +66,10 @@
               "function": "minecraft:set_count",
               "count": {
                 "type": "minecraft:uniform",
-                "min": 4,
-                "max": 8
-              }
+                "min": 2.0,
+                "max": 5.0
+              },
+              "add": false
             }
           ]
         },
@@ -77,9 +82,10 @@
               "function": "minecraft:set_count",
               "count": {
                 "type": "minecraft:uniform",
-                "min": 8,
-                "max": 16
-              }
+                "min": 4.0,
+                "max": 8.0
+              },
+              "add": false
             }
           ]
         },
@@ -92,58 +98,63 @@
               "function": "minecraft:set_count",
               "count": {
                 "type": "minecraft:uniform",
-                "min": 3,
-                "max": 6
-              }
+                "min": 1.0,
+                "max": 3.0
+              },
+              "add": false
             }
           ]
         },
         {
           "type": "minecraft:item",
           "name": "terrafront:giant_bolt_bundle",
-          "weight": 4
+          "weight": 2
         },
         {
           "type": "minecraft:item",
           "name": "minecraft:crossbow",
-          "weight": 4
+          "weight": 2
         }
       ]
     },
     {
-      "rolls": 1,
+      "rolls": 1.0,
+      "bonus_rolls": 0.0,
       "entries": [
+        {
+          "type": "minecraft:empty",
+          "weight": 6
+        },
         {
           "type": "minecraft:item",
           "name": "terrafront:smoke_artillery_shell",
-          "weight": 6,
+          "weight": 3,
           "functions": [
             {
               "function": "minecraft:set_count",
               "count": {
                 "type": "minecraft:uniform",
-                "min": 1,
-                "max": 3
-              }
+                "min": 1.0,
+                "max": 2.0
+              },
+              "add": false
             }
           ]
         },
         {
           "type": "minecraft:item",
           "name": "terrafront:he_artillery_shell",
-          "weight": 4,
+          "weight": 2,
           "functions": [
             {
               "function": "minecraft:set_count",
-              "count": {
-                "type": "minecraft:uniform",
-                "min": 1,
-                "max": 2
-              }
+              "count": 1.0,
+              "add": false
             }
           ]
         }
       ]
     }
-  ]
+  ],
+  "random_sequence": "terrafront:chests/river_cargo_barge"
 }

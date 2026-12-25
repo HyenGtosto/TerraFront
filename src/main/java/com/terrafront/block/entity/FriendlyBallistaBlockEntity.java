@@ -255,6 +255,12 @@ public class FriendlyBallistaBlockEntity extends AbstractPlayerFortificationBloc
         if (target instanceof Player player && player.isCreative()) {
             return false;
         }
+        if (target instanceof com.terrafront.entity.humanity.AbstractHumanityGuardEntity guard) {
+            if (this.ownerFactionId == null || guard.getOwnerFactionId() == null
+                    || this.ownerFactionId.equals(guard.getOwnerFactionId())) {
+                return false;
+            }
+        }
 
         boolean isHostile = (target instanceof Monster) || (target instanceof Raider);
         if (target instanceof Player player && this.level instanceof ServerLevel serverLevel) {
@@ -344,9 +350,10 @@ public class FriendlyBallistaBlockEntity extends AbstractPlayerFortificationBloc
         double vz = dirZ * MUZZLE_VELOCITY;
 
         double spawnOffset = 1.6D;
-        double spawnX = worldPosition.getX() + 0.5D + dirX * spawnOffset;
-        double spawnY = worldPosition.getY() + 1.5625D + dirY * spawnOffset;
-        double spawnZ = worldPosition.getZ() + 0.5D + dirZ * spawnOffset;
+        Vec3 railOrigin = TurretControlMath.computeBallistaMuzzleOrigin(worldPosition, this.currentYaw, this.currentPitch);
+        double spawnX = railOrigin.x + dirX * spawnOffset;
+        double spawnY = railOrigin.y + dirY * spawnOffset;
+        double spawnZ = railOrigin.z + dirZ * spawnOffset;
 
         BallistaBoltEntity bolt = new BallistaBoltEntity(serverLevel, spawnX, spawnY, spawnZ, false, this.ownerFactionId);
         if (operator != null) {

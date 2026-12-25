@@ -4,9 +4,10 @@
     {
       "rolls": {
         "type": "minecraft:uniform",
-        "min": 2,
-        "max": 3
+        "min": 1.0,
+        "max": 2.0
       },
+      "bonus_rolls": 0.0,
       "entries": [
         {
           "type": "minecraft:item",
@@ -17,9 +18,10 @@
               "function": "minecraft:set_count",
               "count": {
                 "type": "minecraft:uniform",
-                "min": 4,
-                "max": 8
-              }
+                "min": 4.0,
+                "max": 8.0
+              },
+              "add": false
             }
           ]
         },
@@ -27,20 +29,16 @@
           "type": "minecraft:item",
           "name": "terrafront:giant_bolt_bundle",
           "weight": 5
-        },
-        {
-          "type": "minecraft:item",
-          "name": "terrafront:heavy_pivot_bearing",
-          "weight": 3
         }
       ]
     },
     {
       "rolls": {
         "type": "minecraft:uniform",
-        "min": 3,
-        "max": 4
+        "min": 3.0,
+        "max": 4.0
       },
+      "bonus_rolls": 0.0,
       "entries": [
         {
           "type": "minecraft:item",
@@ -51,9 +49,10 @@
               "function": "minecraft:set_count",
               "count": {
                 "type": "minecraft:uniform",
-                "min": 3,
-                "max": 6
-              }
+                "min": 3.0,
+                "max": 6.0
+              },
+              "add": false
             }
           ]
         },
@@ -66,9 +65,10 @@
               "function": "minecraft:set_count",
               "count": {
                 "type": "minecraft:uniform",
-                "min": 4,
-                "max": 10
-              }
+                "min": 4.0,
+                "max": 10.0
+              },
+              "add": false
             }
           ]
         },
@@ -81,9 +81,10 @@
               "function": "minecraft:set_count",
               "count": {
                 "type": "minecraft:uniform",
-                "min": 1,
-                "max": 2
-              }
+                "min": 1.0,
+                "max": 2.0
+              },
+              "add": false
             }
           ]
         },
@@ -96,9 +97,10 @@
               "function": "minecraft:set_count",
               "count": {
                 "type": "minecraft:uniform",
-                "min": 3,
-                "max": 6
-              }
+                "min": 3.0,
+                "max": 6.0
+              },
+              "add": false
             }
           ]
         },
@@ -111,9 +113,10 @@
               "function": "minecraft:set_count",
               "count": {
                 "type": "minecraft:uniform",
-                "min": 2,
-                "max": 4
-              }
+                "min": 2.0,
+                "max": 4.0
+              },
+              "add": false
             }
           ]
         },
@@ -131,9 +134,10 @@
               "function": "minecraft:set_count",
               "count": {
                 "type": "minecraft:uniform",
-                "min": 12,
-                "max": 24
-              }
+                "min": 12.0,
+                "max": 24.0
+              },
+              "add": false
             }
           ]
         },
@@ -146,13 +150,15 @@
               "function": "minecraft:set_count",
               "count": {
                 "type": "minecraft:uniform",
-                "min": 1,
-                "max": 2
-              }
+                "min": 1.0,
+                "max": 2.0
+              },
+              "add": false
             }
           ]
         }
       ]
     }
-  ]
+  ],
+  "random_sequence": "terrafront:chests/plains_ballista_line_canopy"
 }

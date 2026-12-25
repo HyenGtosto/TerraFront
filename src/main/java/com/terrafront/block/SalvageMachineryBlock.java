@@ -1,22 +1,30 @@
 package com.terrafront.block;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ParticleTypes;
-import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Mirror;
+import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.material.MapColor;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.VoxelShape;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -28,6 +36,12 @@ import java.util.List;
 public class SalvageMachineryBlock extends Block {
 
     public static final BooleanProperty DISARMED = BooleanProperty.create("disarmed");
+    public static final BooleanProperty NORTH = BlockStateProperties.NORTH;
+    public static final BooleanProperty EAST = BlockStateProperties.EAST;
+    public static final BooleanProperty SOUTH = BlockStateProperties.SOUTH;
+    public static final BooleanProperty WEST = BlockStateProperties.WEST;
+
+    private static final VoxelShape TABLE_SHAPE = Block.box(0.0D, 0.0D, 0.0D, 16.0D, 15.0D, 16.0D);
 
     public enum SalvageType {
         WAR_DESK
@@ -40,9 +54,15 @@ public class SalvageMachineryBlock extends Block {
                 .mapColor(MapColor.METAL)
                 .strength(3.5F, 3600000.0F) // Extremely blast resistant to prevent accidental TNT destruction
                 .sound(SoundType.METAL)
-                .requiresCorrectToolForDrops());
+                .requiresCorrectToolForDrops()
+                .noOcclusion());
         this.salvageType = salvageType;
-        registerDefaultState(this.stateDefinition.any().setValue(DISARMED, false));
+        registerDefaultState(this.stateDefinition.any()
+                .setValue(DISARMED, false)
+                .setValue(NORTH, false)
+                .setValue(EAST, false)
+                .setValue(SOUTH, false)
+                .setValue(WEST, false));
     }
 
     public SalvageType getSalvageType() {
@@ -51,7 +71,109 @@ public class SalvageMachineryBlock extends Block {
 
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
-        builder.add(DISARMED);
+        builder.add(DISARMED, NORTH, EAST, SOUTH, WEST);
+    }
+
+    private boolean connectsTo(BlockState other) {
+        return other.getBlock() instanceof SalvageMachineryBlock desk && desk.salvageType == this.salvageType;
+    }
+
+    private BlockState computeConnections(BlockGetter level, BlockPos pos, BlockState state) {
+        return state
+                .setValue(NORTH, connectsTo(level.getBlockState(pos.north())))
+                .setValue(EAST, connectsTo(level.getBlockState(pos.east())))
+                .setValue(SOUTH, connectsTo(level.getBlockState(pos.south())))
+                .setValue(WEST, connectsTo(level.getBlockState(pos.west())));
+    }
+
+    @Nullable
+    @Override
+    public BlockState getStateForPlacement(BlockPlaceContext context) {
+        return computeConnections(context.getLevel(), context.getClickedPos(), defaultBlockState());
+    }
+
+    @Override
+    protected BlockState updateShape(
+            BlockState state,
+            Direction direction,
+            BlockState neighborState,
+            LevelAccessor level,
+            BlockPos pos,
+            BlockPos neighborPos
+    ) {
+        return switch (direction) {
+            case NORTH -> state.setValue(NORTH, connectsTo(neighborState));
+            case EAST -> state.setValue(EAST, connectsTo(neighborState));
+            case SOUTH -> state.setValue(SOUTH, connectsTo(neighborState));
+            case WEST -> state.setValue(WEST, connectsTo(neighborState));
+            default -> super.updateShape(state, direction, neighborState, level, pos, neighborPos);
+        };
+    }
+
+    @Override
+    protected void onPlace(BlockState state, Level level, BlockPos pos, BlockState oldState, boolean movedByPiston) {
+        super.onPlace(state, level, pos, oldState, movedByPiston);
+        if (!level.isClientSide() && !oldState.is(this)) {
+            BlockState updated = computeConnections(level, pos, state);
+            if (!updated.equals(state)) {
+                level.setBlock(pos, updated, Block.UPDATE_CLIENTS);
+            }
+            for (Direction dir : Direction.Plane.HORIZONTAL) {
+                BlockPos nbrPos = pos.relative(dir);
+                BlockState nbrState = level.getBlockState(nbrPos);
+                if (connectsTo(nbrState)) {
+                    BlockState nbrUpdated = computeConnections(level, nbrPos, nbrState);
+                    if (!nbrUpdated.equals(nbrState)) {
+                        level.setBlock(nbrPos, nbrUpdated, Block.UPDATE_CLIENTS);
+                    }
+                }
+            }
+        }
+    }
+
+    @Override
+    protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
+        return TABLE_SHAPE;
+    }
+
+    @Override
+    protected VoxelShape getCollisionShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
+        return TABLE_SHAPE;
+    }
+
+    @Override
+    protected BlockState rotate(BlockState state, Rotation rotation) {
+        return switch (rotation) {
+            case CLOCKWISE_180 -> state
+                    .setValue(NORTH, state.getValue(SOUTH))
+                    .setValue(EAST, state.getValue(WEST))
+                    .setValue(SOUTH, state.getValue(NORTH))
+                    .setValue(WEST, state.getValue(EAST));
+            case COUNTERCLOCKWISE_90 -> state
+                    .setValue(NORTH, state.getValue(EAST))
+                    .setValue(EAST, state.getValue(SOUTH))
+                    .setValue(SOUTH, state.getValue(WEST))
+                    .setValue(WEST, state.getValue(NORTH));
+            case CLOCKWISE_90 -> state
+                    .setValue(NORTH, state.getValue(WEST))
+                    .setValue(EAST, state.getValue(NORTH))
+                    .setValue(SOUTH, state.getValue(EAST))
+                    .setValue(WEST, state.getValue(SOUTH));
+            default -> state;
+        };
+    }
+
+    @Override
+    protected BlockState mirror(BlockState state, Mirror mirror) {
+        return switch (mirror) {
+            case LEFT_RIGHT -> state
+                    .setValue(NORTH, state.getValue(SOUTH))
+                    .setValue(SOUTH, state.getValue(NORTH));
+            case FRONT_BACK -> state
+                    .setValue(EAST, state.getValue(WEST))
+                    .setValue(WEST, state.getValue(EAST));
+            default -> super.mirror(state, mirror);
+        };
     }
 
     @Override
@@ -88,7 +210,11 @@ public class SalvageMachineryBlock extends Block {
 
     @Override
     public List<ItemStack> getDrops(BlockState state, net.minecraft.world.level.storage.loot.LootParams.Builder params) {
-        return getSalvageDrops(state);
+        List<ItemStack> drops = getSalvageDrops(state);
+        if (state.getValue(DISARMED) && params.getLevel().getRandom().nextFloat() < 0.5F) {
+            drops.add(new ItemStack(com.terrafront.item.TerrafrontItems.TACTICAL_DOCUMENTS.get(), 1));
+        }
+        return drops;
     }
 
     /**

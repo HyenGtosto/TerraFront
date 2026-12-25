@@ -1,0 +1,8 @@
+{
+  "variants": {
+    "facing=north": { "model": "terrafront:block/patrol_barracks_core" },
+    "facing=east":  { "model": "terrafront:block/patrol_barracks_core", "y": 90 },
+    "facing=south": { "model": "terrafront:block/patrol_barracks_core", "y": 180 },
+    "facing=west":  { "model": "terrafront:block/patrol_barracks_core", "y": 270 }
+  }
+}

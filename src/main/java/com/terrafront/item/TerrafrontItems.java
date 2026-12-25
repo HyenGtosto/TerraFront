@@ -61,6 +61,21 @@ public final class TerrafrontItems {
             () -> new DeferredSpawnEggItem(ModEntities.PILLAGER_LEGIONNAIRE, 0xFFFFFF, 0xFFFFFF, new Item.Properties()));
 
     // --- Biome Tactical Salvage & Specialized Components ---
+    public static final DeferredItem<Item> MORTAR_BARREL = ITEMS.register("mortar_barrel",
+            () -> new Item(new Item.Properties().stacksTo(16)));
+
+    public static final DeferredItem<Item> HEAVY_BEARING = ITEMS.register("heavy_bearing",
+            () -> new Item(new Item.Properties().stacksTo(16)));
+
+    public static final DeferredItem<Item> ACOUSTIC_HORN = ITEMS.register("acoustic_horn",
+            () -> new Item(new Item.Properties().stacksTo(16)));
+
+    public static final DeferredItem<Item> TACTICAL_DOCUMENTS = ITEMS.register("tactical_documents",
+            () -> new Item(new Item.Properties().stacksTo(16)));
+
+    public static final DeferredItem<Item> SCOUT_SPYGLASS = ITEMS.register("scout_spyglass",
+            () -> new Item(new Item.Properties().stacksTo(16)));
+
     public static final DeferredItem<Item> BALLISTA_BOLT_ITEM = ITEMS.register("ballista_bolt",
             () -> new Item(new Item.Properties().stacksTo(16)));
 

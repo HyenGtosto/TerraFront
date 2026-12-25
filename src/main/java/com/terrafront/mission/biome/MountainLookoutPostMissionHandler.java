@@ -321,7 +321,10 @@ public final class MountainLookoutPostMissionHandler implements MissionObjective
         if (chestPos == null || !level.hasChunkAt(chestPos)) {
             return;
         }
-        if (level.getBlockEntity(chestPos) instanceof ChestBlockEntity) {
+        if (level.getBlockEntity(chestPos) instanceof ChestBlockEntity chest) {
+            if (chest.getLootTable() != null) {
+                return;
+            }
             data.cachedRewardLoot = BiomeMissionSiteHelper.snapshotChestItems(level, chestPos);
         } else if (!data.chestLootDropped) {
             data.chestLootDropped = true;
@@ -409,12 +412,17 @@ public final class MountainLookoutPostMissionHandler implements MissionObjective
 
         LookoutPostSiteData data = lookoutSiteMap.get(progress.missionInstanceId());
         if (data != null && pos.equals(data.rewardChestPos)) {
-            if (level.getBlockEntity(pos) instanceof ChestBlockEntity chest && !chest.isEmpty()) {
-                List<ItemStack> items = BiomeMissionSiteHelper.snapshotChestItems(level, pos);
-                chest.clearContent();
-                data.cachedRewardLoot.clear();
-                data.chestLootDropped = true;
-                BiomeMissionSiteHelper.dropProtectedChestLoot(level, pos, items);
+            if (level.getBlockEntity(pos) instanceof ChestBlockEntity chest) {
+                if (chest.getLootTable() != null) {
+                    chest.unpackLootTable(player);
+                }
+                if (!chest.isEmpty()) {
+                    List<ItemStack> items = BiomeMissionSiteHelper.snapshotChestItems(level, pos);
+                    chest.clearContent();
+                    data.cachedRewardLoot.clear();
+                    data.chestLootDropped = true;
+                    BiomeMissionSiteHelper.dropProtectedChestLoot(level, pos, items);
+                }
             }
             return true;
         }
@@ -442,7 +450,9 @@ public final class MountainLookoutPostMissionHandler implements MissionObjective
         LookoutPostSiteData data = lookoutSiteMap.remove(progress.missionInstanceId());
         if (data != null && !data.victorious && data.rewardChestPos != null && level.hasChunkAt(data.rewardChestPos)) {
             if (level.getBlockEntity(data.rewardChestPos) instanceof ChestBlockEntity chest) {
+                chest.setLootTable(null, 0L);
                 chest.clearContent();
+                chest.setChanged();
             }
         }
         ActiveCampaignMissionManager.disperseTrackedEntitiesOnCleanup(level, progress);
